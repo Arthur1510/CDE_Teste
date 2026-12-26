@@ -1,0 +1,24 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(.env)",
+      "Read(.env.local)",
+      "Read(.env.production)",
+      "Bash(rm -rf *)",
+      "Bash(git push --force*)"
+    ]
+  },
+  "hooks": {
+    "Stop": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node -e \"const { execSync } = require('child_process'); try { const changed = execSync('git status --porcelain').toString().trim(); if (!changed) process.exit(0); const tsChanged = changed.split('\\n').some(l => /\\.(ts|tsx|mjs|js)$/.test(l)); if (!tsChanged) process.exit(0); execSync('npm run typecheck && npm run lint', { stdio: 'inherit' }); } catch (e) { console.error('\\n[SENSOR FALHOU] Typecheck ou Lint acusou erro nas alteracoes acima. Analise o stack trace, corrija a causa raiz respeitando Clean Architecture e rode novamente antes de finalizar.'); process.exit(2); }\""
+          }
+        ]
+      }
+    ]
+  }
+}

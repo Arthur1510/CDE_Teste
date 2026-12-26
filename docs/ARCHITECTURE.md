@@ -50,7 +50,7 @@ Termos do domínio em português sem acento, como no PRD (`Revisao`, `COMPARTILH
 | :--- | :--- | :--- |
 | `Projeto` | Entidade | Raiz do isolamento; guarda formatos aceitos |
 | `Equipe` | Entidade | Tem uma ou mais disciplinas, que definem o que ela pode enviar |
-| `Membro` | Entidade | Um papel por projeto. `PROJETISTA` tem equipe; `COORDENADOR` e `LEITOR` não têm |
+| `Membro` | Entidade | Liga pessoa e projeto, com um papel. `PROJETISTA` tem equipe; `COORDENADOR` e `LEITOR` não têm. O último `COORDENADOR` não pode sair nem mudar de papel |
 | `Convite` | Entidade | E-mail e papel fixos, uso único, com validade; guarda só o hash do token |
 | `PadraoNomenclatura` | Entidade versionada | Campos, separador e códigos. Cada documento registra a versão usada, por isso mudanças não o invalidam |
 | `EstruturaPastas` | Value object do projeto | Ordem dos níveis (disciplina e fase) e fases previstas por disciplina |
@@ -60,8 +60,8 @@ Termos do domínio em português sem acento, como no PRD (`Revisao`, `COMPARTILH
 | `Revisao` | Entidade do agregado | Estado, versão interna atual e arquivos |
 | `Arquivo` | Entidade imutável | Formato, tamanho, SHA-256, chave no storage e versão interna |
 | `Envio` | Entidade | Reserva de upload: `AGUARDANDO`, `CONFIRMADO`, `RECUSADO` ou `EXPIRADO` |
-| `Submissao` | Entidade | Pedido de `COMPARTILHAMENTO` ou `PUBLICACAO`: `PENDENTE`, `APROVADA`, `DEVOLVIDA` ou `CANCELADA` |
-| `Apontamento` | Entidade | Revisão de origem, responsável, prazo, status e comentários |
+| `Submissao` | Entidade | Pedido de `COMPARTILHAMENTO` ou `PUBLICACAO`: `PENDENTE`, `APROVADA`, `DEVOLVIDA` ou `CANCELADA`. Guarda quem decidiu e, só em publicação aprovada, as ressalvas |
+| `Apontamento` | Entidade | Revisão de origem, responsável, prazo, prioridade, pavimento, local, status, comentários e imagens. As imagens usam o upload em 2 fases e só são vistas por quem vê o apontamento |
 | `EventoDeDominio` | Union type | Fatos que alimentam auditoria e notificações (ADR-005) |
 | `policies.ts` | Políticas puras | Permissões, transições, visibilidade e `allowedActions` |
 
@@ -73,6 +73,8 @@ Termos do domínio em português sem acento, como no PRD (`Revisao`, `COMPARTILH
 5. **Apontamento criado em WIP** fica restrito à equipe autora e à coordenação para sempre, mesmo após o compartilhamento. `LEITOR` não vê apontamentos.
 6. **Fora do alcance = inexistente:** o que a pessoa não pode ver responde `404`, nunca `403`. `403` só vale para ação negada sobre algo visível.
 7. **Subpasta vazia** aparece só para quem pode organizá-la: a equipe da disciplina e a coordenação.
+8. **Vários coordenadores:** a fila é comum e vale a primeira decisão. Quem chega depois recebe "já decidida por" e o nome.
+9. **Ressalva** é atributo da decisão, não estado nem apontamento: o `LEITOR` precisa vê-la, e ele não vê apontamentos. Regras de transição e vigência a ignoram.
 
 ### Onde cada invariante do PRD é garantida
 
@@ -81,7 +83,7 @@ Termos do domínio em português sem acento, como no PRD (`Revisao`, `COMPARTILH
 | 1. Isolamento por projeto | Todo caso de uso resolve o `Membro` antes de agir | `projeto_id` em todas as tabelas, com FKs compostas |
 | 2. Isolamento do WIP | `escopoDeVisibilidade` (ADR-004) | Filtro aplicado na própria consulta |
 | 3. Imutabilidade | Não há caso de uso de edição ou exclusão | Trigger contra `UPDATE`/`DELETE` em `arquivo`; chave definitiva sem URL de escrita (ADR-001) |
-| 4. Segregação | `podeDecidir` exige `COORDENADOR` | `CHECK`: tem equipe se, e somente se, for `PROJETISTA`; único por (`projeto`, `usuario`) |
+| 4. Segregação | `podeDecidir` exige `COORDENADOR` | `CHECK`: tem equipe se, e somente se, for `PROJETISTA`; único por (`projeto`, `usuario`). A regra do último coordenador trava a linha do `Projeto` |
 | 5. Nomenclatura | Validada ao iniciar **e** ao confirmar o envio | Único por (`projeto`, `codigo`) |
 | 6. Vigência única | Máquina de estados | Índice único parcial (`documento`, `estado`) exceto `ARQUIVADO`; único (`documento`, `rxx`) |
 | 7. Auditoria | Evento gravado na mesma transação da ação | Trigger contra `UPDATE`, `DELETE` e `TRUNCATE` |
@@ -100,6 +102,7 @@ Transições e confirmações de envio travam a linha do `Documento` (`SELECT ..
 | `IApontamentoRepository` (F04) | `salvar`, `listar(escopo, filtros)`, `contarAbertos` | Drizzle | O mesmo |
 | `IEventoRepository` | `registrar(eventos)`, `consultarAuditoria`, `downloadsDaRevisao` | Drizzle | O mesmo |
 | `INotificacaoRepository` (F05) | `criar`, `listar`, `marcarLida`, `pendentesDeResumo` | Drizzle | O mesmo |
+| `IPainelRepository` (F07) | `consultar(projetoId, filtros)`: somente leitura (ADR-008) | Drizzle | O mesmo |
 | `IStorageGateway` | `createUploadTicket`, `getObjectMetadata`, `promoteObject`, `createDownloadUrl` | R2 | Servidor de arquivos local |
 | `IAuthProvider` | `getCurrentUser`, `enviarConvite`, `criarConta` | Supabase Auth | Seleção de usuário de teste |
 | `IEmailGateway` (F05) | `enviar` | Resend | Grava em `.local/emails/` |
@@ -116,9 +119,10 @@ Não crie outras portas sem ADR. Data atual entra como argumento (`agora`), sem 
 | **F01** | `definirPadrao`, `testarNome`, `definirEstruturaPastas` |
 | **F02** | `conferirLote`, `iniciarEnvio`, `confirmarEnvio`, `listarDocumentos`, `obterHistorico`, `emitirDownload`, `organizarSubpastas`, `moverDocumento` |
 | **F03** | `submeter`, `aprovar`, `devolver`, `listarFila`, `consultarAuditoria` |
-| **F04** | `criarApontamento`, `atualizarApontamento`, `comentar`, `listarApontamentos` |
+| **F04** | `criarApontamento`, `atualizarApontamento`, `anexarImagem`, `comentar`, `listarApontamentos` |
 | **F05** | `notificar` (consome eventos), `listarNotificacoes`, `enviarResumoDiario` |
 | **F06** | `resolverLinkPermanente`, `verificarArquivo` |
+| **F07** | `consultarPainel` |
 
 Decisão em lote executa **uma transação por item** e devolve o resultado de cada um.
 
@@ -164,7 +168,7 @@ Conferido na documentação oficial em 2026-12-26. Os limites usados pelo sistem
 - **Decisão:** usar o R2. O browser grava em `pendentes/`; ao confirmar, o servidor confere e copia para a chave definitiva, que nunca recebe URL de escrita. A cópia exige o mesmo ETag conferido (`x-amz-copy-source-if-match`). Uma regra do bucket apaga `pendentes/` após 2 dias.
 - **Descartado:** Supabase Storage; passar o arquivo pelo Next.js.
 - **Trade-off aceito:** mais um provedor e uma cópia por envio. Envio simples não retoma de onde parou: se cair, a linha recomeça.
-- **Consequência:** a compactação de IFC prevista no PRD deixa de ser necessária.
+- **Consequência:** não é preciso compactar IFC antes do envio.
 
 ### ADR-002: Drizzle, com autorização no servidor
 - **Contexto:** o domínio depende de índices parciais, triggers e travas. O Supabase também pode expor tabelas do schema `public` por sua API de dados.
@@ -200,7 +204,14 @@ Conferido na documentação oficial em 2026-12-26. Os limites usados pelo sistem
 - **Contexto:** as equipes precisam organizar documentos como em um diretório, mas pastas por estado (WIP, Compartilhado, Publicado) ou permissões por pasta criariam uma segunda fonte de verdade.
 - **Decisão:** disciplina e fase são níveis calculados a partir do código; só as subpastas são gravadas. `policies.ts` nunca consulta a pasta para decidir transição, visibilidade ou vigência. O banco garante, por FK composta, que documento e subpasta tenham a mesma disciplina e fase.
 - **Descartado:** árvore totalmente livre, que permitiria um arquivo `EX` dentro de "Legal"; permissão herdada da pasta.
-- **Trade-off aceito:** não há pasta que reúna várias disciplinas. Se o piloto sentir falta, entram as coleções na v2.
+- **Trade-off aceito:** não há pasta que reúna várias disciplinas. Se o piloto sentir falta, entram as listas na v2: um documento poderá estar em várias, sem sair da pasta.
+
+### ADR-008: Painel calculado na hora, por uma porta de leitura
+- **Contexto:** o painel agrega documentos, submissões e apontamentos. Somar no Next.js exigiria carregar listas inteiras; espalhar as agregações pelos repositórios de escrita misturaria responsabilidades.
+- **Decisão:** `IPainelRepository` faz as agregações em SQL sobre os dados atuais. `consultarPainel` exige `COORDENADOR` antes de consultar. As definições (em aberto, vencido, estado mais avançado) ficam em `core/domain/`, e o SQL as segue. Os gráficos usam o componente `chart` do shadcn/ui.
+- **Descartado:** tabela de totais ou *materialized view*, que poderia divergir das listas e não se justifica no volume do piloto.
+- **Trade-off aceito:** cada abertura refaz as contas. Não há fotografia de dias passados: só têm evolução no tempo os dados com data própria, como criação e encerramento.
+- **Teste:** cada total do painel é comparado com a contagem da lista para a qual ele aponta.
 
 ---
 
@@ -236,7 +247,7 @@ Partir de `eslint.boundaries.snippet.mjs` e acrescentar na F00:
 - **Matriz de acesso:** todos os papéis, em todos os estados, incluindo outra equipe e outro projeto.
 - **Equivalência** entre `podeVer` e o filtro SQL.
 - **Constraints e triggers** exercitados diretamente no banco.
-- **Concorrência (CI):** duas aprovações simultâneas e dois envios do mesmo `RXX`.
+- **Concorrência (CI):** duas aprovações simultâneas, dois envios do mesmo `RXX` e a saída simultânea dos dois últimos coordenadores.
 
 ---
 

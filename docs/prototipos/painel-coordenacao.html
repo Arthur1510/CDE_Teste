@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CDE (protótipo)</title>
+<style>
+  :root {
+    --background: #ffffff; --surface: #f5f5f8; --border: #cbcdd6; --input: #7d808d;
+    --foreground: #171c1e; --muted-foreground: #585c65; --primary: #0063a3; --selected: #eff6fb;
+    --shell: #252a2e; --grid: #e4e5eb; --destructive: #ab1f26;
+    --wip-bg: #fff5e4; --wip-fg: #7a4b00; --comp-bg: #dcedf9; --comp-fg: #0e416c;
+    --pub-bg: #e0eccf; --pub-fg: #006638; --arq-bg: #e9eaf0; --arq-fg: #464b52;
+    --erro-bg: #fbd4d7; --erro-fg: #8f1820;
+    --chart-wip: #b87400; --chart-compartilhado: #2f7fc4; --chart-publicado: #2e8b4f;
+    --chart-apontamento: #7a4fb5; --chart-encerrado: #00897a; --chart-vencido: #c22f37; --chart-neutro: #6b7280;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { font: 14px/20px "Open Sans", "Segoe UI", sans-serif; color: var(--foreground); background: var(--background); min-width: 1240px; }
+  button, select, input, textarea { font: inherit; color: inherit; }
+  a { color: var(--primary); text-decoration: none; }
+  :focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+  [hidden] { display: none !important; }
+  code, .mono { font-family: "JetBrains Mono", Consolas, monospace; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .sec { color: var(--muted-foreground); } .peq { font-size: 12px; line-height: 16px; } .num { font-variant-numeric: tabular-nums; }
+  svg.icone { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+  svg.p { width: 16px; height: 16px; }
+
+  .shell { height: 48px; background: var(--shell); color: #fff; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; }
+  .shell > div { width: 400px; display: flex; align-items: center; gap: 12px; }
+  .shell a { color: #fff; font-weight: 600; }
+  .shell .etiqueta { font-size: 12px; line-height: 18px; border: 1px solid #7d808d; border-radius: 4px; padding: 0 6px; color: #d5d7de; }
+  .shell form { width: 480px; } .shell input { width: 100%; height: 32px; background: none; border: 1px solid #7d808d; border-radius: 4px; padding: 0 12px; color: #fff; }
+  .shell input::placeholder { color: #d5d7de; }
+  .shell .conta { justify-content: flex-end; }
+  .shell .conta button { background: none; border: 0; color: #fff; display: flex; align-items: center; gap: 10px; text-align: right; cursor: pointer; padding: 4px; }
+  .shell b, .shell small { display: block; font-size: 12px; line-height: 16px; } .shell small { color: #d5d7de; }
+  .menu { position: absolute; top: 44px; right: 12px; width: 300px; background: #fff; border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 24px rgb(23 28 30 / .2); padding: 8px; z-index: 20; }
+  .menu a, .menu button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 7px 8px; border-radius: 4px; color: var(--foreground); cursor: pointer; }
+  .menu a:hover, .menu button:hover { background: var(--selected); } .menu label { display: block; padding: 8px; border-bottom: 1px solid var(--grid); margin-bottom: 4px; font-size: 12px; }
+  .menu select { width: 100%; margin-top: 4px; }
+
+  .corpo { display: flex; height: calc(100vh - 48px); }
+  .rail { width: 48px; border-right: 1px solid var(--border); padding: 8px 6px; display: flex; flex-direction: column; gap: 4px; flex-shrink: 0; }
+  .rail a { width: 36px; height: 36px; border-radius: 4px; display: grid; place-items: center; color: var(--muted-foreground); position: relative; }
+  .rail a:hover { background: var(--surface); } .rail .ativo { background: var(--selected); color: var(--primary); }
+  .rail em { position: absolute; top: 0; right: 0; min-width: 16px; font: 600 10px/16px "Open Sans", "Segoe UI", sans-serif; text-align: center; background: var(--primary); color: #fff; border-radius: 8px; padding: 0 4px; }
+  main { flex: 1; min-width: 0; overflow: auto; } .rolavel { padding: 12px 24px 24px; }
+  .topo { display: flex; align-items: center; gap: 12px; min-height: 40px; margin-bottom: 12px; }
+  h1 { font-size: 18px; line-height: 24px; font-weight: 600; } h2 { font-size: 14px; line-height: 20px; font-weight: 600; } h3 { font-size: 16px; line-height: 22px; font-weight: 600; }
+  .fim { margin-left: auto; }
+  select, input[type=text], input[type=date], textarea { border: 1px solid var(--input); border-radius: 4px; background: #fff; padding: 0 8px; height: 32px; }
+  textarea { height: 72px; width: 100%; padding: 6px 8px; resize: vertical; }
+  .bt { height: 32px; border: 1px solid var(--input); border-radius: 4px; background: #fff; padding: 0 12px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; color: var(--foreground); }
+  .bt:hover { background: var(--surface); } .bt.pri { background: var(--primary); border-color: var(--primary); color: #fff; } .bt.pri:hover { background: #005288; }
+  .bt.per { color: var(--destructive); border-color: var(--destructive); } .bt:disabled { opacity: .5; cursor: not-allowed; } .bt.mini { height: 28px; font-size: 12px; padding: 0 8px; }
+  .lk { border: 0; background: none; color: var(--primary); cursor: pointer; font-size: 12px; line-height: 16px; padding: 2px 0; white-space: nowrap; }
+  .chip { font-size: 12px; background: var(--selected); border: 1px solid var(--primary); border-radius: 4px; padding: 3px 8px; }
+  .aviso { background: var(--wip-bg); color: var(--wip-fg); border-radius: 4px; padding: 8px 12px; font-size: 12px; line-height: 18px; } .aviso b { display: block; }
+  .vazio { padding: 40px 24px; text-align: center; color: var(--muted-foreground); }
+
+  .badge { display: inline-block; font-size: 12px; line-height: 20px; font-weight: 600; border-radius: 4px; padding: 0 8px; white-space: nowrap; }
+  .WIP { background: var(--wip-bg); color: var(--wip-fg); } .COMPARTILHADO { background: var(--comp-bg); color: var(--comp-fg); }
+  .PUBLICADO { background: var(--pub-bg); color: var(--pub-fg); } .ARQUIVADO { background: var(--arq-bg); color: var(--arq-fg); }
+  .contorno { border: 1px solid var(--input); line-height: 18px; } .vig { color: var(--pub-fg); font-size: 12px; font-weight: 600; } .subs { color: var(--muted-foreground); font-size: 12px; }
+  .nota-wip { color: var(--wip-fg); font-size: 12px; margin-left: 8px; white-space: nowrap; } .pend { color: var(--primary); font-size: 12px; margin-left: 6px; } .venc { color: var(--destructive); font-weight: 600; }
+
+  table { width: 100%; border-collapse: collapse; }
+  .dados th { position: sticky; top: 0; z-index: 1; text-align: left; font-size: 12px; font-weight: 600; color: var(--muted-foreground); background: var(--surface); height: 32px; padding: 0 12px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  .dados td { height: 36px; padding: 0 12px; border-bottom: 1px solid var(--grid); } .dados tr[data-acao] { cursor: pointer; } .dados tr[data-acao]:hover { background: var(--surface); }
+  .dados tr.sel, .dados tr.sel:hover { background: var(--selected); box-shadow: inset 3px 0 var(--primary); }
+  .compacta { font-size: 12px; } .compacta th, .compacta td { text-align: right; padding: 5px 8px; border-bottom: 1px solid var(--grid); font-variant-numeric: tabular-nums; } .compacta th { color: var(--muted-foreground); background: var(--surface); } .compacta th:first-child, .compacta td:first-child { text-align: left; }
+
+  .tres { display: flex; height: 100%; } .lateral { width: 256px; background: var(--surface); border-right: 1px solid var(--border); padding: 12px 0; overflow: auto; flex-shrink: 0; }
+  .lateral h2 { font-size: 12px; color: var(--muted-foreground); padding: 0 16px 6px; } .lateral section { margin-bottom: 20px; }
+  .no { display: flex; align-items: center; gap: 8px; height: 32px; padding-right: 16px; color: var(--foreground); } .no:hover { background: #ebecf2; } .no.sel { background: var(--selected); box-shadow: inset 3px 0 var(--primary); font-weight: 600; }
+  .no span:last-child { margin-left: auto; font-size: 12px; color: var(--muted-foreground); font-weight: 400; } .no svg { color: var(--muted-foreground); } .no .cheio { fill: currentColor; }
+  .lateral label { display: flex; gap: 8px; align-items: center; height: 28px; padding: 0 16px; } .gere { padding: 6px 16px; display: flex; flex-wrap: wrap; gap: 6px 12px; } .gere input { width: 100%; }
+  .centro { flex: 1; min-width: 0; display: flex; flex-direction: column; } .centro > .topo { padding: 8px 16px; margin: 0; flex-wrap: wrap; } .centro > .rola { flex: 1; overflow: auto; } .rodape { height: 36px; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; border-top: 1px solid var(--border); font-size: 12px; }
+  .inspetor { width: 440px; border-left: 1px solid var(--border); padding: 16px 20px; overflow: auto; flex-shrink: 0; } .inspetor.largo { width: 55%; }
+  .inspetor .acoes { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; } .abas { display: flex; gap: 20px; border-bottom: 1px solid var(--border); margin: 12px 0; } .abas a { padding: 8px 0; color: var(--muted-foreground); font-weight: 600; } .abas .ativo { color: var(--primary); box-shadow: inset 0 -2px var(--primary); }
+  dl { display: grid; grid-template-columns: 130px 1fr; row-gap: 8px; } dt { color: var(--muted-foreground); font-size: 12px; } dd { margin: 0; }
+  .rev { display: grid; grid-template-columns: 44px 1fr auto; gap: 4px 0; padding: 12px 0; border-bottom: 1px solid var(--grid); } .rev p { grid-column: 2 / 4; font-size: 12px; }
+  .campo { display: block; margin-bottom: 12px; font-size: 12px; font-weight: 600; } .campo > input, .campo > select { display: block; width: 100%; margin-top: 4px; font-weight: 400; font-size: 14px; } .campo > textarea { margin-top: 4px; font-weight: 400; font-size: 14px; }
+  .caixa { border: 1px solid var(--border); border-radius: 8px; padding: 12px 16px; margin: 12px 0; } .soltar { border: 1px dashed var(--input); border-radius: 8px; padding: 24px; text-align: center; margin-bottom: 16px; background: var(--surface); }
+  .erro { background: var(--erro-bg); color: var(--erro-fg); } .erro select, .erro input { width: 100%; min-width: 90px; height: 28px; font-size: 12px; } .dados td.erro { padding: 4px 8px; font-size: 12px; line-height: 16px; min-width: 130px; }
+
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 16px; } .card { border: 1px solid var(--border); border-radius: 8px; padding: 12px 16px; min-width: 0; color: inherit; }
+  a.card:hover, .linha:hover { background: var(--selected); } .kpi .val { font-size: 28px; line-height: 36px; font-weight: 600; }
+  .grade { display: grid; gap: 16px; margin-bottom: 16px; } .g2 { grid-template-columns: 1.9fr 1fr; } .g3 { grid-template-columns: 1.25fr .9fr 1.05fr; }
+  .cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 8px; }
+  .legenda { display: flex; gap: 16px; font-size: 12px; line-height: 16px; color: var(--muted-foreground); margin-bottom: 8px; } .legenda span { display: flex; align-items: center; gap: 6px; } .legenda i { width: 10px; height: 10px; border-radius: 2px; } .legenda i.chave { width: 14px; height: 2px; }
+  .barras { display: grid; grid-template-columns: max-content 1fr; column-gap: 12px; align-items: center; font-size: 12px; } .trilho { display: flex; align-items: center; height: 36px; } .seg { height: 18px; margin-right: 2px; display: block; } .seg.ult { border-radius: 0 4px 4px 0; margin-right: 0; } .seg:hover { filter: brightness(1.12); } .total { margin-left: 8px; }
+  .linha { display: flex; justify-content: space-between; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--grid); color: inherit; } .linha small { display: block; font-size: 12px; line-height: 16px; color: var(--muted-foreground); }
+  svg text { font-size: 12px; fill: var(--muted-foreground); } svg text.forte { fill: var(--foreground); font-weight: 600; }
+  .dica { position: fixed; pointer-events: none; background: #fff; border: 1px solid var(--border); border-radius: 4px; box-shadow: 0 4px 12px rgb(23 28 30 / .16); padding: 8px 10px; font-size: 12px; line-height: 18px; display: none; z-index: 30; } .dica div { display: flex; align-items: center; gap: 6px; } .dica i { width: 12px; height: 2px; }
+  .alterna { display: inline-flex; border: 1px solid var(--input); border-radius: 4px; overflow: hidden; } .alterna button { border: 0; background: #fff; height: 30px; padding: 0 12px; cursor: pointer; font-weight: 600; color: var(--muted-foreground); } .alterna button + button { border-left: 1px solid var(--input); } .alterna [aria-pressed=true] { background: var(--selected); color: var(--primary); }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; padding: 4px 16px 16px; }
+  .cardap { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; color: inherit; display: flex; flex-direction: column; background: #fff; } .cardap:hover { border-color: var(--input); } .cardap.sel { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); }
+  .cardap .corpoc { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 6px; flex: 1; } .cardap .pe { display: flex; justify-content: space-between; align-items: center; margin-top: auto; padding-top: 4px; font-size: 12px; }
+  .foto { position: relative; display: block; width: 100%; aspect-ratio: 16 / 10; background: var(--surface); border-bottom: 1px solid var(--grid); overflow: hidden; } .foto svg, .foto img, .mini svg, .mini img, .zoom svg, .zoom img { display: block; width: 100%; height: 100%; object-fit: contain; background: #fff; }
+  .foto .qt { position: absolute; right: 8px; bottom: 8px; background: var(--shell); color: #fff; font-size: 12px; line-height: 20px; border-radius: 4px; padding: 0 8px; } .semfoto { display: grid; place-items: center; color: var(--muted-foreground); font-size: 12px; }
+  button.foto { border: 1px solid var(--border); border-radius: 4px; padding: 0; cursor: zoom-in; } .minis { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; } .mini { width: 72px; height: 48px; padding: 0; border: 1px solid var(--border); border-radius: 4px; overflow: hidden; background: #fff; cursor: pointer; } .mini.ativo { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); }
+  .colar { border: 1px dashed var(--input); border-radius: 4px; padding: 10px; font-size: 12px; line-height: 18px; text-align: center; color: var(--muted-foreground); margin-bottom: 12px; } .colar .minis:empty { display: none; } .colar .minis { justify-content: center; margin: 8px 0 0; }
+  .zoom { position: fixed; inset: 0; background: rgb(23 28 30 / .85); z-index: 25; display: flex; align-items: center; justify-content: center; gap: 16px; padding: 24px; } .zoom figure { width: min(1100px, 80vw); height: min(690px, 80vh); margin: 0; } .zoom figcaption { color: #fff; text-align: center; padding-top: 8px; }
+  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--shell); color: #fff; border-radius: 4px; padding: 10px 16px; z-index: 40; display: none; }
+</style>
+</head>
+<body>
+<div id="app"></div><div class="dica" role="status"></div><div class="toast" role="status"></div>
+<script>
+'use strict';
+/* Protótipo de navegação: dados fictícios, em memória. Não é o código da aplicação. */
+const HOJE = new Date(2026, 11, 26, 12).getTime(), DIA = 864e5, INI12 = new Date(2026, 9, 5).getTime();
+const DISC = { ARQ: 'Arquitetura', EST: 'Estrutura', FUN: 'Fundações', HID: 'Hidrossanitário', INC: 'Incêndio', ELE: 'Elétrica', PAI: 'Paisagismo' };
+const FASE = { EP: 'Estudo preliminar', AP: 'Anteprojeto', LG: 'Legal', PE: 'Pré-executivo', EX: 'Executivo' };
+const EQUIPES = { 'Arquitetura': ['ARQ'], 'Estrutura': ['EST', 'FUN'], 'Hidrossanitário': ['HID', 'INC'], 'Elétrica': ['ELE'], 'Paisagismo': ['PAI'] };
+const EST = { WIP: 'WIP', COMPARTILHADO: 'Compartilhado', PUBLICADO: 'Publicado', ARQUIVADO: 'Arquivado' };
+const PAPEL = { COORDENADOR: 'Coordenador', PROJETISTA: 'Projetista', LEITOR: 'Leitor' };
+const STAP = { ABERTO: 'Aberto', EM_ANDAMENTO: 'Em andamento', RESOLVIDO: 'Resolvido', ENCERRADO: 'Encerrado' };
+const PRIO = { ALTA: 'Alta', MEDIA: 'Média', BAIXA: 'Baixa' };
+const PAVS = ['Área externa', 'Subsolo', 'Térreo', 'Pavimento tipo', 'Área de lazer', 'Cobertura', 'Todo o edifício'];
+const FORMATOS = ['PDF', 'DWG', 'DXF', 'IFC', 'RVT'];
+const TITULOS = {
+  ARQ: ['Situação e locação', 'Planta baixa, térreo', 'Planta tipo, 2º ao 8º', 'Planta de cobertura', 'Corte AA', 'Corte BB', 'Fachada norte', 'Fachada sul', 'Escada 1 e antecâmara', 'Paginação de piso', 'Forro, térreo', 'Mapa de esquadrias'],
+  EST: ['Locação de pilares', 'Formas, térreo', 'Formas, pavimento tipo', 'Armação de vigas', 'Armação de lajes', 'Armação de pilares', 'Escada', 'Cobertura'],
+  HID: ['Água fria, térreo', 'Água fria, tipo', 'Esgoto, térreo', 'Esgoto, tipo', 'Águas pluviais', 'Barrilete', 'Isométricos'],
+  ELE: ['Iluminação, térreo', 'Iluminação, tipo', 'Tomadas, térreo', 'Tomadas, tipo', 'Quadros e diagramas', 'Entrada de energia']
+};
+const QUEM = { ARQ: 'Marina Duarte', EST: 'Lígia Prado', HID: 'Caio Sarmento', ELE: 'Dalva Quintão' };
+const R = n => 'R' + String(n).padStart(2, '0');
+const data = t => new Date(t).toLocaleDateString('pt-BR');
+const dataHora = t => data(t) + ' ' + new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+const pl = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+
+const DESCR = ['A planta indica um valor e o corte, outro. Confirmar qual vale e corrigir as duas folhas.', 'O giro da porta encontra o pilar. Avaliar inverter o lado de abertura ou deslocar o vão.', 'Não há cota de nível neste ambiente. Indicar o nível osso e o acabado.', 'A tubulação atravessa a viga sem furo previsto. Desviar ou combinar a passagem com a estrutura.', 'Há símbolos na folha que não aparecem na legenda.', 'As prumadas não cabem no shaft com o espaço de manutenção. Rever a largura.', 'O ponto não está ligado a nenhum circuito do quadro.', 'O memorial usa outro nome para este ambiente. Padronizar.'];
+/* ---------- dados iniciais ---------- */
+function semear() {
+  let a = 11; const rnd = () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const um = l => l[Math.floor(rnd() * l.length)], embaralha = l => { for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l; };
+  const S = {
+    eu: 'rafael', ordem: 'disc', seq: 1000,
+    fases: { ARQ: ['AP', 'LG', 'PE', 'EX'], EST: ['AP', 'PE', 'EX'], FUN: ['PE', 'EX'], HID: ['AP', 'PE', 'EX'], INC: ['LG', 'EX'], ELE: ['PE', 'EX'], PAI: ['AP', 'EX'] },
+    membros: [['rafael', 'Rafael Nogueira', 'COORDENADOR'], ['marina', 'Marina Duarte', 'PROJETISTA', 'Arquitetura'], ['iara', 'Iara Montenegro', 'PROJETISTA', 'Arquitetura'], ['ligia', 'Lígia Prado', 'PROJETISTA', 'Estrutura'], ['teo', 'Téo Barbosa', 'PROJETISTA', 'Estrutura'], ['caio', 'Caio Sarmento', 'PROJETISTA', 'Hidrossanitário'], ['dalva', 'Dalva Quintão', 'PROJETISTA', 'Elétrica'], ['bento', 'Bento Alencar', 'LEITOR'], ['nair', 'Nair Coutinho', 'LEITOR']].map(([id, nome, papel, equipe]) => ({ id, nome, papel, equipe: equipe || null, email: id + '@estudio.example' })),
+    convites: [{ email: 'sergio@jardim.example', papel: 'PROJETISTA', equipe: 'Paisagismo' }],
+    pastas: [{ id: 'p1', disc: 'ARQ', fase: 'EX', nome: 'Plantas', mae: null }, { id: 'p2', disc: 'ARQ', fase: 'EX', nome: 'Térreo', mae: 'p1' }, { id: 'p3', disc: 'ARQ', fase: 'EX', nome: 'Cortes e fachadas', mae: null }, { id: 'p4', disc: 'EST', fase: 'EX', nome: 'Armação', mae: null }],
+    docs: [], subm: [], decididos: [], apont: [], eventos: []
+  };
+  const qtd = { ARQ: { AP: 12, LG: 9, PE: 42, EX: 24 }, EST: { AP: 8, PE: 19, EX: 31 }, HID: { AP: 6, PE: 16, EX: 17 }, ELE: { PE: 19, EX: 14 } };
+  const alvo = { ARQ: [28, 41, 18], EST: [22, 27, 9], HID: [8, 19, 12], ELE: [6, 13, 14] };
+  for (const d in qtd) {
+    const tipos = embaralha(alvo[d].flatMap((n, i) => Array(n).fill('PCW'[i]))); let k = 0;
+    for (const f in qtd[d]) for (let i = 1; i <= qtd[d][f]; i++, k++) {
+      const t = tipos[k], base = t === 'W' ? 0 : Math.floor(rnd() * 3), revs = [], quando = n => HOJE - (6 - n) * 11 * DIA - rnd() * 9 * DIA;
+      const nova = (n, estado) => revs.push({ n, estado, v: estado === 'WIP' ? 1 + Math.floor(rnd() * 3) : 1, em: quando(n), fmt: rnd() < .7 ? ['PDF', 'DWG'] : ['PDF'], ress: null });
+      if (t === 'W') nova(0, 'WIP');
+      else { for (let n = 0; n < base; n++) nova(n, 'ARQUIVADO'); nova(base, t === 'P' ? 'PUBLICADO' : 'COMPARTILHADO'); let n = base; if (t === 'P' && rnd() < .2) nova(++n, 'COMPARTILHADO'); if (rnd() < .2) nova(++n, 'WIP'); }
+      const tt = TITULOS[d], vez = Math.floor((i - 1) / tt.length);
+      const pasta = d === 'ARQ' && f === 'EX' ? (i % 3 === 0 ? 'p3' : i % 3 === 1 ? 'p1' : i % 6 === 2 ? 'p2' : null) : d === 'EST' && f === 'EX' && i % 3 === 0 ? 'p4' : null;
+      S.docs.push({ cod: `RIA-${d}-${f}-PL-F${String(i).padStart(3, '0')}`, disc: d, fase: f, titulo: tt[(i - 1) % tt.length] + (vez ? `, parte ${vez + 1}` : ''), pasta, revs });
+    }
+  }
+  [['HID', 'PUBLICACAO', 6], ['EST', 'COMPARTILHAMENTO', 4], ['ARQ', 'PUBLICACAO', 3], ['ELE', 'COMPARTILHAMENTO', 2], ['ARQ', 'COMPARTILHAMENTO', 2], ['HID', 'COMPARTILHAMENTO', 1], ['EST', 'PUBLICACAO', 1], ['ELE', 'COMPARTILHAMENTO', 0], ['ARQ', 'PUBLICACAO', 0]].forEach(([d, tipo, dias], i) => {
+    const e = tipo === 'PUBLICACAO' ? 'COMPARTILHADO' : 'WIP', doc = S.docs.find(x => x.disc === d && !S.subm.some(s => s.cod === x.cod) && x.revs.some(r => r.estado === e));
+    S.subm.push({ id: 's' + i, cod: doc.cod, n: doc.revs.find(r => r.estado === e).n, tipo, em: HOJE - dias * DIA - 2e6 * (9 - i), por: QUEM[d], status: 'PENDENTE' });
+  });
+  const res = ['Conferir em obra a cota do shaft antes de executar.', 'Aguardando ajuste do detalhe 3; o restante está liberado.', 'Especificação do revestimento será confirmada na próxima revisão.'];
+  ['ARQ', 'EST', 'HID'].forEach((d, i) => { S.docs.find(x => x.disc === d && x.revs.some(r => r.estado === 'PUBLICADO') && !S.subm.some(s => s.cod === x.cod)).revs.find(r => r.estado === 'PUBLICADO').ress = { texto: res[i], por: 'Rafael Nogueira' }; });
+  Object.entries({ ARQ: [50, 7], EST: [41, 4], HID: [31, 9], ELE: [24, 5] }).forEach(([d, [n, dev]]) => { for (let i = 0; i < n; i++) S.decididos.push({ disc: d, em: INI12 + rnd() * (HOJE - INI12), dur: .3 + rnd() * 3, dev: i < dev }); });
+  const criados = [6, 9, 7, 11, 8, 12, 10, 14, 9, 13, 11, 5], encerrados = [2, 4, 6, 7, 9, 8, 11, 9, 10, 12, 9, 4], quando = [];
+  for (let i = 0; i < 10; i++) quando.push(INI12 - (12 - i) * DIA);
+  criados.forEach((n, w) => { for (let i = 0; i < n; i++) quando.push(INI12 + (w * 7 + .4 + i / n * 4) * DIA); });
+  const abertos = embaralha([['ARQ', 3, 8], ['EST', 2, 7], ['HID', 3, 5], ['ELE', 0, 6]].flatMap(([d, v, p]) => [...Array(v).fill([d, true]), ...Array(p).fill([d, false])]));
+  const textos = ['Cota divergente entre planta e corte', 'Porta abre contra o pilar', 'Falta indicação de nível', 'Tubulação cruza a viga', 'Legenda incompleta', 'Shaft menor que o previsto', 'Ponto de tomada sem circuito', 'Nome do ambiente diferente do memorial'];
+  const fila = encerrados.flatMap((n, w) => Array.from({ length: n }, (_, i) => INI12 + (w * 7 + .6 + i / n * 4) * DIA));
+  quando.forEach((t, i) => {
+    const fechado = i < fila.length, [d, venc] = fechado ? [um(['ARQ', 'EST', 'HID', 'ELE']), false] : abertos[i - fila.length];
+    const doc = um(S.docs.filter(x => x.disc === d && x.revs.some(r => r.estado === 'COMPARTILHADO' || r.estado === 'PUBLICADO'))), rv = doc.revs.filter(r => r.estado !== 'WIP').at(-1);
+    S.apont.push({ id: i + 1, titulo: um(textos), disc: d, cod: doc.cod, n: rv.n, wip: false, status: fechado ? 'ENCERRADO' : venc ? um(['ABERTO', 'EM_ANDAMENTO']) : um(['ABERTO', 'EM_ANDAMENTO', 'RESOLVIDO']), criado: t, encerrado: fechado ? fila[i] : null, prazo: fechado ? t + 10 * DIA : venc ? HOJE - (1 + Math.floor(rnd() * 6)) * DIA : HOJE + (2 + Math.floor(rnd() * 15)) * DIA, autor: 'Rafael Nogueira', resp: QUEM[d] });
+    const novo = S.apont.at(-1), tema = textos.indexOf(novo.titulo); novo.desc = DESCR[tema]; novo.prio = ['MEDIA', 'ALTA', 'MEDIA', 'MEDIA', 'BAIXA', 'ALTA', 'MEDIA'][i % 7]; novo.pav = PAVS[i * 3 % PAVS.length]; novo.local = ['', 'Hall', 'Shaft da cozinha', ''][i % 4]; novo.imgs = Array.from({ length: [2, 1, 3, 0, 1][i % 5] }, (_, v) => ({ tema, v }));
+  });
+  S.eventos = [['Rafael Nogueira', 'Publicou com ressalvas', S.docs.find(d => d.revs.some(r => r.ress)).cod, 1], ['Marina Duarte', 'Submeteu para publicação', S.subm[8].cod, 0], ['Rafael Nogueira', 'Alterou fases da disciplina', 'Incêndio', 5], ['Caio Sarmento', 'Submeteu para publicação', S.subm[0].cod, 6]].map(([quem, acao, alvoEv, d]) => ({ em: HOJE - d * DIA - 36e5, quem, acao, alvo: alvoEv })).sort((x, y) => y.em - x.em);
+  return S;
+}
+const CHAVE = 'cde-prototipo-4';
+let S; try { S = JSON.parse(sessionStorage.getItem(CHAVE)); } catch { /* sem armazenamento */ } S ||= semear();
+const salvar = () => { try { sessionStorage.setItem(CHAVE, JSON.stringify(S)); } catch { /* sem armazenamento */ } };
+
+/* ---------- regras ---------- */
+const eu = () => S.membros.find(m => m.id === S.eu), ehCoord = () => eu().papel === 'COORDENADOR', ehProj = () => eu().papel === 'PROJETISTA';
+const minhas = () => ehProj() ? EQUIPES[eu().equipe] : [], organiza = d => ehCoord() || minhas().includes(d);
+const doc = cod => S.docs.find(d => d.cod === cod);
+const veRev = (d, r) => ehCoord() || (ehProj() ? minhas().includes(d.disc) || r.estado !== 'WIP' : r.estado === 'PUBLICADO');
+const visiveis = d => d.revs.filter(r => veRev(d, r));
+const vigente = d => visiveis(d).filter(r => r.estado === 'COMPARTILHADO' || r.estado === 'PUBLICADO').at(-1);
+const wip = d => visiveis(d).find(r => r.estado === 'WIP');
+const principal = d => vigente(d) || wip(d);
+const pendente = (cod, n) => S.subm.find(s => s.cod === cod && s.status === 'PENDENTE' && (n === undefined || s.n === n));
+const avancado = d => ['PUBLICADO', 'COMPARTILHADO', 'WIP'].find(e => d.revs.some(r => r.estado === e));
+const aberto = a => a.status !== 'ENCERRADO', vencido = a => (a.status === 'ABERTO' || a.status === 'EM_ANDAMENTO') && a.prazo < HOJE - DIA / 2;
+const veApont = a => ehCoord() || (ehProj() && (!a.wip || minhas().includes(a.disc)));
+const esperado = d => { if (!d) return 0; const w = d.revs.find(r => r.estado === 'WIP'); return w ? w.n : d.revs.at(-1).n + 1; };
+const registrar = (acao, alvo) => S.eventos.unshift({ em: HOJE + S.seq++ * 1000, quem: eu().nome, acao, alvo });
+const paginas = () => ehCoord() ? ['painel', 'documentos', 'aprovacoes', 'apontamentos', 'verificar', 'auditoria', 'config'] : ehProj() ? ['documentos', 'enviar', 'apontamentos', 'verificar'] : ['documentos', 'verificar'];
+
+function decidir(s, aprovado, texto) {
+  const d = doc(s.cod), r = d.revs.find(x => x.n === s.n), pub = s.tipo === 'PUBLICACAO';
+  s.status = aprovado ? 'APROVADA' : 'DEVOLVIDA'; s.quem = eu().nome; s.texto = texto || null;
+  if (aprovado) {
+    const novo = pub ? 'PUBLICADO' : 'COMPARTILHADO';
+    d.revs.filter(x => x.n < r.n && x.estado === novo).forEach(x => { x.estado = 'ARQUIVADO'; const p = pendente(d.cod, x.n); if (p) p.status = 'CANCELADA'; });
+    r.estado = novo; r.em = HOJE; if (pub && texto) r.ress = { texto, por: eu().nome };
+  }
+  S.decididos.push({ disc: d.disc, em: HOJE, dur: Math.max(.05, (HOJE - s.em) / DIA), dev: !aprovado });
+  registrar(aprovado ? (pub ? (texto ? 'Publicou com ressalvas' : 'Publicou') : 'Compartilhou') : 'Devolveu', `${d.cod}-${R(s.n)}`);
+}
+
+/* ---------- imagens dos apontamentos (desenhos fictícios) ---------- */
+const TEMAS = [
+  '<path d="M150 70h100M150 64v12M250 64v12M150 130h84M150 124v12M234 124v12" stroke="#171c1e"/>',
+  '<path d="M176 128V84a44 44 0 0 1 44 44" stroke="#171c1e" fill="none"/><rect x="204" y="86" width="22" height="22" fill="#6b7280"/>',
+  '<path d="M200 118l-12-18h24zM188 100h44" stroke="#171c1e" fill="none"/>',
+  '<path d="M130 96h140v22H130z" fill="#d5d7de" stroke="#585c65"/><path d="M200 48v116" stroke="#2f7fc4" stroke-width="7"/>',
+  '<path d="M150 70h100v78H150zM150 90h100M150 110h100M150 130h100M176 70v78" stroke="#171c1e" fill="#fff"/><path d="M184 80h50M184 100h40M184 140h46" stroke="#7d808d" stroke-width="3"/>',
+  '<path d="M178 88h44v44h-44zM178 88l44 44M222 88l-44 44" stroke="#171c1e" fill="none"/><circle cx="190" cy="110" r="7" fill="#2f7fc4"/><circle cx="210" cy="110" r="7" fill="#2e8b4f"/>',
+  '<circle cx="200" cy="110" r="11" fill="#fff" stroke="#171c1e"/><path d="M193 110h14M150 110h22M100 110h30" stroke="#b87400" stroke-width="3"/>',
+  '<path d="M166 102h68M176 116h48" stroke="#585c65" stroke-width="6"/>'
+];
+function desenho({ tema, v }) {
+  const caixa = v === 1 ? '130 66 140 87.5' : '0 0 320 200', giro = v === 2 ? 'matrix(-1 0 0 1 400 0)' : '';
+  return { __h: `<svg viewBox="${caixa}" role="img" aria-label="Trecho da folha com marcação em vermelho"><g transform="${giro}" stroke-width="1.5"><path d="M${v === 2 ? 100 : 20} 20h280v160h-280zM${v === 2 ? 190 : 110} 20v62M${v === 2 ? 190 : 110} 112v68M110 60h62M270 20v52M270 112v68" fill="none" stroke="#464b52" stroke-width="5"/>${TEMAS[tema]}<circle cx="200" cy="108" r="42" fill="none" stroke="#c22f37" stroke-width="3"/><path d="M262 172l-24-28M238 144l3 13M238 144l12 5" fill="none" stroke="#c22f37" stroke-width="3"/></g></svg>` };
+}
+const imagem = im => im.src ? h`<img src="${im.src}" alt="Imagem anexada ao apontamento">` : desenho(im);
+const lerImagem = arq => new Promise((certo, falha) => { const u = URL.createObjectURL(arq), i = new Image(); i.onload = () => { const k = Math.min(1, 1000 / Math.max(i.width, i.height)), c = document.createElement('canvas'); c.width = Math.round(i.width * k); c.height = Math.round(i.height * k); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(i, 0, 0, c.width, c.height); URL.revokeObjectURL(u); certo({ src: c.toDataURL('image/jpeg', .75) }); }; i.onerror = falha; i.src = u; });
+const onde = a => a.pav + (a.local ? ' · ' + a.local : '');
+let anexos = [], foto = 0, zoom = false;
+const apontAberto = () => rota.pag === 'apontamentos' && rota.q.id && S.apont.find(a => a.id === +rota.q.id && veApont(a));
+const podeTratar = a => ehCoord() || a.resp === eu().nome || minhas().includes(a.disc);
+async function anexar(arqs) {
+  const l = [...arqs].filter(f => f.type.startsWith('image/')), a = apontAberto(), form = document.querySelector('[data-form=apontar]'); if (!l.length || !(form || (a && aberto(a) && podeTratar(a)))) return;
+  let novas; try { novas = await Promise.all(l.map(lerImagem)); } catch { return toast('Não foi possível ler essa imagem.'); }
+  if (form) { anexos.push(...novas); const m = document.querySelector('[data-form=apontar] .minis'); if (m) m.innerHTML = anexos.map(im => `<span class="mini">${imagem(im).__h}</span>`).join(''); }
+  else { a.imgs.push(...novas); foto = a.imgs.length - 1; registrar('Anexou imagem ao apontamento', a.cod); feito('Imagem anexada'); }
+}
+
+/* ---------- utilidades de tela ---------- */
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const val = v => v === null || v === undefined || v === false ? '' : Array.isArray(v) ? v.map(val).join('') : v.__h !== undefined ? v.__h : esc(v);
+const h = (s, ...v) => ({ __h: s.reduce((a, x, i) => a + x + (i < v.length ? val(v[i]) : ''), '') });
+const IC = {
+  painel: 'M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z', documentos: 'M14 3H6v18h12V7zM14 3v4h4M9 12h6M9 16h6', enviar: 'M12 16V4M7 9l5-5 5 5M4 16v4h16v-4', aprovacoes: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M8.5 12l2.5 2.5 4.5-5', apontamentos: 'M4 4h16v13H8l-4 4z',
+  verificar: 'M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.500 7-9V6zM9 12l2 2 4-4', auditoria: 'M4 12a8 8 0 1 0 2.500-5.800L4 8.500M4 4v4.500h4.500M12 8v4l3 2', config: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4', pasta: 'M3 6h6l2 2h10v11H3z', seta: 'm6 9 6 6 6-6'
+};
+const ic = (n, c = '') => h`<svg class="icone ${c}" viewBox="0 0 24 24" aria-hidden="true"><path d="${IC[n]}"/></svg>`;
+const NOMES = { painel: 'Painel', documentos: 'Documentos', enviar: 'Enviar arquivos', aprovacoes: 'Aprovações', apontamentos: 'Apontamentos', verificar: 'Verificar arquivo', auditoria: 'Auditoria', config: 'Configurações' };
+let rota = { pag: '', sub: '', q: {} };
+const lerRota = () => { const [c, b] = location.hash.replace(/^#\/?/, '').split('?'), [pag, sub] = c.split('/'); rota = { pag, sub: sub || '', q: Object.fromEntries(new URLSearchParams(b || '')) }; };
+const url = (pag, q = {}) => { const b = new URLSearchParams(Object.entries(q).filter(([, v]) => v !== '' && v !== null && v !== undefined)).toString(); return `#/${pag}${b ? '?' + b : ''}`; };
+const com = q => url(rota.pag + (rota.sub ? '/' + rota.sub : ''), { ...rota.q, ...q });
+const ir = u => { if (location.hash === u) desenhar(); else location.hash = u; };
+const toast = t => { const e = document.querySelector('.toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => e.style.display = 'none', 3200); };
+const badge = e => h`<span class="badge ${e}">${EST[e]}</span>`;
+const ops = (lista, atual) => lista.map(([v, t]) => h`<option value="${v}" ${v === atual ? h`selected` : ''}>${t}</option>`);
+const comDisc = () => Object.entries(DISC).filter(([d]) => S.docs.some(x => x.disc === d));
+let menu = false, modo = null, novaPasta = false, lote = [], verif = null, testeNome = '';
+
+/* ---------- páginas ---------- */
+const P = {};
+P.projetos = () => h`<div class="rolavel"><div class="topo"><h1>Meus projetos</h1></div><table class="dados"><tr><th>Projeto</th><th>Código</th><th>Seu papel</th><th>Esperando por você</th></tr>
+  <tr data-acao="abrir" data-u="#/"><td><b>Residencial Ipê Amarelo</b></td><td><code>RIA</code></td><td>${PAPEL[eu().papel]}${eu().equipe ? ' · ' + eu().equipe : ''}</td><td>${ehCoord() ? pl(S.subm.filter(s => s.status === 'PENDENTE').length, 'pedido', 'pedidos') : ehProj() ? pl(S.apont.filter(a => aberto(a) && a.resp === eu().nome).length, 'apontamento', 'apontamentos') : '—'}</td></tr>
+  <tr data-acao="semDados"><td><b>Edifício Jatobá</b></td><td><code>JTB</code></td><td>${ehCoord() ? 'Projetista · Arquitetura' : PAPEL[eu().papel]}</td><td>2 apontamentos</td></tr></table>
+  <p class="sec peq" style="margin-top:12px">O papel vale por projeto: a mesma pessoa pode ser coordenadora em um e projetista em outro.</p></div>`;
+
+function dadosPainel() {
+  const semanas = rota.q.per === '4' ? 4 : 12, ini = INI12 + (12 - semanas) * 7 * DIA, dq = rota.q.disc, ok = d => !dq || d === dq;
+  const pend = S.subm.filter(s => s.status === 'PENDENTE' && ok(doc(s.cod).disc)).sort((a, b) => a.em - b.em), ab = S.apont.filter(a => aberto(a) && ok(a.disc)), dec = S.decididos.filter(x => x.em >= ini && ok(x.disc));
+  const dur = dec.map(x => x.dur).sort((a, b) => a - b), med = dur.length ? (dur[Math.floor((dur.length - 1) / 2)] + dur[Math.ceil((dur.length - 1) / 2)]) / 2 : null;
+  const w = Array.from({ length: semanas }, (_, i) => ini + i * 7 * DIA), conta = (c, t) => S.apont.filter(a => ok(a.disc) && a[c] && a[c] >= t && a[c] < t + 7 * DIA).length;
+  const ds = comDisc().filter(([d]) => ok(d)), nd = (d, e) => S.docs.filter(x => x.disc === d && avancado(x) === e).length;
+  return { semanas, pend, ab, med, w, criados: w.map(t => conta('criado', t)), encerrados: w.map(t => conta('encerrado', t)), ds,
+    ress: S.docs.filter(d => ok(d.disc) && vigenteObra(d)?.ress), venc: ds.map(([d]) => ab.filter(a => a.disc === d && vencido(a)).length), prazo: ds.map(([d]) => ab.filter(a => a.disc === d && !vencido(a)).length),
+    pub: ds.map(([d]) => nd(d, 'PUBLICADO')), comp: ds.map(([d]) => nd(d, 'COMPARTILHADO')), wip: ds.map(([d]) => nd(d, 'WIP')), dec: ds.map(([d]) => dec.filter(x => x.disc === d).length), dev: ds.map(([d]) => dec.filter(x => x.disc === d && x.dev).length) };
+}
+const vigenteObra = d => d.revs.find(r => r.estado === 'PUBLICADO');
+P.painel = () => {
+  const p = dadosPainel(), dq = rota.q.disc, dias = s => Math.floor((HOJE - s.em) / DIA), per = `últimas ${p.semanas} semanas`;
+  const cartao = (id, titulo, sub, leg, chave) => h`<article class="card" id="${id}"><div class="cab"><div><h2>${titulo}</h2><p class="sec peq">${sub}</p></div><button class="lk" data-acao="tabela">Ver em tabela</button></div>${leg && h`<div class="legenda">${leg.map(([n, c]) => h`<span><i class="${chave ? 'chave' : ''}" style="background:var(--chart-${c})"></i>${n}</span>`)}</div>`}<div class="grafico" ${!leg && h`style="margin-top:32px"`}></div><div class="tab" hidden></div></article>`;
+  return h`<div class="rolavel"><div class="topo"><h1>Painel</h1>
+    <select data-muda="per" aria-label="Período">${ops([['', 'Últimas 12 semanas'], ['4', 'Últimas 4 semanas']], rota.q.per || '')}</select>
+    <select data-muda="disc" aria-label="Disciplina">${ops([['', 'Todas as disciplinas'], ...comDisc()], dq || '')}</select></div>
+    <section class="kpis">
+      <a class="card kpi" href="${url('aprovacoes', { disc: dq })}"><div class="sec peq">Esperando decisão</div><div class="val">${p.pend.length}</div><div class="sec peq">${p.pend.length ? `O mais antigo ${dias(p.pend[0]) ? 'há ' + pl(dias(p.pend[0]), 'dia', 'dias') : 'é de hoje'}` : 'Nada pendente'}</div></a>
+      <a class="card kpi" href="${url('apontamentos', { disc: dq })}"><div class="sec peq">Apontamentos em aberto</div><div class="val">${p.ab.length}</div><div class="peq venc">${pl(p.ab.filter(vencido).length, 'vencido', 'vencidos')}</div></a>
+      <a class="card kpi" href="${url('documentos', { ress: 1, disc: dq })}"><div class="sec peq">Publicados com ressalvas</div><div class="val">${p.ress.length}</div><div class="sec peq">Aguardam nova revisão</div></a>
+      <div class="card kpi"><div class="sec peq">Tempo até a decisão</div><div class="val">${p.med === null ? '—' : p.med.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + (p.med < 2 ? ' dia' : ' dias')}</div><div class="sec peq">Mediana das ${per}</div></div>
+    </section>
+    <section class="grade g2">${cartao('evolucao', 'Apontamentos criados e encerrados', `Por semana, ${per}; a última ainda está em curso`, [['Criados', 'apontamento'], ['Encerrados', 'encerrado']], true)}${cartao('abertos', 'Apontamentos em aberto por disciplina', 'Hoje', [['Vencidos', 'vencido'], ['No prazo', 'apontamento']])}</section>
+    <section class="grade g3">${cartao('estados', 'Até onde os documentos chegaram', 'Hoje, pelo estado mais avançado de cada documento', [['Publicado', 'publicado'], ['Compartilhado', 'compartilhado'], ['Só WIP', 'wip']])}${cartao('devolucoes', 'Pedidos devolvidos', `% dos decididos, ${per}`)}
+      <article class="card"><div class="cab"><div><h2>Esperando decisão há mais tempo</h2><p class="sec peq">${Math.min(4, p.pend.length)} de ${pl(p.pend.length, 'pedido', 'pedidos')}</p></div><a class="lk" href="${url('aprovacoes', { disc: dq })}">Ver todos</a></div>
+      ${p.pend.length ? p.pend.slice(0, 4).map(s => h`<a class="linha" href="${url('aprovacoes', { id: s.id, disc: dq })}"><span><code>${s.cod}</code><small>${R(s.n)}, ${s.tipo === 'PUBLICACAO' ? 'publicar' : 'compartilhar'} · ${DISC[doc(s.cod).disc]}</small></span><span class="peq num">${dias(s) ? pl(dias(s), 'dia', 'dias') : 'hoje'}</span></a>`) : h`<div class="vazio">Nenhum pedido esperando decisão.</div>`}</article></section></div>`;
+};
+
+function arvore() {
+  const q = rota.q, vis = S.docs.filter(d => principal(d)), itens = [];
+  const no = (nivel, rotulo, params, n, cheio) => { const s = ['disc', 'fase', 'pasta'].every(k => (q[k] || '') === (params[k] || '')) && !q.ress && !q.av; itens.push(h`<a class="no ${s ? 'sel' : ''}" style="padding-left:${16 + nivel * 18}px" href="${url('documentos', params)}">${nivel >= 0 && ic('pasta', cheio ? 'p cheio' : 'p')}<span>${rotulo}</span><span class="num">${n}</span></a>`); };
+  no(0, 'Todos', {}, vis.length, true);
+  const conta = f => vis.filter(f).length, par = (d, f) => S.fases[d].includes(f) && (organiza(d) || conta(x => x.disc === d && x.fase === f));
+  const subs = (d, f, mae, nivel) => S.pastas.filter(p => p.disc === d && p.fase === f && p.mae === mae).forEach(p => { const n = conta(x => dentro(x.pasta, p.id)); if (n || organiza(d)) { no(nivel, p.nome, { disc: d, fase: f, pasta: p.id }, n, false); if (q.disc === d && q.fase === f) subs(d, f, p.id, nivel + 1); } });
+  const D = Object.keys(DISC), F = Object.keys(FASE);
+  if (S.ordem === 'disc') D.filter(d => F.some(f => par(d, f))).forEach(d => { no(0, DISC[d], { disc: d }, conta(x => x.disc === d), true); if (q.disc === d) F.filter(f => par(d, f)).forEach(f => { no(1, FASE[f], { disc: d, fase: f }, conta(x => x.disc === d && x.fase === f), true); if (q.fase === f) subs(d, f, null, 2); }); });
+  else F.filter(f => D.some(d => par(d, f))).forEach(f => { no(0, FASE[f], { fase: f }, conta(x => x.fase === f), true); if (q.fase === f) D.filter(d => par(d, f)).forEach(d => { no(1, DISC[d], { disc: d, fase: f }, conta(x => x.disc === d && x.fase === f), true); if (q.disc === d) subs(d, f, null, 2); }); });
+  return itens;
+}
+const dentro = (pasta, alvo) => { for (let p = pasta; p; p = S.pastas.find(x => x.id === p)?.mae) if (p === alvo) return true; return false; };
+P.documentos = () => {
+  const q = rota.q, est = q.est ? q.est.split(',') : null, estados = ehCoord() || ehProj() ? ['WIP', 'COMPARTILHADO', 'PUBLICADO'] : ['PUBLICADO'], t = (q.q || '').toLowerCase();
+  const base = S.docs.filter(d => principal(d) && (!q.disc || d.disc === q.disc) && (!q.fase || d.fase === q.fase) && (!q.pasta || dentro(d.pasta, q.pasta)) && (!q.ress || vigenteObra(d)?.ress) && (!q.av || avancado(d) === q.av) && (!t || (d.cod + ' ' + d.titulo).toLowerCase().includes(t)));
+  const lista = base.filter(d => !est || est.includes(principal(d).estado)), pg = Math.min(+q.pg || 0, Math.max(0, Math.ceil(lista.length / 20) - 1)), sel = q.doc && doc(q.doc), pasta = S.pastas.find(p => p.id === q.pasta), podeP = q.disc && q.fase && organiza(q.disc);
+  const caminho = [q.disc && DISC[q.disc], q.fase && FASE[q.fase], pasta?.nome].filter(Boolean);
+  return h`<div class="tres"><aside class="lateral"><section><h2>Pastas</h2>${arvore()}
+    ${podeP && h`<div class="gere">${novaPasta ? h`<form data-form="pasta" style="width:100%"><input type="text" name="nome" data-foco="np" maxlength="40" placeholder="${novaPasta === 'renomear' ? 'Novo nome' : 'Nome da subpasta'}" value="${novaPasta === 'renomear' ? pasta.nome : ''}" required><div style="display:flex;gap:12px;margin-top:6px"><button class="lk">Salvar</button><button type="button" class="lk" data-acao="cancelaPasta">Cancelar</button></div></form>` : h`<button class="lk" data-acao="novaPasta">Nova subpasta</button>${pasta && h`<button class="lk" data-acao="renomeiaPasta">Renomear</button><button class="lk" data-acao="excluiPasta">Excluir</button>`}`}</div>`}</section>
+    ${estados.length > 1 && h`<section><h2>Estado</h2>${estados.map(e => h`<label><input type="checkbox" data-acao="estado" data-e="${e}" ${(!est || est.includes(e)) && h`checked`}> ${EST[e]}<span class="sec peq num" style="margin-left:auto">${base.filter(d => principal(d).estado === e).length}</span></label>`)}</section>`}</aside>
+    <section class="centro"><div class="topo"><h1>Documentos</h1><span class="sec">${caminho.join(' / ') || 'Todo o projeto'}</span>
+      ${q.q && h`<a class="chip" href="${com({ q: '', pg: '' })}">Busca: ${q.q} ×</a>`}${q.ress && h`<a class="chip" href="${com({ ress: '', pg: '' })}">Com ressalvas ×</a>`}${q.av && h`<a class="chip" href="${com({ av: '', pg: '' })}">Chegou até: ${EST[q.av]} ×</a>`}
+      ${ehProj() && h`<a class="bt pri fim" href="${url('enviar')}">${ic('enviar', 'p')}Enviar arquivos</a>`}</div>
+    <div class="rola">${lista.length ? h`<table class="dados"><tr><th>Código</th><th>Título</th><th>Rev.</th><th>Estado</th><th>Vigência</th>${!sel && h`<th>Formatos</th><th>Data</th>`}</tr>
+      ${lista.slice(pg * 20, pg * 20 + 20).map(d => { const r = principal(d), w = wip(d), v = vigente(d); return h`<tr data-acao="abrir" data-u="${com({ doc: d.cod, aba: '' })}" class="${sel === d ? 'sel' : ''}" tabindex="0"><td><code>${d.cod}</code></td><td>${d.titulo}${w && v && h`<span class="nota-wip">${R(w.n)} em WIP</span>`}${r.ress && h`<span class="nota-wip">⚠ Com ressalvas</span>`}</td><td class="mono">${R(r.n)}</td><td>${badge(r.estado)}${ehCoord() || organiza(d.disc) ? pendente(d.cod) && h`<span class="pend" title="Esperando decisão">◷</span>` : ''}</td><td>${v ? h`<span class="vig">Vigente</span>` : '—'}</td>${!sel && h`<td class="sec peq">${r.fmt.join(', ')}</td><td class="sec peq num">${data(r.em)}</td>`}</tr>`; })}</table>` : h`<div class="vazio">${t || est || q.ress || q.av ? h`Nenhum resultado para o filtro. <a href="${url('documentos')}">Limpar filtros</a>` : 'Ainda não há documentos nesta pasta.'}</div>`}</div>
+    <div class="rodape"><span class="sec num">${lista.length ? `${pg * 20 + 1} a ${Math.min(lista.length, pg * 20 + 20)} de ${pl(lista.length, 'documento', 'documentos')}` : '0 documentos'}</span><span>${pg > 0 && h`<a href="${com({ pg: pg - 1 })}">Anterior</a>`} &nbsp; ${(pg + 1) * 20 < lista.length && h`<a href="${com({ pg: pg + 1 })}">Próxima página</a>`}</span></div></section>
+    ${sel && (principal(sel) ? inspetorDoc(sel) : h`<aside class="inspetor"><div class="vazio">Não encontrado.</div></aside>`)}</div>`;
+};
+function inspetorDoc(d) {
+  const r = principal(d), aba = rota.q.aba || 'historico', aps = S.apont.filter(a => a.cod === d.cod && veApont(a)), dono = minhas().includes(d.disc);
+  const pedidos = dono ? [[d.revs.find(x => x.estado === 'WIP'), 'COMPARTILHAMENTO', 'compartilhar'], [d.revs.find(x => x.estado === 'COMPARTILHADO'), 'PUBLICACAO', 'publicar']].filter(x => x[0]) : [], v = vigente(d);
+  return h`<aside class="inspetor"><div class="cab"><div><code>${d.cod}</code><h3>${d.titulo}</h3></div><a class="lk" href="${com({ doc: '', aba: '' })}" aria-label="Fechar">✕</a></div>
+    ${r.ress && h`<div class="aviso"><b>Publicado com ressalvas</b>${r.ress.texto} — ${r.ress.por}</div>`}
+    <div class="acoes"><button class="bt pri" data-acao="baixar" data-cod="${d.cod}" data-n="${r.n}">Baixar ${R(r.n)}</button>${pedidos.map(([x, tipo, verbo]) => pendente(d.cod, x.n) ? h`<button class="bt" disabled title="Já está esperando decisão">${R(x.n)} esperando decisão</button>` : h`<button class="bt" data-acao="submeter" data-cod="${d.cod}" data-n="${x.n}" data-tipo="${tipo}">Submeter ${R(x.n)} para ${verbo}</button>`)}${ehCoord() && pendente(d.cod) && h`<a class="bt" href="${url('aprovacoes', { id: pendente(d.cod).id })}">Decidir pedido</a>`}</div>
+    <nav class="abas">${[['detalhes', 'Detalhes'], ['historico', 'Histórico'], eu().papel !== 'LEITOR' && ['apontamentos', `Apontamentos (${aps.filter(aberto).length})`]].filter(Boolean).map(([k, t]) => h`<a class="${aba === k ? 'ativo' : ''}" href="${com({ aba: k })}">${t}</a>`)}</nav>
+    ${aba === 'detalhes' && h`<dl><dt>Disciplina</dt><dd>${DISC[d.disc]}</dd><dt>Fase</dt><dd>${FASE[d.fase]}</dd><dt>Formatos</dt><dd>${r.fmt.join(', ')}</dd><dt>Atualizado em</dt><dd>${data(r.em)}</dd><dt>Subpasta</dt><dd>${organiza(d.disc) ? h`<select data-acao="mover" data-cod="${d.cod}">${ops([['', 'Solto na fase'], ...S.pastas.filter(p => p.disc === d.disc && p.fase === d.fase).map(p => [p.id, p.nome])], d.pasta || '')}</select>` : S.pastas.find(p => p.id === d.pasta)?.nome || 'Solto na fase'}</dd></dl><p class="sec peq" style="margin-top:12px">Mover não altera código, revisão, estado nem quem pode ver.</p>`}
+    ${aba === 'historico' && visiveis(d).slice().reverse().map(x => h`<div class="rev"><span class="mono">${R(x.n)}</span><span>${badge(x.estado)} ${x === v ? h`<span class="vig">Vigente</span>` : x.estado === 'WIP' ? h`<span class="subs">v${x.v}</span>` : h`<span class="subs">Substituída</span>`}</span><span class="sec peq">${x.fmt.join(', ')}</span><p class="sec">${data(x.em)}${x.estado === 'WIP' ? ' · só a equipe autora e a coordenação veem' : x.estado === 'PUBLICADO' && x !== v ? ' · ainda é a revisão que a obra vê' : ''}</p>${x.ress && h`<p class="nota-wip" style="margin:0;white-space:normal">⚠ ${x.ress.texto}</p>`}${S.subm.filter(s => s.cod === d.cod && s.n === x.n && s.status === 'DEVOLVIDA' && organiza(d.disc)).map(s => h`<p>Devolvida por ${s.quem}: ${s.texto}</p>`)}</div>`)}
+    ${aba === 'apontamentos' && h`${aps.filter(aberto).map(a => h`<a class="linha" href="${url('apontamentos', { id: a.id })}"><span>${a.titulo}<small>${R(a.n)} · ${a.resp}</small></span><span class="badge contorno">${STAP[a.status]}</span></a>`)}
+      <form data-form="apontar" data-cod="${d.cod}" class="caixa"><h2 style="margin-bottom:8px">Novo apontamento em ${R(r.n)}</h2><label class="campo">Título<input type="text" name="titulo" required maxlength="90"></label><label class="campo">Descrição<textarea name="desc" maxlength="600"></textarea></label><div class="colar">Cole um print com Ctrl+V ou <label class="lk">escolha imagens<input type="file" accept="image/*" multiple hidden data-acao="fotos"></label><div class="minis"></div></div><label class="campo">Pavimento<input type="text" name="pav" list="pavs" required maxlength="40" placeholder="Escolha ou digite"></label><datalist id="pavs">${PAVS.map(p => h`<option value="${p}"></option>`)}</datalist><label class="campo">Local (opcional)<input type="text" name="local" maxlength="60" placeholder="Shaft da cozinha"></label><label class="campo">Prioridade<select name="prio">${ops(Object.entries(PRIO), 'MEDIA')}</select></label><label class="campo">Prazo<input type="date" name="prazo" required value="2027-01-08" min="2026-12-26"></label><button class="bt">Criar apontamento</button></form>`}</aside>`;
+}
+
+function exemploLote() {
+  const d = minhas()[0], ds = S.docs.filter(x => x.disc === d), f = S.fases[d][0], a = ds.find(x => x.revs.some(r => r.estado === 'WIP') && !pendente(x.cod)), b = ds.find(x => !x.revs.some(r => r.estado === 'WIP')), outra = Object.keys(DISC).find(x => !minhas().includes(x)), fora = Object.keys(FASE).find(x => !S.fases[d].includes(x));
+  return [a && `${a.cod}-${R(esperado(a))}.pdf`, a && `${a.cod}-${R(esperado(a))}.dwg`, b && `${b.cod}-${R(esperado(b))}.pdf`, `RIA-${d}-${f}-PL-F101-R00.pdf`, `RIA-${d}T-${f}-PL-F102-R00.pdf`, `RIA-${outra}-EX-PL-F103-R00.pdf`, b && `${b.cod}-${R(esperado(b) + 2)}.dwg`, fora && `RIA-${d}-${fora}-PL-F104-R00.pdf`, 'planta final.pdf'].filter(Boolean);
+}
+const CAMPOS = ['obra', 'disc', 'fase', 'tipo', 'folha', 'rev'];
+const lerNome = nome => { const p = nome.lastIndexOf('.'), partes = (p < 0 ? nome : nome.slice(0, p)).toUpperCase().split('-'); return { nome, ext: p < 0 ? '' : nome.slice(p + 1).toUpperCase(), c: Object.fromEntries(CAMPOS.map((k, i) => [k, partes.length === 6 ? partes[i] : ''])) }; };
+const codDe = c => [c.obra, c.disc, c.fase, c.tipo, c.folha].join('-');
+function erros(l) {
+  const c = l.c, e = {}, d = doc(codDe(c)), falta = 'Não identificado no nome';
+  if (c.obra !== 'RIA') e.obra = [c.obra ? `"${c.obra}" não é o código da obra` : falta, [['RIA', 'RIA']]];
+  if (!minhas().includes(c.disc)) e.disc = [!c.disc ? falta : DISC[c.disc] ? `${DISC[c.disc]} é de outra equipe` : `"${c.disc}" não existe neste projeto`, minhas().map(x => [x, `${x} · ${DISC[x]}`])];
+  const fs = S.fases[c.disc] || []; if (!fs.includes(c.fase)) e.fase = [!c.fase ? falta : FASE[c.fase] ? (e.disc ? 'Corrija a disciplina antes' : `${FASE[c.fase]} não está prevista para ${DISC[c.disc]}`) : `"${c.fase}" não existe`, fs.map(x => [x, `${x} · ${FASE[x]}`])];
+  if (c.tipo !== 'PL') e.tipo = [c.tipo ? `"${c.tipo}" não existe` : falta, [['PL', 'PL · Planta']]];
+  if (!/^F\d{3}$/.test(c.folha)) e.folha = ['Use F e três números', null];
+  if (!e.disc && !e.fase && !e.folha && !e.obra && !e.tipo) {
+    const n = esperado(d); if (d && pendente(d.cod, n)) e.rev = [`${R(n)} está esperando decisão`, []]; else if (c.rev !== R(n)) e.rev = [`Esperado: ${R(n)}`, [[R(n), R(n)]]];
+    if (!e.rev && lote.some(o => o !== l && lote.indexOf(o) < lote.indexOf(l) && codDe(o.c) === codDe(c) && o.ext === l.ext)) e.nome = ['Repetido neste envio'];
+  }
+  if (!FORMATOS.includes(l.ext)) e.nome = ['Formato não aceito'];
+  return e;
+}
+P.enviar = () => {
+  const ls = lote.map(l => [l, erros(l)]), ok = ls.filter(([, e]) => !Object.keys(e).length).length;
+  return h`<div class="rolavel"><div class="topo"><h1>Enviar arquivos</h1><span class="sec">Equipe ${eu().equipe}</span></div>
+    <div class="soltar"><p>Solte arquivos aqui ou <label class="lk" style="font-size:14px">escolha no computador<input type="file" multiple hidden data-acao="escolher"></label></p><p class="sec peq" style="margin:6px 0 10px">O protótipo lê apenas os nomes; nenhum arquivo é enviado.</p><button class="bt" data-acao="exemplos">Usar arquivos de exemplo</button></div>
+    ${lote.length > 0 && h`<div class="topo"><b>${pl(ok, 'pronto', 'prontos')}, ${lote.length - ok} com problema</b><button class="bt fim" data-acao="limparLote">Limpar</button><button class="bt pri" data-acao="enviarLote" ${!ok && h`disabled`}>Enviar ${pl(ok, 'arquivo', 'arquivos')}</button></div>
+    <table class="dados"><tr><th>Arquivo</th><th>Obra</th><th>Disciplina</th><th>Fase</th><th>Tipo</th><th>Folha</th><th>Revisão</th><th>Situação</th><th></th></tr>${ls.map(([l, e], i) => h`<tr><td class="${e.nome ? 'erro' : ''}">${l.nome}${e.nome && h`<br><b>${e.nome[0]}</b>`}</td>${CAMPOS.map(k => e[k] ? h`<td class="erro">${e[k][1] === null ? h`<input type="text" data-acao="corrigir" data-i="${i}" data-k="${k}" value="${l.c[k]}">` : e[k][1].length ? h`<select data-acao="corrigir" data-i="${i}" data-k="${k}"><option value="">Escolher</option>${ops(e[k][1])}</select>` : ''}<br>${e[k][0]}</td>` : h`<td class="mono">${l.c[k]}</td>`)}<td>${Object.keys(e).length ? h`<span class="venc">Corrigir</span>` : h`<span class="vig">Pronto</span>`}</td><td><button class="lk" data-acao="tirar" data-i="${i}">Remover</button></td></tr>`)}</table>`}</div>`;
+};
+
+P.aprovacoes = () => {
+  const dq = rota.q.disc, fila = S.subm.filter(s => s.status === 'PENDENTE' && (!dq || doc(s.cod).disc === dq)).sort((a, b) => a.em - b.em), s = fila.find(x => x.id === rota.q.id) || fila[0];
+  if (!s) return h`<div class="rolavel"><div class="topo"><h1>Aprovações</h1></div><div class="vazio">Nenhum pedido esperando decisão. <a href="${url('painel')}">Ir para o painel</a></div></div>`;
+  const d = doc(s.cod), pub = s.tipo === 'PUBLICACAO', ant = d.revs.filter(r => r.n < s.n).at(-1), aps = S.apont.filter(a => a.cod === d.cod && aberto(a)), r = d.revs.find(x => x.n === s.n);
+  const grupo = (t, tit) => { const g = fila.filter(x => x.tipo === t); return g.length > 0 && h`<table class="dados"><tr><th colspan="3">${tit} (${g.length})</th></tr>${g.map(x => h`<tr data-acao="abrir" data-u="${com({ id: x.id })}" class="${x === s ? 'sel' : ''}" tabindex="0"><td><code>${x.cod}</code> <span class="mono">${R(x.n)}</span><br><span class="sec peq">${doc(x.cod).titulo}</span></td><td class="sec peq">${x.por}</td><td class="sec peq num" style="text-align:right">${Math.floor((HOJE - x.em) / DIA) ? pl(Math.floor((HOJE - x.em) / DIA), 'dia', 'dias') : 'hoje'}</td></tr>`)}</table>`; };
+  return h`<div class="tres"><section class="centro"><div class="topo"><h1>Aprovações</h1><span class="sec">${pl(fila.length, 'pedido', 'pedidos')}</span>${dq && h`<a class="chip" href="${com({ disc: '' })}">${DISC[dq]} ×</a>`}</div><div class="rola">${grupo('PUBLICACAO', 'Para publicar')}${grupo('COMPARTILHAMENTO', 'Para compartilhar')}</div></section>
+  <aside class="inspetor largo"><code>${s.cod}</code><h3>${d.titulo}, ${R(s.n)}</h3><p class="sec" style="margin:4px 0 12px">${s.por} pediu para ${pub ? 'publicar' : 'compartilhar'} em ${dataHora(s.em)}</p>
+    <dl><dt>Estado atual</dt><dd>${badge(r.estado)}</dd><dt>Arquivos</dt><dd>${r.fmt.join(', ')}</dd><dt>Revisão anterior</dt><dd>${ant ? h`<span class="mono">${R(ant.n)}</span> ${badge(ant.estado)}` : 'Não há'}</dd><dt>Se aprovar</dt><dd>${pub ? 'A obra e o cliente passam a ver esta revisão' : 'Todas as equipes passam a ver esta revisão'}${ant && ant.estado === (pub ? 'PUBLICADO' : 'COMPARTILHADO') ? `; a ${R(ant.n)} é arquivada` : ''}.</dd></dl>
+    ${aps.length > 0 && h`<div class="aviso" style="margin-top:12px"><b>${pl(aps.length, 'apontamento', 'apontamentos')} em aberto</b>${aps.map(a => a.titulo).join('; ')}. Isso não impede a aprovação.</div>`}
+    ${modo ? h`<form data-form="decisao" data-id="${s.id}" class="caixa"><label class="campo">${modo === 'devolver' ? 'Motivo da devolução' : 'Ressalvas (a obra verá este texto)'}<textarea name="texto" data-foco="dec" required maxlength="400"></textarea></label><button class="bt ${modo === 'devolver' ? 'per' : 'pri'}">${modo === 'devolver' ? 'Devolver' : 'Publicar com ressalvas'}</button> <button type="button" class="bt" data-acao="modo" data-m="">Cancelar</button></form>`
+      : h`<div class="acoes"><button class="bt pri" data-acao="aprovar" data-id="${s.id}">Aprovar</button>${pub && h`<button class="bt" data-acao="modo" data-m="ressalvas">Aprovar com ressalvas</button>`}<button class="bt per" data-acao="modo" data-m="devolver">Devolver</button></div>`}
+    <p class="sec peq">A fila é a mesma para todos os coordenadores; vale a primeira decisão.</p></aside></div>`;
+};
+
+P.apontamentos = () => {
+  const q = rota.q, sit = q.sit || 'abertos', l = S.apont.filter(a => veApont(a) && (!q.disc || a.disc === q.disc) && (!q.prio || a.prio === q.prio) && (sit === 'todos' || (sit === 'vencidos' ? vencido(a) : sit === 'prazo' ? aberto(a) && !vencido(a) : aberto(a)))).sort((a, b) => a.prazo - b.prazo), s = q.id && S.apont.find(a => a.id === +q.id && veApont(a));
+  const meu = s && podeTratar(s), encerra = s && (ehCoord() || s.autor === eu().nome), cards = S.visao !== 'tabela', prazo = a => h`<span class="num ${vencido(a) ? 'venc' : ''}">${vencido(a) ? 'Venceu em ' : 'Até '}${data(a.prazo)}</span>`, st = a => h`<span class="badge contorno">${STAP[a.status]}</span>`;
+  if (s) foto = Math.min(foto, Math.max(0, s.imgs.length - 1));
+  return h`<div class="tres"><section class="centro"><div class="topo"><h1>Apontamentos</h1><select data-muda="sit" aria-label="Situação">${ops([['', 'Em aberto'], ['vencidos', 'Vencidos'], ['prazo', 'Em aberto, no prazo'], ['todos', 'Todos']], q.sit || '')}</select><select data-muda="disc" aria-label="Disciplina">${ops([['', 'Todas as disciplinas'], ...comDisc()], q.disc || '')}</select><select data-muda="prio" aria-label="Prioridade">${ops([['', 'Toda prioridade'], ...Object.entries(PRIO)], q.prio || '')}</select><span class="sec fim num">${pl(l.length, 'apontamento', 'apontamentos')}</span><span class="alterna" role="group" aria-label="Forma de exibir">${[['cards', 'Cards'], ['tabela', 'Tabela']].map(([k, t]) => h`<button data-acao="visao" data-v="${k}" aria-pressed="${cards === (k === 'cards')}">${t}</button>`)}</span></div>
+    <div class="rola">${!l.length ? h`<div class="vazio">Nenhum apontamento nesta situação.</div>` : cards ? h`<div class="cards">${l.map(a => h`<a class="cardap ${s === a ? 'sel' : ''}" href="${com({ id: a.id })}">${a.imgs.length ? h`<span class="foto">${imagem(a.imgs[0])}${a.imgs.length > 1 && h`<span class="qt">${a.imgs.length} imagens</span>`}</span>` : h`<span class="foto semfoto">Sem imagem</span>`}<span class="corpoc"><b>${a.titulo}</b><span><code>${a.cod}</code> <span class="mono">${R(a.n)}</span></span><span class="sec peq">${onde(a)}<br>${DISC[a.disc]} · ${a.resp}<br>Prioridade ${PRIO[a.prio].toLowerCase()}</span><span class="pe">${a.status === 'ENCERRADO' ? h`<span class="sec num">Encerrado em ${data(a.encerrado)}</span>` : prazo(a)}${st(a)}</span></span></a>`)}</div>`
+      : h`<table class="dados"><tr><th>Título</th><th>Documento</th>${!s && h`<th>Localização</th><th>Responsável</th>`}<th>Imagens</th><th>Prioridade</th><th>Prazo</th><th>Status</th></tr>${l.map(a => h`<tr data-acao="abrir" data-u="${com({ id: a.id })}" class="${s === a ? 'sel' : ''}" tabindex="0"><td>${a.titulo}</td><td><code>${a.cod}</code> <span class="mono">${R(a.n)}</span></td>${!s && h`<td>${onde(a)}</td><td>${a.resp}</td>`}<td class="num sec">${a.imgs.length || '—'}</td><td>${PRIO[a.prio]}</td><td class="num ${vencido(a) ? 'venc' : ''}">${data(a.prazo)}</td><td>${st(a)}</td></tr>`)}</table>`}</div></section>
+    ${s && h`<aside class="inspetor"><div class="cab"><h3>${s.titulo}</h3><a class="lk" href="${com({ id: '' })}" aria-label="Fechar">✕</a></div>
+      ${s.imgs.length > 0 && h`<button class="foto" data-acao="ampliar" aria-label="Ampliar imagem ${foto + 1} de ${s.imgs.length}">${imagem(s.imgs[foto])}</button>`}${s.imgs.length > 1 && h`<div class="minis">${s.imgs.map((im, k) => h`<button class="mini ${k === foto ? 'ativo' : ''}" data-acao="foto" data-i="${k}" aria-label="Imagem ${k + 1}">${imagem(im)}</button>`)}</div>`}
+      ${meu && aberto(s) && h`<div class="colar" style="margin-top:12px">Cole um print com Ctrl+V ou <label class="lk">escolha imagens<input type="file" accept="image/*" multiple hidden data-acao="fotos"></label></div>`}
+      ${s.desc && h`<p style="margin:12px 0;white-space:pre-line">${s.desc}</p>`}
+      <dl><dt>Documento</dt><dd><a href="${url('documentos', { doc: s.cod, aba: 'apontamentos', q: s.cod })}"><code>${s.cod}</code></a> ${R(s.n)}</dd><dt>Localização</dt><dd>${onde(s)}</dd><dt>Prioridade</dt><dd>${PRIO[s.prio]}</dd><dt>Status</dt><dd>${st(s)}</dd><dt>Responsável</dt><dd>${s.resp}</dd><dt>Criado por</dt><dd>${s.autor}, ${data(s.criado)}</dd><dt>Prazo</dt><dd class="${vencido(s) ? 'venc' : ''}">${data(s.prazo)}</dd>${s.encerrado && h`<dt>Encerrado em</dt><dd>${data(s.encerrado)}</dd>`}</dl>
+      <div class="acoes">${meu && s.status === 'ABERTO' && h`<button class="bt" data-acao="status" data-id="${s.id}" data-s="EM_ANDAMENTO">Iniciar</button>`}${meu && ['ABERTO', 'EM_ANDAMENTO'].includes(s.status) && h`<button class="bt pri" data-acao="status" data-id="${s.id}" data-s="RESOLVIDO">Marcar como resolvido</button>`}${encerra && aberto(s) && h`<button class="bt" data-acao="status" data-id="${s.id}" data-s="ENCERRADO">Encerrar</button>`}</div></aside>`}</div>
+    ${s && zoom && s.imgs.length > 0 && h`<div class="zoom" role="dialog" aria-modal="true" aria-label="${s.titulo}">${s.imgs.length > 1 && h`<button class="bt" data-acao="passa" data-p="-1" aria-label="Imagem anterior">‹</button>`}<figure>${imagem(s.imgs[foto])}<figcaption>${s.titulo} · ${foto + 1} de ${s.imgs.length}</figcaption></figure>${s.imgs.length > 1 && h`<button class="bt" data-acao="passa" data-p="1" aria-label="Próxima imagem">›</button>`}<button class="bt" data-acao="fechaZoom" data-foco style="position:absolute;top:16px;right:16px">Fechar</button></div>`}`;
+};
+
+P.verificar = () => {
+  let res = '';
+  if (verif !== null) {
+    const l = lerNome(verif), d = doc(codDe(l.c)), n = +l.c.rev.slice(1), r = d && visiveis(d).find(x => x.n === n), v = d && vigente(d);
+    res = !r ? h`<h3>Não encontrado</h3><p class="sec">Nenhum arquivo que você pode ver corresponde a "${verif}".</p>` : h`<h3 class="${r === v ? 'vig' : 'venc'}" style="font-size:16px">${r === v ? 'É a revisão vigente' : r.estado === 'WIP' ? 'Ainda em WIP' : 'Foi substituída'}</h3><p><code>${d.cod}-${R(n)}</code> ${badge(r.estado)}</p>${r.ress && h`<div class="aviso" style="margin-top:8px"><b>Com ressalvas</b>${r.ress.texto}</div>`}<p style="margin-top:8px"><a href="${url('documentos', { doc: d.cod, q: d.cod })}">Abrir documento${r !== v && v ? `, vigente: ${R(v.n)}` : ''}</a></p>`;
+  }
+  const ex = S.docs.filter(d => vigente(d)), a = ex.find(d => vigente(d).ress) || ex[0], b = S.docs.find(d => d.revs.length > 1 && vigente(d));
+  return h`<div class="rolavel" style="max-width:720px"><div class="topo"><h1>Verificar arquivo</h1></div><div class="soltar"><p>Solte um arquivo ou <label class="lk" style="font-size:14px">escolha no computador<input type="file" hidden data-acao="verificaArquivo"></label></p><p class="sec peq" style="margin-top:6px">No sistema real a comparação usa o conteúdo; aqui, só o nome. Nada é enviado.</p></div>
+    <form data-form="verificar" style="display:flex;gap:8px"><input type="text" name="nome" style="flex:1" placeholder="Ou digite o nome do arquivo" value="${verif || ''}" required><button class="bt pri">Verificar</button></form>
+    <p class="peq sec" style="margin:8px 0">Exemplos: ${[a && `${a.cod}-${R(vigente(a).n)}.pdf`, b && `${b.cod}-R00.pdf`].filter(Boolean).map(x => h`<button class="lk" data-acao="verificaEx" data-n="${x}">${x}</button> &nbsp; `)}</p>${res && h`<div class="caixa">${res}</div>`}</div>`;
+};
+P.auditoria = () => h`<div class="rolavel"><div class="topo"><h1>Auditoria</h1><span class="sec">Não pode ser editada nem excluída</span></div><table class="dados"><tr><th>Quando</th><th>Quem</th><th>Ação</th><th>Alvo</th></tr>${S.eventos.map(e => h`<tr><td class="num sec">${dataHora(e.em)}</td><td>${e.quem}</td><td>${e.acao}</td><td class="mono">${e.alvo}</td></tr>`)}</table></div>`;
+
+const ABAS = { projeto: 'Projeto', equipes: 'Equipes', membros: 'Membros', permissoes: 'Permissões', nomenclatura: 'Nomenclatura', pastas: 'Pastas' };
+P.config = () => { const s = ABAS[rota.sub] ? rota.sub : 'projeto'; return h`<div class="rolavel"><div class="topo" style="margin:0"><h1>Configurações</h1></div><nav class="abas" style="margin-top:0">${Object.entries(ABAS).map(([k, t]) => h`<a class="${k === s ? 'ativo' : ''}" href="#/config/${k}">${t}</a>`)}</nav>${C[s]()}</div>`; };
+const C = {
+  projeto: () => h`<dl style="max-width:640px"><dt>Nome</dt><dd>Residencial Ipê Amarelo</dd><dt>Código da obra</dt><dd><code>RIA</code></dd><dt>Formatos aceitos</dt><dd>${FORMATOS.join(', ')}</dd><dt>Tamanho máximo</dt><dd>500 MB por arquivo</dd><dt>Espaço usado</dt><dd>3,8 GB de 10 GB, somando todos os projetos</dd></dl>`,
+  equipes: () => h`<table class="dados"><tr><th>Equipe</th><th>Disciplinas</th><th>Membros</th></tr>${Object.entries(EQUIPES).map(([e, d]) => h`<tr><td><b>${e}</b></td><td class="mono">${d.join(', ')}</td><td>${S.membros.filter(m => m.equipe === e).map(m => m.nome).join(', ') || h`<span class="sec">Ninguém ainda</span>`}</td></tr>`)}</table>`,
+  membros: () => { const n = S.membros.filter(m => m.papel === 'COORDENADOR').length; return h`<table class="dados"><tr><th>Pessoa</th><th>Papel neste projeto</th><th>Equipe</th></tr>${S.membros.map(m => { const ultimo = m.papel === 'COORDENADOR' && n === 1; return h`<tr><td><b>${m.nome}</b> <span class="sec peq">${m.email}</span></td><td><select data-acao="papel" data-id="${m.id}" ${ultimo && h`disabled title="O projeto precisa de ao menos um coordenador"`}>${ops(Object.entries(PAPEL), m.papel)}</select>${ultimo && h` <span class="sec peq">Único coordenador: promova outra pessoa antes de mudar</span>`}</td><td>${m.papel === 'PROJETISTA' ? h`<select data-acao="equipe" data-id="${m.id}">${ops(Object.keys(EQUIPES).map(e => [e, e]), m.equipe)}</select>` : '—'}</td></tr>`; })}
+    ${S.convites.map(c => h`<tr><td>${c.email} <span class="nota-wip">Convite pendente</span></td><td>${PAPEL[c.papel]}</td><td>${c.equipe || '—'}</td></tr>`)}</table>
+    <form data-form="convidar" class="caixa" style="max-width:680px;display:flex;gap:12px;align-items:end"><label class="campo" style="flex:1;margin:0">E-mail<input type="text" name="email" required pattern="[^@\s]+@[^@\s]+"></label><label class="campo" style="margin:0">Papel<select name="papel">${ops(Object.entries(PAPEL), 'PROJETISTA')}</select></label><label class="campo" style="margin:0">Equipe, se projetista<select name="equipe">${ops(Object.keys(EQUIPES).map(e => [e, e]))}</select></label><button class="bt pri">Criar convite</button></form>`; },
+  permissoes: () => h`<p class="sec" style="margin-bottom:12px">Os três papéis são fixos. Para mudar o acesso de alguém, troque o papel ou a equipe em <a href="#/config/membros">Membros</a>.</p><table class="dados"><tr><th></th><th>Coordenador</th><th>Projetista</th><th>Leitor</th></tr>${[['Ver WIP', 'De todas as equipes', 'Só da própria equipe', 'Não'], ['Ver compartilhados', 'Sim', 'Sim', 'Não'], ['Ver publicados', 'Sim', 'Sim', 'Só os vigentes'], ['Ver painel e auditoria', 'Sim', 'Não', 'Não'], ['Enviar e submeter', 'Não', 'Da própria equipe', 'Não'], ['Aprovar, com ou sem ressalvas, e devolver', 'Sim', 'Não', 'Não'], ['Organizar subpastas', 'Em qualquer disciplina', 'Nas próprias disciplinas', 'Não'], ['Apontamentos', 'Criar e encerrar', 'Criar e responder', 'Não'], ['Configurar o projeto', 'Sim', 'Não', 'Não']].map(l => h`<tr><td><b>${l[0]}</b></td>${l.slice(1).map(x => h`<td class="${x === 'Não' ? 'sec' : ''}">${x}</td>`)}</tr>`)}</table>`,
+  nomenclatura: () => { const l = lerNome(testeNome), c = l.c, itens = [['Obra', c.obra === 'RIA'], ['Disciplina', !!DISC[c.disc]], ['Fase', !!FASE[c.fase]], ['Tipo', c.tipo === 'PL'], ['Folha', /^F\d{3}$/.test(c.folha)], ['Revisão', /^R\d{2}$/.test(c.rev)]]; return h`<p>Padrão: <code>OBRA-DISCIPLINA-FASE-TIPO-FOLHA-REVISÃO</code></p><form data-form="testar" style="display:flex;gap:8px;max-width:640px;margin:16px 0"><input type="text" name="nome" style="flex:1" placeholder="Teste um nome: RIA-ARQ-EX-PL-F001-R00.pdf" value="${testeNome}" required><button class="bt pri">Testar nome</button></form>${testeNome && h`<table class="dados" style="max-width:640px"><tr><th>Campo</th><th>Lido</th><th>Resultado</th></tr>${itens.map(([n, ok], i) => h`<tr><td>${n}</td><td class="mono">${c[CAMPOS[i]] || '—'}</td><td class="${ok ? 'vig' : 'venc'}">${ok ? 'Válido' : 'Inválido'}</td></tr>`)}</table>`}`; },
+  pastas: () => h`<h2>Ordem dos níveis</h2><div style="display:flex;gap:24px;margin:8px 0 20px">${[['disc', 'Disciplina, depois fase'], ['fase', 'Fase, depois disciplina']].map(([v, t]) => h`<label><input type="radio" name="ordem" data-acao="ordem" value="${v}" ${S.ordem === v && h`checked`}> ${t}</label>`)}</div><h2>Fases de cada disciplina</h2><p class="sec peq" style="margin-bottom:8px">Só as fases marcadas viram pasta e aceitam envios. Fase com documentos não pode ser desmarcada.</p>
+    <table class="dados" style="max-width:960px"><tr><th>Disciplina</th>${Object.values(FASE).map(f => h`<th>${f}</th>`)}</tr>${Object.keys(DISC).map(d => h`<tr><td><code>${d}</code> &nbsp;${DISC[d]}</td>${Object.keys(FASE).map(f => { const n = S.docs.filter(x => x.disc === d && x.fase === f).length; return h`<td><label><input type="checkbox" data-acao="fase" data-d="${d}" data-f="${f}" ${S.fases[d].includes(f) && h`checked`} ${n > 0 && h`disabled`}> <span class="sec num">${n || ''}</span></label></td>`; })}</tr>`)}</table>`
+};
+
+/* ---------- gráficos ---------- */
+const dica = () => document.querySelector('.dica'), esconder = () => dica().style.display = 'none';
+function el(tag, attrs = {}, texto) { const svg = ['svg', 'path', 'line', 'circle', 'text'].includes(tag), e = svg ? document.createElementNS('http://www.w3.org/2000/svg', tag) : document.createElement(tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (texto !== undefined) e.textContent = texto; return e; }
+function mostrar(x, y, titulo, itens) { const d = dica(); d.replaceChildren(el('div', { class: 'sec' }, titulo)); itens.forEach(([v, n, c]) => { const l = el('div'); l.append(el('i', { style: `background:var(--chart-${c})` }), el('b', {}, v), el('span', {}, n)); d.append(l); }); d.style.display = 'block'; d.style.left = Math.min(x + 14, innerWidth - d.offsetWidth - 8) + 'px'; d.style.top = Math.min(y + 14, innerHeight - d.offsetHeight - 8) + 'px'; }
+function tabela(id, cab, linhas) { const t = el('table', { class: 'compacta' }); [cab, ...linhas].forEach((l, i) => { const r = el('tr'); l.forEach(c => r.append(el(i ? 'td' : 'th', {}, c))); t.append(r); }); document.querySelector(`#${id} .tab`).append(t); }
+function graficoLinhas(p) {
+  const alvo = document.querySelector('#evolucao .grafico'), W = alvo.clientWidth, H = 196, e = 28, dir = 100, b = 24, topo = 8, n = p.w.length, max = Math.max(5, Math.ceil(Math.max(...p.criados, ...p.encerrados) / 5) * 5);
+  const x = i => e + i * (W - e - dir) / (n - 1), y = v => topo + (H - topo - b) * (1 - v / max), rot = p.w.map(t => data(t).slice(0, 5));
+  const s = el('svg', { width: W, height: H, tabindex: 0, role: 'img', 'aria-label': 'Apontamentos criados e encerrados por semana. Use as setas para percorrer.' });
+  for (let v = 0; v <= max; v += 5) s.append(el('line', { x1: e, x2: W - dir, y1: y(v), y2: y(v), stroke: 'var(--grid)' }), el('text', { x: e - 8, y: y(v) + 4, 'text-anchor': 'end' }, v));
+  rot.forEach((t, i) => (n < 6 || i % 2 === 0) && s.append(el('text', { x: x(i), y: H - 4, 'text-anchor': 'middle' }, t)));
+  const guia = el('line', { y1: topo, y2: H - b, stroke: 'var(--input)', visibility: 'hidden' }); s.append(guia);
+  const series = [[p.criados, 'apontamento', 'criados'], [p.encerrados, 'encerrado', 'encerrados']], f = n - 1;
+  series.forEach(([ds, c]) => s.append(el('path', { d: 'M' + ds.map((v, i) => `${x(i)},${y(v)}`).join('L'), fill: 'none', stroke: `var(--chart-${c})`, 'stroke-width': 2, 'stroke-linejoin': 'round' }), el('circle', { cx: x(f), cy: y(ds[f]), r: 4, fill: `var(--chart-${c})`, stroke: '#fff', 'stroke-width': 2 })));
+  const [alto, baixo] = series[0][0][f] >= series[1][0][f] ? series : [series[1], series[0]], meio = (y(alto[0][f]) + y(baixo[0][f])) / 2, folga = Math.max(8, (y(baixo[0][f]) - y(alto[0][f])) / 2), c0 = Math.min(meio, H - b - folga);
+  s.append(el('text', { x: x(f) + 10, y: c0 - folga + 4, class: 'forte' }, `${alto[0][f]} ${alto[2]}`), el('text', { x: x(f) + 10, y: c0 + folga + 4, class: 'forte' }, `${baixo[0][f]} ${baixo[2]}`));
+  let at = f; const marca = (i, px, py) => { at = Math.max(0, Math.min(f, i)); guia.setAttribute('x1', x(at)); guia.setAttribute('x2', x(at)); guia.setAttribute('visibility', 'visible'); mostrar(px, py, 'Semana de ' + rot[at], series.map(([ds, c, nome]) => [ds[at], nome, c])); }, sair = () => { guia.setAttribute('visibility', 'hidden'); esconder(); };
+  s.addEventListener('pointermove', ev => marca(Math.round((ev.clientX - s.getBoundingClientRect().left - e) / ((W - e - dir) / f)), ev.clientX, ev.clientY)); s.addEventListener('pointerleave', sair); s.addEventListener('blur', sair);
+  s.addEventListener('keydown', ev => { const k = { ArrowLeft: -1, ArrowRight: 1 }[ev.key]; if (k) { const q = s.getBoundingClientRect(); marca(at + k, q.left + x(Math.max(0, Math.min(f, at + k))), q.top + 20); } });
+  alvo.append(s); tabela('evolucao', ['Semana de', 'Criados', 'Encerrados'], rot.map((t, i) => [t, p.criados[i], p.encerrados[i]]));
+}
+function graficoBarras(id, ds, series, suf = '', detalhe) {
+  const g = el('div', { class: 'barras' }), tot = ds.map((_, i) => series.reduce((s, r) => s + r[2][i], 0)), teto = Math.max(1, ...tot);
+  ds.forEach(([d, nome], i) => { g.append(el('span', {}, nome)); const t = el('div', { class: 'trilho' }), vs = series.filter(r => r[2][i] > 0); vs.forEach(([rotulo, c, v, link], k) => { const seg = el(link ? 'a' : 'div', { class: 'seg' + (k === vs.length - 1 ? ' ult' : ''), tabindex: 0, 'aria-label': `${nome}: ${v[i]}${suf} ${rotulo}`, style: `width:calc((100% - 44px) * ${v[i] / teto});background:var(--chart-${c})`, ...(link && { href: link(d) }) }), abre = (px, py) => mostrar(px, py, nome, [[v[i] + suf, detalhe ? detalhe[i] : rotulo, c]]); seg.addEventListener('pointermove', ev => abre(ev.clientX, ev.clientY)); seg.addEventListener('focus', () => { const q = seg.getBoundingClientRect(); abre(q.left, q.bottom); }); seg.addEventListener('pointerleave', esconder); seg.addEventListener('blur', esconder); t.append(seg); }); t.append(el('span', { class: 'total num' }, tot[i] + suf)); g.append(t); });
+  document.querySelector(`#${id} .grafico`).append(g);
+}
+function desenharPainel() {
+  const p = dadosPainel(), n = p.ds.map(x => x[1]), pct = p.dec.map((t, i) => t ? Math.round(p.dev[i] / t * 100) : 0);
+  graficoLinhas(p);
+  graficoBarras('abertos', p.ds, [['vencidos', 'vencido', p.venc, d => url('apontamentos', { disc: d, sit: 'vencidos' })], ['no prazo', 'apontamento', p.prazo, d => url('apontamentos', { disc: d, sit: 'prazo' })]]);
+  tabela('abertos', ['Disciplina', 'Vencidos', 'No prazo', 'Total'], n.map((t, i) => [t, p.venc[i], p.prazo[i], p.venc[i] + p.prazo[i]]));
+  const liga = av => d => url('documentos', { disc: d, av });
+  graficoBarras('estados', p.ds, [['publicados', 'publicado', p.pub, liga('PUBLICADO')], ['compartilhados', 'compartilhado', p.comp, liga('COMPARTILHADO')], ['só em WIP', 'wip', p.wip, liga('WIP')]]);
+  tabela('estados', ['Disciplina', 'Publicado', 'Compart.', 'Só WIP', 'Total'], n.map((t, i) => [t, p.pub[i], p.comp[i], p.wip[i], p.pub[i] + p.comp[i] + p.wip[i]]));
+  graficoBarras('devolucoes', p.ds, [['devolvidos', 'neutro', pct]], '%', p.dec.map((t, i) => `${p.dev[i]} de ${pl(t, 'pedido', 'pedidos')}`));
+  tabela('devolucoes', ['Disciplina', 'Devolvidos', 'Decididos', '%'], n.map((t, i) => [t, p.dev[i], p.dec[i], pct[i] + '%']));
+}
+
+/* ---------- ações ---------- */
+const feito = t => { salvar(); desenhar(); if (t) toast(t); };
+const adicionar = nomes => { lote.push(...nomes.map(lerNome)); desenhar(); };
+const A = {
+  abrir: e => ir(e.dataset.u), semDados: () => toast('Neste protótipo, só o Residencial Ipê Amarelo tem dados.'),
+  menu: () => { menu = !menu; desenhar(); }, reiniciar: () => { S = semear(); lote = []; verif = null; menu = false; salvar(); ir('#/painel'); toast('Dados do protótipo reiniciados'); },
+  tabela: e => { const c = e.closest('.card'), t = c.querySelector('.tab'); t.hidden = !t.hidden; c.querySelector('.grafico').hidden = !t.hidden; const l = c.querySelector('.legenda'); if (l) l.hidden = !t.hidden; e.textContent = t.hidden ? 'Ver em tabela' : 'Ver em gráfico'; },
+  baixar: e => { const d = doc(e.dataset.cod), r = d.revs.find(x => x.n === +e.dataset.n); registrar('Baixou', `${d.cod}-${R(r.n)}`); feito(`Download simulado: ${d.cod}-${R(r.n)}-${r.estado}${r.ress ? '-COM-RESSALVAS' : ''}.pdf`); },
+  submeter: e => { const { cod, n, tipo } = e.dataset; S.subm.push({ id: 's' + S.seq++, cod, n: +n, tipo, em: HOJE, por: eu().nome, status: 'PENDENTE' }); registrar(tipo === 'PUBLICACAO' ? 'Submeteu para publicação' : 'Submeteu para compartilhar', `${cod}-${R(+n)}`); feito('Pedido enviado à coordenação'); },
+  aprovar: e => { const s = S.subm.find(x => x.id === e.dataset.id); decidir(s, true); salvar(); ir(com({ id: '' })); toast(`${s.cod} ${s.tipo === 'PUBLICACAO' ? 'publicado' : 'compartilhado'}`); },
+  modo: e => { modo = e.dataset.m || null; desenhar(); },
+  status: e => { const a = S.apont.find(x => x.id === +e.dataset.id); a.status = e.dataset.s; if (a.status === 'ENCERRADO') a.encerrado = HOJE; registrar(`Apontamento: ${STAP[a.status].toLowerCase()}`, a.cod); feito('Apontamento atualizado'); },
+  novaPasta: () => { novaPasta = 'nova'; desenhar(); }, renomeiaPasta: () => { novaPasta = 'renomear'; desenhar(); }, cancelaPasta: () => { novaPasta = false; desenhar(); },
+  excluiPasta: () => { const id = rota.q.pasta, p = S.pastas.find(x => x.id === id); if (S.docs.some(d => d.pasta === id) || S.pastas.some(x => x.mae === id)) return toast('Só é possível excluir pasta vazia. Mova os documentos antes.'); S.pastas = S.pastas.filter(x => x.id !== id); registrar('Excluiu subpasta', p.nome); salvar(); ir(com({ pasta: '' })); },
+  exemplos: () => adicionar(exemploLote()), limparLote: () => { lote = []; desenhar(); }, tirar: e => { lote.splice(+e.dataset.i, 1); desenhar(); },
+  enviarLote: () => { const bons = lote.filter(l => !Object.keys(erros(l)).length), tocados = new Set(); bons.forEach(l => { const cod = codDe(l.c); let d = doc(cod); if (!d) { d = { cod, disc: l.c.disc, fase: l.c.fase, titulo: 'Sem título', pasta: null, revs: [] }; S.docs.push(d); } let w = d.revs.find(r => r.estado === 'WIP'); if (!w) { w = { n: +l.c.rev.slice(1), estado: 'WIP', v: 1, em: HOJE, fmt: [], ress: null }; d.revs.push(w); } else if (w.fmt.includes(l.ext) && !tocados.has(cod)) w.v++; if (!w.fmt.includes(l.ext)) w.fmt.push(l.ext); w.em = HOJE; tocados.add(cod); registrar('Enviou', `${cod}-${R(w.n)}.${l.ext.toLowerCase()}`); }); lote = lote.filter(l => !bons.includes(l)); feito(`${pl(bons.length, 'arquivo enviado', 'arquivos enviados')} para WIP`); },
+  visao: e => { S.visao = e.dataset.v; salvar(); desenhar(); document.querySelector(`[data-v=${S.visao}]`).focus(); },
+  foto: e => { foto = +e.dataset.i; desenhar(); }, ampliar: () => { zoom = true; desenhar(); }, fechaZoom: () => { zoom = false; desenhar(); document.querySelector('button.foto')?.focus(); },
+  passa: e => { const n = apontAberto().imgs.length; foto = (foto + +e.dataset.p + n) % n; desenhar(); },
+  verificaEx: e => { verif = e.dataset.n; desenhar(); }
+};
+const M = {
+  fotos: e => anexar(e.files),
+  verComo: e => { S.eu = e.value; menu = false; lote = []; verif = null; salvar(); ir('#/' + paginas()[0]); toast(`Vendo como ${eu().nome}`); },
+  estado: () => { const m = [...document.querySelectorAll('[data-acao=estado]')], l = m.filter(x => x.checked).map(x => x.dataset.e); ir(com({ est: l.length === m.length ? '' : l.join(',') || 'nenhum', pg: '' })); },
+  mover: e => { const d = doc(e.dataset.cod); d.pasta = e.value || null; registrar('Moveu documento', d.cod); feito('Documento movido com todas as revisões'); },
+  corrigir: e => { lote[+e.dataset.i].c[e.dataset.k] = e.value.trim().toUpperCase(); desenhar(); },
+  escolher: e => adicionar([...e.files].map(f => f.name)), verificaArquivo: e => { verif = e.files[0]?.name ?? null; desenhar(); },
+  papel: e => { const m = S.membros.find(x => x.id === e.dataset.id); m.papel = e.value; m.equipe = e.value === 'PROJETISTA' ? m.equipe || 'Arquitetura' : null; registrar(`Mudou papel para ${PAPEL[m.papel]}`, m.nome); feito(`${m.nome}: ${PAPEL[m.papel]}`); },
+  equipe: e => { const m = S.membros.find(x => x.id === e.dataset.id); m.equipe = e.value; registrar(`Mudou equipe para ${m.equipe}`, m.nome); feito(`${m.nome}: ${m.equipe}`); },
+  ordem: e => { S.ordem = e.value; registrar('Alterou ordem das pastas', e.value === 'disc' ? 'Disciplina, fase' : 'Fase, disciplina'); feito('Ordem salva. Veja a árvore em Documentos.'); },
+  fase: e => { const { d, f } = e.dataset; S.fases[d] = Object.keys(FASE).filter(x => x === f ? e.checked : S.fases[d].includes(x)); registrar('Alterou fases da disciplina', DISC[d]); feito(`${DISC[d]}: ${FASE[f]} ${e.checked ? 'aceita envios' : 'não aceita mais envios'}`); }
+};
+const F = {
+  buscar: (f, d) => ir(url('documentos', { q: d.q.trim() })),
+  pasta: (f, d) => { const nome = d.nome.trim(); if (!nome) return; if (novaPasta === 'renomear') S.pastas.find(p => p.id === rota.q.pasta).nome = nome; else S.pastas.push({ id: 'p' + S.seq++, disc: rota.q.disc, fase: rota.q.fase, nome, mae: rota.q.pasta || null }); registrar(novaPasta === 'renomear' ? 'Renomeou subpasta' : 'Criou subpasta', nome); novaPasta = false; feito('Pasta salva'); },
+  apontar: (f, d) => { const x = doc(f.dataset.cod), r = principal(x), [a, m, dia] = d.prazo.split('-').map(Number); S.apont.push({ id: S.seq++, titulo: d.titulo.trim(), desc: d.desc.trim(), pav: d.pav.trim(), local: d.local.trim(), prio: d.prio, imgs: anexos.splice(0), disc: x.disc, cod: x.cod, n: r.n, wip: r.estado === 'WIP', status: 'ABERTO', criado: HOJE, encerrado: null, prazo: new Date(a, m - 1, dia, 12).getTime(), autor: eu().nome, resp: S.membros.find(m2 => m2.papel === 'PROJETISTA' && EQUIPES[m2.equipe].includes(x.disc))?.nome || eu().nome }); registrar('Criou apontamento', x.cod); feito('Apontamento criado'); },
+  decisao: (f, d) => { const t = d.texto.trim(); if (!t) return; const s = S.subm.find(x => x.id === f.dataset.id), dev = modo === 'devolver'; decidir(s, !dev, t); modo = null; salvar(); ir(com({ id: '' })); toast(dev ? 'Pedido devolvido' : 'Publicado com ressalvas'); },
+  verificar: (f, d) => { verif = d.nome.trim(); desenhar(); }, testar: (f, d) => { testeNome = d.nome.trim(); desenhar(); },
+  convidar: (f, d) => { S.convites.push({ email: d.email.trim(), papel: d.papel, equipe: d.papel === 'PROJETISTA' ? d.equipe : null }); registrar('Convidou', d.email.trim()); feito('Convite criado (simulado)'); }
+};
+
+/* ---------- montagem ---------- */
+let ultima = '';
+function desenhar() {
+  lerRota(); const ps = paginas(); if (rota.pag !== 'projetos' && !ps.includes(rota.pag)) { history.replaceState(null, '', '#/' + ps[0]); lerRota(); }
+  const u = eu(), chave = rota.pag + JSON.stringify(rota.q), rolou = [...document.querySelectorAll('main, .rola, .inspetor, .lateral')].map(x => x.scrollTop), pend = S.subm.filter(s => s.status === 'PENDENTE').length;
+  if (chave !== ultima) { modo = null; novaPasta = false; foto = 0; zoom = false; anexos = []; }
+  document.getElementById('app').innerHTML = h`<header class="shell"><div><b>CDE</b><a href="#/projetos">${rota.pag === 'projetos' ? 'Projetos' : 'Residencial Ipê Amarelo'}</a><span class="etiqueta">Protótipo</span></div>
+    <form data-form="buscar"><input name="q" placeholder="Buscar código ou título" aria-label="Buscar código ou título" value="${rota.pag === 'documentos' ? rota.q.q || '' : ''}"></form>
+    <div class="conta"><button data-acao="menu" aria-expanded="${menu}"><span><b>${u.nome}</b><small>${PAPEL[u.papel]}${u.equipe ? ' · ' + u.equipe : ''}</small></span>${ic('seta', 'p')}</button></div></header>
+    ${menu && h`<div class="menu"><label>Ver o protótipo como<select data-acao="verComo">${ops(S.membros.map(m => [m.id, `${m.nome} · ${PAPEL[m.papel]}`]), u.id)}</select></label><a href="#/projetos">Meus projetos</a><button data-acao="reiniciar">Reiniciar dados do protótipo</button></div>`}
+    <div class="corpo">${rota.pag !== 'projetos' && h`<nav class="rail" aria-label="Navegação do projeto">${ps.map(p => h`<a href="#/${p}" class="${p === rota.pag ? 'ativo' : ''}" title="${NOMES[p]}" aria-label="${NOMES[p]}">${ic(p)}${p === 'aprovacoes' && pend > 0 && h`<em>${pend}</em>`}</a>`)}</nav>`}<main>${P[rota.pag]()}</main></div>`.__h;
+  esconder(); if (rota.pag === 'painel') desenharPainel();
+  if (ultima.split('{')[0] === chave.split('{')[0]) [...document.querySelectorAll('main, .rola, .inspetor, .lateral')].forEach((x, i) => { if (rolou[i]) x.scrollTop = rolou[i]; });
+  document.querySelector('[data-foco]')?.focus(); document.title = `${NOMES[rota.pag] || 'Meus projetos'} · CDE (protótipo)`; ultima = chave;
+}
+document.addEventListener('click', ev => { const e = ev.target.closest('[data-acao]'); if (menu && !ev.target.closest('.menu, .conta')) { menu = false; if (!e && !ev.target.closest('a')) return desenhar(); } if (ev.target.closest('.menu a')) menu = false; if (e && A[e.dataset.acao]) A[e.dataset.acao](e); });
+document.addEventListener('change', ev => { const e = ev.target; if (e.dataset.muda) ir(com({ [e.dataset.muda]: e.value, id: '' })); else if (M[e.dataset.acao]) M[e.dataset.acao](e); });
+document.addEventListener('submit', ev => { ev.preventDefault(); F[ev.target.dataset.form](ev.target, Object.fromEntries(new FormData(ev.target))); });
+document.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.matches('tr[data-acao]')) ev.target.click(); if (ev.key === 'Escape' && menu) { menu = false; desenhar(); } if (zoom) { if (ev.key === 'Escape') A.fechaZoom(); const p = { ArrowLeft: -1, ArrowRight: 1 }[ev.key]; if (p) A.passa({ dataset: { p } }); } });
+document.addEventListener('paste', ev => { const l = [...(ev.clipboardData?.files || [])]; if (l.some(f => f.type.startsWith('image/'))) { ev.preventDefault(); anexar(l); } });
+document.addEventListener('click', ev => { if (zoom && ev.target.classList.contains('zoom')) A.fechaZoom(); });
+document.addEventListener('dragover', ev => ev.preventDefault());
+document.addEventListener('drop', ev => { ev.preventDefault(); const n = [...ev.dataTransfer.files].map(f => f.name); if (!n.length) return; if (rota.pag === 'enviar') adicionar(n); else if (rota.pag === 'verificar') { verif = n[0]; desenhar(); } });
+addEventListener('hashchange', desenhar); addEventListener('resize', () => rota.pag === 'painel' && desenhar());
+desenhar();
+</script>
+</body>
+</html>

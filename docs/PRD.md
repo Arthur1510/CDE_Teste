@@ -22,11 +22,12 @@
 | Projetos, equipes e papéis, com trilha de auditoria | Papel de administrador geral |
 | Nomenclatura e fases configuráveis por projeto | Esquemas de revisão diferentes de RXX |
 | Envio em lote, com correção de nomes na própria tela | Sincronização com pasta local; plugins para Revit/AutoCAD |
-| Pastas: estrutura geral da coordenação e subpastas livres das equipes | Coleções que reúnem documentos de várias disciplinas |
-| Estados WIP, Compartilhado, Publicado e Arquivado, com aprovação | Aprovação por líder de equipe ou em várias etapas |
-| Apontamentos em lista, vinculados à revisão | Marcação sobre PDF; visualizador IFC; *clash detection* |
+| Pastas: estrutura geral da coordenação e subpastas livres das equipes | Listas por local da obra ou outro critério, reunindo documentos de várias disciplinas |
+| Estados WIP, Compartilhado, Publicado e Arquivado, com aprovação e publicação com ressalvas | Aprovação por líder de equipe ou em várias etapas |
+| Apontamentos em cards ou tabela, com imagens, vinculados à revisão | Marcação sobre PDF; visualizador IFC; *clash detection* |
 | Notificações no sistema e resumo por e-mail | App móvel; integração com mensageiros |
 | Selo de vigência, link permanente e "Verificar arquivo" | QR code no carimbo |
+| Painel da coordenação, com indicadores e gráficos do projeto | Painel para outros papéis; consolidação de vários projetos; relatórios exportáveis |
 
 ---
 
@@ -36,12 +37,13 @@ O acesso depende de **papel + equipe**, sempre dentro de um projeto.
 
 | Papel | Descrição | Pode visualizar | Pode executar |
 | :--- | :--- | :--- | :--- |
-| `COORDENADOR` | Coordenação do projeto; não projeta | Tudo, inclusive o WIP de todas as equipes e a auditoria | Configurar projeto, equipes, membros, nomenclatura e estrutura de pastas; aprovar ou devolver; criar e encerrar apontamentos. **Não envia documentos** |
+| `COORDENADOR` | Coordenação do projeto; não projeta | Tudo, inclusive o WIP de todas as equipes, a auditoria e o painel | Configurar projeto, equipes, membros, nomenclatura e estrutura de pastas; aprovar ou devolver; criar e encerrar apontamentos. **Não envia documentos** |
 | `PROJETISTA` | Membro de uma equipe (ex.: Arquitetura) | WIP da própria equipe; Compartilhado e Publicado de todas | Enviar documentos da própria equipe, organizar suas subpastas, submeter à aprovação, criar e responder apontamentos |
 | `LEITOR` | Cliente ou obra | **Apenas `PUBLICADO` vigente** | Consultar e baixar |
 
 - Quem cria o projeto se torna seu primeiro `COORDENADOR`.
-- Uma pessoa pode ter papéis diferentes em projetos diferentes, mas só um em cada projeto.
+- O papel pertence à pessoa **naquele projeto**: ela pode ser `COORDENADOR` em um e `PROJETISTA` em outro, mas tem só um papel em cada.
+- Um projeto pode ter **vários coordenadores**, com os mesmos poderes, e precisa ter sempre ao menos um. A decisão de um deles basta; a auditoria registra quem decidiu.
 - Revisões arquivadas aparecem no histórico para a coordenação e a equipe autora. As demais equipes veem no histórico só as que chegaram a ser compartilhadas.
 
 ---
@@ -75,6 +77,11 @@ O acesso depende de **papel + equipe**, sempre dentro de um projeto.
 | `COMPARTILHADO` | `PUBLICADO` | Projetista submete; coordenador aprova | O RXX não muda. O leitor pode ver `R00` e depois `R02` |
 | `COMPARTILHADO` | `ARQUIVADO` | Automática | Quando uma revisão mais nova do documento é compartilhada |
 | `PUBLICADO` | `ARQUIVADO` | Automática | Somente quando uma revisão mais nova do documento é **publicada** |
+
+**Publicação com ressalvas:** ao aprovar uma publicação, o coordenador pode registrar ressalvas em texto.
+- O estado continua `PUBLICADO`; a ressalva não cria um estado novo.
+- Quem vê a revisão vê as ressalvas, inclusive o leitor, em destaque e antes de baixar.
+- O texto não pode ser alterado depois. Para retirar a ressalva, publica-se uma nova revisão.
 
 **Devolução**, sempre com motivo:
 - Pedido de compartilhamento: a revisão volta a ser editável em WIP e recebe nova versão com o mesmo RXX.
@@ -118,12 +125,16 @@ O acesso depende de **papel + equipe**, sempre dentro de um projeto.
 
 ### F03 — Fluxo ISO 19650 e aprovações
 - **História:** Como coordenador, quero aprovar ou devolver os documentos submetidos, para controlar o que circula entre equipes e o que chega à obra.
-- **Regras chave:** transições e devolução da seção 4; fila de aprovação; decisão individual ou em lote; consulta à auditoria.
+- **Regras chave:** transições, ressalvas e devolução da seção 4; fila de aprovação comum a todos os coordenadores do projeto; decisão individual ou em lote; consulta à auditoria.
 
 ### F04 — Apontamentos por revisão
 - **História:** Como coordenador ou projetista, quero registrar um problema em uma revisão, para acompanhar sua solução.
 - **Regras chave:**
-  - Título, descrição, responsável, prazo, status (`ABERTO`, `EM_ANDAMENTO`, `RESOLVIDO`, `ENCERRADO`), comentários e imagem.
+  - Título, descrição, responsável, prazo, status (`ABERTO`, `EM_ANDAMENTO`, `RESOLVIDO`, `ENCERRADO`) e comentários.
+  - **Localização:** pavimento obrigatório, escolhido em uma lista ou digitado, e local opcional em texto livre (ex.: "Shaft da cozinha").
+  - **Prioridade:** `BAIXA`, `MEDIA` (padrão) ou `ALTA`.
+  - **Imagens:** várias por apontamento, coladas com Ctrl+V ou escolhidas no computador, na criação ou depois.
+  - A lista alterna entre cards (padrão) e tabela, com os mesmos filtros; abrir um item mostra suas imagens ao lado.
   - O responsável marca como resolvido; o autor ou a coordenação encerra.
   - Ao surgir nova revisão, apontamentos não encerrados seguem visíveis no documento, com a revisão de origem.
   - Apontamentos em aberto geram alerta na aprovação, mas não a bloqueiam.
@@ -140,8 +151,22 @@ O acesso depende de **papel + equipe**, sempre dentro de um projeto.
 - **Regras chave:**
   - Selo "Vigente" ou "Substituída" onde a revisão aparecer, com atalho para a atual.
   - Link permanente do documento, que abre a revisão vigente para aquele usuário.
-  - Arquivo baixado com código, revisão e estado no nome.
-  - **Verificar arquivo:** compara um arquivo local com os registrados e informa se é o vigente, sem enviá-lo. O resultado não revela a existência de revisões que o usuário não pode ver.
+  - Arquivo baixado com código, revisão, estado e, se houver, a indicação de ressalvas no nome.
+  - **Verificar arquivo:** compara um arquivo local com os registrados e informa se é o vigente e se tem ressalvas, sem enviá-lo. O resultado não revela a existência de revisões que o usuário não pode ver.
+
+### F07 — Painel da coordenação
+- **História:** Como coordenador, quero ver em uma só tela a situação do projeto, para agir primeiro onde ele está travando.
+- **Regras chave:**
+  - Exclusivo do `COORDENADOR`, porque consolida o WIP de todas as equipes. É a primeira tela que ele vê ao abrir o projeto.
+  - **Indicadores:** pedidos esperando decisão; apontamentos em aberto e vencidos; publicações vigentes com ressalvas; tempo mediano até a decisão.
+  - **Gráficos:** apontamentos criados e encerrados por semana; apontamentos em aberto por disciplina; documentos por disciplina e estado; percentual de pedidos devolvidos por disciplina.
+  - **Lista:** os pedidos que esperam decisão há mais tempo.
+  - Filtros de período e disciplina valem para a tela toda; os números de situação são sempre os de hoje.
+  - Cada número leva à lista correspondente, já filtrada, e os totais das duas telas coincidem.
+- **Definições:**
+  - *Em aberto:* apontamento ainda não `ENCERRADO`. *Vencido:* prazo passado, ainda em `ABERTO` ou `EM_ANDAMENTO`.
+  - *Documento por estado:* cada documento conta uma vez, pelo estado mais avançado entre as revisões não arquivadas (`PUBLICADO`, depois `COMPARTILHADO`, depois `WIP`).
+  - *Devolvidos:* pedidos devolvidos sobre o total de decididos no período.
 
 ---
 
@@ -156,6 +181,7 @@ O acesso depende de **papel + equipe**, sempre dentro de um projeto.
 | **Onda 3** | `F04` Apontamentos | `F02` | **Paralela** (worktree B) | Médio (3) |
 | **Onda 4** | `F05` Notificações | `F03`, `F04` | **Paralela** (worktree A) | Médio (3) |
 | **Onda 4** | `F06` Revisão correta | `F03` | **Paralela** (worktree B) | Médio (3) |
+| **Onda 4** | `F07` Painel da coordenação | `F03`, `F04` | **Paralela** (worktree C) | Médio (3) |
 
 **Portão antes da Onda 0:** arquitetura, design system e telas principais aprovados.
 
@@ -166,10 +192,10 @@ O acesso depende de **papel + equipe**, sempre dentro de um projeto.
 | Tema | Situação | Tratamento no MVP |
 | :--- | :--- | :--- |
 | Formatos | PDF, DWG/DXF, IFC, RVT e outros nativos BIM | Lista de formatos aceitos configurável |
-| Tamanho por arquivo | Cerca de 50 MB no plano gratuito de armazenamento | IFC compactado sem perda antes do envio. O que ainda exceder é recusado com aviso claro. RVT e DWG já são compactados e pouco se beneficiam |
-| Espaço total | Cerca de 1 GB; todas as revisões são mantidas | Uso visível para a coordenação, com alerta antes de esgotar |
+| Tamanho por arquivo | O armazenamento escolhido (Cloudflare R2) aceita arquivos grandes de IFC e RVT | Teto inicial de 500 MB. O que exceder é recusado com aviso claro |
+| Espaço total | 10 GB gratuitos, somando todos os projetos; todas as revisões são mantidas e o excedente é cobrado | Uso visível para a coordenação, com alerta em 80%. Ao atingir o teto, novos envios são recusados |
 | Troca de provedor | Os limites gratuitos podem não atender ao piloto | Limites são configuração; as regras de negócio não dependem do provedor |
 | Hospedagem | O plano gratuito da Vercel é restrito a uso não comercial | Decidir o plano antes de iniciar o piloto |
 | Backup e disponibilidade | Não contar com backup automático no plano gratuito; projetos inativos podem ser pausados | Definir cópia própria do banco e dos arquivos antes do piloto |
 
-Os valores são aproximados e serão conferidos na documentação oficial durante o `/arch-designer`.
+Limites conferidos na documentação oficial em 2026-12-26; fontes na seção 5 de `docs/ARCHITECTURE.md`.

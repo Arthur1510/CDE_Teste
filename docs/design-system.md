@@ -8,8 +8,8 @@
 ## 1. Direção Visual e Densidade
 
 - **Kit base:** `shadcn/ui`. Instalar primitivas sempre com `npx shadcn@latest add <comp>`.
-- **Referências:** Trimble Modus 2.0 para cores, tipografia e densidade; Autodesk Construction Cloud para a organização das telas de documentos.
-- **Limite da referência:** os valores marcados com **M** vêm do pacote público `@trimble-oss/moduswebcomponents` (1.26.0, licença MIT). Não instalar o pacote nem usar logotipos, nomes ou ícones de marca da Trimble ou da Autodesk.
+- **Referências:** Trimble Modus 2.0 para cores, tipografia e densidade; ConstruCode para a organização das telas de documentos (árvore disciplina › fase, lista e fila de aprovação).
+- **Limite da referência:** os valores marcados com **M** vêm do pacote público `@trimble-oss/moduswebcomponents` (1.26.0, licença MIT). Não instalar o pacote nem usar logotipos, nomes ou ícones de marca da Trimble ou da ConstruCode.
 - **Tema:** somente claro no MVP. Todas as cores passam por variáveis, para permitir o escuro depois.
 
 | Elemento | Valor |
@@ -61,9 +61,28 @@
 
 - **Pendente de aprovação** não é estado: mantém o badge atual e ganha o ícone `Clock`, com contorno `--primary`.
 - **Vigência** usa `<VigenciaBadge />`, só texto e sem fundo, para não competir com o estado: "Vigente" em `--status-publicado-fg`; "Substituída" em `--muted-foreground`, com link para a atual.
+- **Com ressalvas** não é estado: o badge continua "Publicado", e `<RessalvaAviso />` mostra "Com ressalvas" com o ícone `TriangleAlert` em `--status-wip-fg`, ao lado do título.
 - **Status de apontamento** usa `<ApontamentoStatusBadge />`, só com contorno, para não se confundir com o estado da revisão.
 - **Validação** (envio e nomenclatura) usa `--validation-error-bg` `#fbd4d7` com `--validation-error-fg` `#8f1820`, e o par do `WIP` para avisos.
 - Cor nunca é o único sinal: todo badge tem texto.
+
+### Gráficos
+
+Os fundos dos badges são claros demais para barras e linhas. Os gráficos usam estes tokens, sempre com o mesmo significado:
+
+| Token | Valor | Uso |
+| :--- | :--- | :--- |
+| `--chart-wip` | `#b87400` | Documentos em WIP |
+| `--chart-compartilhado` | `#2f7fc4` | Documentos compartilhados |
+| `--chart-publicado` | `#2e8b4f` | Documentos publicados |
+| `--chart-apontamento` | `#7a4fb5` | Apontamentos criados ou no prazo |
+| `--chart-encerrado` | `#00897a` | Apontamentos encerrados |
+| `--chart-vencido` | `#c22f37` | Apontamentos vencidos |
+| `--chart-neutro` | `#6b7280` | Série única sem estado associado |
+
+- As combinações usadas juntas foram validadas para daltonismo e contraste de 3:1. Nova combinação exige nova validação.
+- Um só eixo de valores por gráfico; sem pizza, rosca ou 3D. Barras de até 24 px, com 2 px entre segmentos.
+- Todo gráfico com duas ou mais séries tem legenda; todos têm valor ao passar o mouse ou focar pelo teclado e a opção "Ver em tabela".
 
 ---
 
@@ -80,7 +99,7 @@
 └────┴──────────┴───────────────────────────────┴──────────────┘
 ```
 
-- **Rail:** Documentos, Aprovações, Apontamentos, Verificar arquivo, Auditoria e Configurações, com *tooltip*. O servidor envia só os itens permitidos.
+- **Rail:** Painel (só para a coordenação), Documentos, Aprovações, Apontamentos, Verificar arquivo, Auditoria e Configurações, com *tooltip*. O servidor envia só os itens permitidos.
 - **Pastas:** ícone cheio nos níveis gerais, que vêm do código, e contornado nas subpastas da equipe. Os filtros de estado ficam abaixo da árvore. "Ver sem pastas" mostra todos os documentos do nível em uma lista só.
 - **Conta:** nome e papel no projeto, sempre com seta. O menu traz Meus projetos, Meu perfil e senha, Avisos por e-mail e Sair.
 - **URL como estado:** `?disciplina=&fase=&pasta=&plano=&estado=&q=&doc=` (`plano=1` é "Ver sem pastas"). Recarregar ou compartilhar o endereço reproduz a tela.
@@ -90,10 +109,11 @@
 | Entrar e aceitar convite | `/entrar`, `/convite/[token]` | Cartão central, sem shell | F00 |
 | Meus projetos | `/projetos` | Tabela: projeto, seu papel e o que espera por você | F00 |
 | Meu perfil | `/perfil` | Formulário simples | F00 |
+| **Painel** | `/p/[projetoId]/painel` | Indicadores + gráficos em cartões; tela inicial da coordenação | F07 |
 | **Documentos** | `/p/[projetoId]/documentos` | Pastas + tabela + inspetor | F02 |
 | **Enviar** | `/p/[projetoId]/enviar` | Página inteira: área de soltar + tabela de conferência | F02 |
 | **Aprovações** | `/p/[projetoId]/aprovacoes` | Lista (45%) + mesa de decisão (55%) | F03 |
-| Apontamentos | `/p/[projetoId]/apontamentos` | Tabela + inspetor | F04 |
+| Apontamentos | `/p/[projetoId]/apontamentos` | Cards ou tabela + inspetor | F04 |
 | Auditoria | `/p/[projetoId]/auditoria` | Tabela com filtros | F03 |
 | Configurações | `/p/[projetoId]/configuracoes/*` | Abas: Projeto, Equipes, Membros, Permissões, Nomenclatura, Pastas | F00, F01 |
 | Verificar arquivo | `/p/[projetoId]/verificar` | Área de soltar + resultado | F06 |
@@ -101,13 +121,17 @@
 
 ### Telas principais
 
-**Documentos.** Uma linha por documento: código, título, revisão, estado, vigência, formatos, equipe, data. Se houver WIP mais novo visível, a linha mostra o aviso `R02 em WIP` ao lado do título. Com o inspetor aberto, ocultam-se formatos, equipe e data. O inspetor tem as abas Detalhes, Histórico e Apontamentos, com as ações fixas no topo.
+**Documentos.** Uma linha por documento: código, título, revisão, estado, vigência, formatos, equipe, data. Se houver WIP mais novo visível, a linha mostra o aviso `R02 em WIP` ao lado do título. Com o inspetor aberto, ocultam-se formatos, equipe e data. O inspetor tem as abas Detalhes, Histórico e Apontamentos, com as ações fixas no topo. Se a revisão tem ressalvas, o texto aparece acima do botão de baixar, também no celular.
 
 Ao abrir uma pasta, as subpastas vêm primeiro, com a contagem de documentos por estado, e depois os documentos soltos.
 
 **Enviar.** Uma linha por arquivo, com uma coluna por campo do nome. Célula inválida vira seletor com os códigos do projeto; a mensagem aparece abaixo do valor. O topo resume ("18 prontos, 3 com problema") e o botão envia só os prontos. Cada linha tem progresso e "Tentar de novo" próprios.
 
-**Aprovações.** A mesa mostra revisão, arquivos, autor, comparação com a revisão anterior e apontamentos em aberto. "Aprovar" é primário; "Devolver" abre o campo de motivo no próprio painel. Na seleção múltipla, a mesa vira resumo do lote.
+**Aprovações.** A mesa mostra revisão, arquivos, autor, comparação com a revisão anterior e apontamentos em aberto. "Aprovar" é primário; "Devolver" abre o campo de motivo no próprio painel. Em pedidos de publicação há também "Aprovar com ressalvas", que abre um campo obrigatório e avisa que a obra verá o texto. A fila é a mesma para todos os coordenadores. Na seleção múltipla, a mesa vira resumo do lote.
+
+**Apontamentos.** Um controle no topo alterna entre cards (padrão) e tabela; a escolha é lembrada, e filtros e ordem não mudam. O card mostra a primeira imagem, a quantidade de imagens, título, documento, pavimento, responsável, prioridade, prazo e status; sem imagem, o espaço diz "Sem imagem". A tabela troca a miniatura pela contagem. Nas duas, o clique abre o inspetor com a imagem grande, as miniaturas, a descrição e as ações; clicar na imagem a amplia, e as setas do teclado passam para as outras. Prioridade é texto, sem cor própria, para não competir com o prazo vencido.
+
+**Painel.** Filtros de período e disciplina no topo; quatro indicadores; apontamentos por semana e em aberto por disciplina; documentos por estado, pedidos devolvidos e os pedidos mais antigos. Cada cartão diz se mostra "Hoje" ou o período. Referência: `docs/prototipos/painel-coordenacao.html`. Até a F07 existir, a coordenação entra em Documentos.
 
 **Configurações.** Equipes e Membros usam lista + painel lateral. O convite resume em frases o que a pessoa poderá fazer. Permissões é só consulta, porque os papéis são fixos. Pastas tem a ordem dos níveis, a grade disciplina × fase e a prévia da árvore.
 
@@ -120,7 +144,7 @@ Obra e cliente consultam pelo celular. **Entrar, Meus projetos, Documentos, Veri
 
 | Componente | Responsabilidade |
 | :--- | :--- |
-| `RevisionStatusBadge`, `VigenciaBadge`, `ApontamentoStatusBadge` | Únicos lugares que ligam estado a cor |
+| `RevisionStatusBadge`, `VigenciaBadge`, `RessalvaAviso`, `ApontamentoStatusBadge` | Únicos lugares que ligam estado a cor |
 | `CodigoDocumento` | Código em `font-mono`, com corte no início e botão de copiar |
 | `DataTable` | Base única de todas as tabelas: cabeçalho fixo, seleção, ordenação e os 4 estados |
 | `ArvorePastas` | Árvore com contagens calculadas no servidor; usada em Documentos e na prévia de Configurações |
@@ -128,6 +152,7 @@ Obra e cliente consultam pelo celular. **Entrar, Meus projetos, Documentos, Veri
 | `InspectorPanel` | Painel lateral; vira `Sheet` em telas estreitas |
 | `ActionBar` | Desenha os botões a partir de `allowedActions` |
 | `FileDropzone` | Área de soltar, usada em Enviar e Verificar arquivo |
+| `IndicadorCard`, `GraficoCard` | Cartões do Painel; o segundo traz título, período, legenda e "Ver em tabela" |
 | `HistoricoRevisoes` | Linha do tempo de revisões e versões internas |
 
 Antes de criar um componente, verificar se um destes atende.

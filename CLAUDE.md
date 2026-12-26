@@ -4,7 +4,7 @@
 
 ## 1. Stack e Comandos Oficiais
 <!-- Preencha com os comandos reais do projeto -->
-- **Stack:** TypeScript, Next.js (App Router), Tailwind CSS + shadcn/ui, PostgreSQL (Prisma/Drizzle), Storage S3/Supabase.
+- **Stack:** TypeScript, Next.js (App Router), Tailwind CSS + shadcn/ui, PostgreSQL no Supabase (Drizzle), Supabase Auth, Storage Cloudflare R2. Modo local sem nuvem nem Docker: `APP_RUNTIME=local` (ADR-003).
 - **Dev:** `npm run dev`
 - **Typecheck:** `npm run typecheck`
 - **Lint:** `npm run lint`

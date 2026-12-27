@@ -1,7 +1,7 @@
 # Design System & Guia de UI — CDE
 
 > Contrato visual para evitar *Visual Drift* entre sessões e agentes de IA.
-> Status: em aprovação · 2026-12-27
+> Status: aprovado · 2026-12-27
 > Referência navegável das telas: `docs/prototipos/cde-navegavel.html`. Onde ela divergir deste guia, vale o guia.
 
 ---
@@ -108,8 +108,8 @@ Os fundos dos badges são claros demais para barras e linhas. Os gráficos usam 
 
 | Tela | Rota | Layout | Feature |
 | :--- | :--- | :--- | :--- |
-| Entrar e aceitar convite | `/entrar`, `/convite/[token]` | Cartão central, sem shell | F00 |
-| Meus projetos | `/projetos` | Tabela: projeto, seu papel e o que espera por você | F00 |
+| Entrar, criar conta, criar a senha pelo link do e-mail, recuperar senha e aceitar convite | `/entrar`, `/cadastro`, `/confirmar`, `/recuperar`, `/convite/[token]` | Cartão central, sem shell | F00 |
+| Meus projetos | `/projetos` | Tabela: projeto, seu papel e, a partir da F03, o que espera por você. O administrador geral vê todos os projetos e "Novo projeto" | F00 |
 | Meu perfil | `/perfil` | Formulário simples | F00 |
 | **Painel** | `/p/[projetoId]/painel` | Indicadores + gráficos em cartões; tela inicial da coordenação | F07 |
 | **Documentos** | `/p/[projetoId]/documentos` | Pastas + tabela + inspetor | F02 |
@@ -150,10 +150,10 @@ O detalhe sempre tem a linha "Quem vê". O formulário segue esta ordem: documen
 
 **Painel.** Filtros de período e disciplina no topo; quatro indicadores; apontamentos por semana e em aberto por disciplina; documentos por estado, pedidos devolvidos e os pedidos mais antigos. Cada cartão diz se mostra "Hoje" ou o período. Referência: `docs/prototipos/painel-coordenacao.html`. Até a F07 existir, a coordenação entra em Documentos.
 
-**Configurações.** Equipes e Membros usam lista + painel lateral. O convite resume em frases o que a pessoa poderá fazer. Permissões é só consulta, porque os papéis são fixos. Pastas tem a ordem dos níveis, a grade disciplina × fase, as fases que a obra recebe e a prévia da árvore.
+**Configurações.** Equipes e Membros usam lista + painel lateral. O convite resume em frases o que a pessoa poderá fazer. Depois de criado, o link aparece uma única vez, com o botão de copiar; para vê-lo de novo, gera-se outro. Permissões é só consulta, porque os papéis são fixos. O administrador geral que não é membro só vê, no projeto, as abas Projeto, Equipes e Membros. Pastas tem a ordem dos níveis, a grade disciplina × fase, as fases que a obra recebe e a prévia da árvore.
 
 ### Telas estreitas
-Obra e cliente consultam pelo celular. **Entrar, Meus projetos, Documentos, Página do documento, RFIs, Verificar arquivo e Link permanente** funcionam a partir de 360 px: tabela vira lista, pastas, filtros e inspetor abrem em `Sheet`. Na página do documento, a prancha fica acima do painel e some enquanto se preenche um formulário. No RFI, "Tirar foto" abre a câmera. As demais são projetadas para 1280 px ou mais.
+Obra e cliente consultam pelo celular. **Entrar, criar conta e aceitar convite, Meus projetos, Documentos, Página do documento, RFIs, Verificar arquivo e Link permanente** funcionam a partir de 360 px: tabela vira lista, pastas, filtros e inspetor abrem em `Sheet`. Na página do documento, a prancha fica acima do painel e some enquanto se preenche um formulário. No RFI, "Tirar foto" abre a câmera. As demais são projetadas para 1280 px ou mais.
 
 ---
 

@@ -1,8 +1,9 @@
 # PRD — CDE (Ambiente Comum de Dados) / MVP
 
-- **Versão:** 0.1 (MVP)
+- **Versão:** 0.2 (MVP)
 - **Status:** Em rascunho
-- **Data:** 2026-12-26
+- **Data:** 2026-12-27
+- **Referência navegável:** `docs/prototipos/cde-navegavel.html` (botão "Passo a passo")
 
 ---
 
@@ -22,9 +23,11 @@
 | Projetos, equipes e papéis, com trilha de auditoria | Papel de administrador geral |
 | Nomenclatura e fases configuráveis por projeto | Esquemas de revisão diferentes de RXX |
 | Envio em lote, com correção de nomes na própria tela | Sincronização com pasta local; plugins para Revit/AutoCAD |
-| Pastas: estrutura geral da coordenação e subpastas livres das equipes | Listas por local da obra ou outro critério, reunindo documentos de várias disciplinas |
+| Pastas por estado, com a estrutura geral da coordenação e subpastas livres das equipes; liberação de acesso por pasta | Listas por local da obra ou outro critério, reunindo documentos de várias disciplinas |
 | Estados WIP, Compartilhado, Publicado e Arquivado, com aprovação e publicação com ressalvas | Aprovação por líder de equipe ou em várias etapas |
-| Apontamentos em cards ou tabela, com imagens, vinculados à revisão | Marcação sobre PDF; visualizador IFC; *clash detection* |
+| Página do documento, com o PDF, os apontamentos, as revisões e o histórico | Marcação sobre PDF; visualizador IFC; *clash detection* |
+| Apontamentos internos ou para todas as equipes, com imagens; avisam na aprovação, sem travá-la | Apontamento que impede a publicação; marcar como "aguardando outra equipe" |
+| RFIs: perguntas da obra sobre as pranchas publicadas | RFI aberto pelo cliente; modelo de RFI configurável |
 | Notificações no sistema e resumo por e-mail | App móvel; integração com mensageiros |
 | Selo de vigência, link permanente e "Verificar arquivo" | QR code no carimbo |
 | Painel da coordenação, com indicadores e gráficos do projeto | Painel para outros papéis; consolidação de vários projetos; relatórios exportáveis |
@@ -37,14 +40,27 @@ O acesso depende de **papel + equipe**, sempre dentro de um projeto.
 
 | Papel | Descrição | Pode visualizar | Pode executar |
 | :--- | :--- | :--- | :--- |
-| `COORDENADOR` | Coordenação do projeto; não projeta | Tudo, inclusive o WIP de todas as equipes, a auditoria e o painel | Configurar projeto, equipes, membros, nomenclatura e estrutura de pastas; aprovar ou devolver; criar e encerrar apontamentos. **Não envia documentos** |
-| `PROJETISTA` | Membro de uma equipe (ex.: Arquitetura) | WIP da própria equipe; Compartilhado e Publicado de todas | Enviar documentos da própria equipe, organizar suas subpastas, submeter à aprovação, criar e responder apontamentos |
-| `LEITOR` | Cliente ou obra | **Apenas `PUBLICADO` vigente** | Consultar e baixar |
+| `COORDENADOR` | Coordenação do projeto; não projeta | Tudo, inclusive o WIP de todas as equipes, a auditoria e o painel | Configurar projeto, equipes, membros, nomenclatura e estrutura de pastas; liberar acesso a pastas; aprovar ou devolver; criar e encerrar apontamentos; encaminhar, responder e encerrar RFIs. **Não envia documentos** |
+| `PROJETISTA` | Membro de uma equipe (ex.: Arquitetura) | WIP da própria equipe; Compartilhado e Publicado de todas; todos os RFIs | Enviar documentos da própria equipe, organizar suas subpastas, submeter à aprovação, criar e tratar apontamentos, responder RFIs |
+| `OBRA` | Equipe que executa | **Apenas `PUBLICADO` vigente das fases que a obra recebe**; todos os RFIs | Consultar e baixar; abrir e encerrar RFIs |
+| `LEITOR` | Cliente | **Apenas `PUBLICADO` vigente**, em qualquer fase | Consultar e baixar |
 
 - Quem cria o projeto se torna seu primeiro `COORDENADOR`.
 - O papel pertence à pessoa **naquele projeto**: ela pode ser `COORDENADOR` em um e `PROJETISTA` em outro, mas tem só um papel em cada.
 - Um projeto pode ter **vários coordenadores**, com os mesmos poderes, e precisa ter sempre ao menos um. A decisão de um deles basta; a auditoria registra quem decidiu.
 - Revisões arquivadas aparecem no histórico para a coordenação e a equipe autora. As demais equipes veem no histórico só as que chegaram a ser compartilhadas.
+- A tabela mostra o que o papel permite. Uma **liberação de pasta** (seção 4) pode ampliar o que alguém vê, nunca o que pode fazer.
+
+### Menu de cada papel
+
+O menu é fixo por papel. O que a pessoa não pode usar não aparece, nem com cadeado.
+
+| Papel | Tela inicial | Demais itens |
+| :--- | :--- | :--- |
+| `COORDENADOR` | Painel | Documentos, Aprovações, Apontamentos (com os RFIs), Verificar arquivo, Auditoria, Configurações |
+| `PROJETISTA` | Documentos | Apontamentos (com os RFIs), Verificar arquivo |
+| `OBRA` | Documentos | RFIs, Verificar arquivo |
+| `LEITOR` | Documentos | Verificar arquivo |
 
 ---
 
@@ -60,14 +76,42 @@ O acesso depende de **papel + equipe**, sempre dentro de um projeto.
 | **Revisão (RXX)** | Emissão de um documento. Pode reunir um arquivo por formato: o PDF e o DWG da mesma folha formam uma só `R02` |
 | **Versão interna** | Cada reenvio da mesma revisão em WIP (`R01 v1`, `v2`...). Só a equipe autora e a coordenação a veem |
 | **Estado** | Pertence à **revisão**, não ao documento: a `R02` pode estar em WIP enquanto a `R01` segue Compartilhada |
+| **Apontamento** | Problema ou pendência de projeto, registrado pela coordenação ou por um projetista em uma revisão |
+| **RFI** | Pergunta da obra sobre uma prancha publicada. Tem número próprio no projeto (ex.: `RFI 014`) |
+
+### Fase e estado
+
+A **fase** diz quanto o projeto amadureceu e muda poucas vezes, em uma entrega. O **estado** diz quem já pode usar a revisão e muda no dia a dia. Dentro de cada fase, o documento percorre os estados de novo.
+
+| Fase | O que "Publicado" quer dizer | A obra recebe? |
+| :--- | :--- | :--- |
+| Estudo preliminar | O cliente aprovou a ideia | Não |
+| Anteprojeto | O cliente aprovou a solução | Não |
+| Legal, quando necessário | O conjunto pode ir para a aprovação legal | Não |
+| Pré-executivo | As disciplinas estão compatibilizadas; é a base do executivo | Não |
+| Executivo | Pode ser executado | **Sim** |
+
+- **Fases que a obra recebe:** o padrão é só o executivo; a coordenação pode marcar outras.
+- **Mesma prancha em fases diferentes:** é reconhecida pela disciplina, pelo tipo e pela folha, que precisam se manter entre as fases.
+- **Ao enviar o primeiro arquivo da nova fase**, os apontamentos ainda em aberto na fase anterior seguem para o documento novo. Eles continuam ligados à revisão de origem.
+- Cada disciplina pode estar em uma fase diferente, e o Legal pode correr em paralelo.
 
 ### Pastas: a pasta organiza, o estado controla
 
-- **Estrutura geral:** os dois primeiros níveis, disciplina e fase, vêm do código do documento. A coordenação escolhe a ordem deles e quais fases cada disciplina tem. Só fases marcadas viram pasta e aceitam envios; fase com documentos não pode ser desmarcada.
-- **Subpastas:** abaixo desses níveis, o projetista cria, renomeia, move e exclui subpastas nas disciplinas da própria equipe; a coordenação, em qualquer uma. O leitor apenas navega.
-- **Mover um documento** leva todas as revisões e não altera código, revisão, estado nem visibilidade. Mudar de disciplina ou fase não é mover: exige outro código e, portanto, outro documento.
+- **Pastas de estado:** WIP, Compartilhado, Publicado e Arquivado são o primeiro nível da árvore, e a mesma estrutura se repete dentro de cada uma. "Todos os documentos" reúne tudo em uma lista só.
+- **São automáticas:** ninguém move arquivo entre elas; a revisão muda de pasta quando o pedido é aprovado. Um documento pode aparecer em mais de uma, cada qual com a sua revisão. Quem só vê um estado não vê esse nível.
+- **Estrutura geral:** os dois níveis seguintes, disciplina e fase, vêm do código do documento. A coordenação escolhe a ordem deles e quais fases cada disciplina tem. Só fases marcadas viram pasta e aceitam envios; fase com documentos não pode ser desmarcada.
+- **Subpastas:** abaixo desses níveis, o projetista cria, renomeia, move e exclui subpastas nas disciplinas da própria equipe; a coordenação, em qualquer uma. Os demais apenas navegam. A subpasta é criada uma vez e vale para todos os estados.
+- **Mover um documento** leva todas as revisões e não altera código, revisão nem estado. Se a origem ou o destino tiver acesso liberado, muda quem vê o documento, e o sistema informa quem ganha e quem perde acesso. Mudar de disciplina ou fase não é mover: exige outro código e, portanto, outro documento.
 - **Envio:** documento novo entra na subpasta aberta, se ela for da mesma disciplina e fase; senão, fica solto na fase. Nova revisão permanece onde o documento já está.
 - **Exclusão:** só de pasta vazia.
+
+### Liberação de acesso por pasta
+
+- Só a coordenação libera. Ela escolhe uma pasta (disciplina, fase ou subpasta), uma equipe ou pessoa, o que poderá ser visto a mais (WIP, Compartilhado ou ambos) e, se quiser, até quando.
+- **Só amplia.** Não existe bloqueio que esconda de alguém o que o papel permite ver.
+- Vale para ver e baixar, também nas subpastas. Não permite enviar, submeter nem aprovar, e **não mostra apontamentos internos**.
+- Liberar e remover ficam na auditoria.
 
 ### Transições de estado
 
@@ -80,22 +124,54 @@ O acesso depende de **papel + equipe**, sempre dentro de um projeto.
 
 **Publicação com ressalvas:** ao aprovar uma publicação, o coordenador pode registrar ressalvas em texto.
 - O estado continua `PUBLICADO`; a ressalva não cria um estado novo.
-- Quem vê a revisão vê as ressalvas, inclusive o leitor, em destaque e antes de baixar.
+- Quem vê a revisão vê as ressalvas, inclusive a obra e o cliente, em destaque e antes de baixar.
 - O texto não pode ser alterado depois. Para retirar a ressalva, publica-se uma nova revisão.
 
 **Devolução**, sempre com motivo:
 - Pedido de compartilhamento: a revisão volta a ser editável em WIP e recebe nova versão com o mesmo RXX.
 - Pedido de publicação: a revisão continua Compartilhada, e a correção exige um novo RXX.
 
+**Ao submeter para compartilhar**, a equipe pode escrever o que mudou na revisão, texto que todos os que a veem leem, e escolhe um destino para cada apontamento em aberto do documento:
+
+| Destino | Efeito |
+| :--- | :--- |
+| Resolvido nesta revisão | Passa a `RESOLVIDO`, com a revisão em que foi resolvido |
+| Continua interno (padrão dos internos) | Nada muda; segue visível só para a equipe autora e a coordenação |
+| Levar para as equipes | Se o pedido for aprovado, todas as equipes passam a vê-lo. A equipe pode trocar o responsável. Se o pedido for devolvido, continua interno |
+| Continua em aberto (padrão dos que as equipes já veem) | Nada muda |
+
+### Apontamentos: avisam, não travam
+
+- **Nenhum apontamento bloqueia envio, compartilhamento, publicação ou mudança de fase.** Quem aprova vê os que estão em aberto e decide. Compartilhado quer dizer "pode servir de referência", não "sem problemas".
+- **Interno:** todo apontamento criado em uma revisão em WIP. Só a equipe autora e a coordenação o veem, inclusive depois do compartilhamento, até que a própria equipe ou a coordenação o leve para as equipes. O responsável precisa poder vê-lo.
+- **Para as equipes:** o que foi criado em revisão compartilhada ou publicada, ou levado depois. Não volta a ser interno.
+- **Entre disciplinas:** é um só apontamento, no documento que precisa mudar, com um só responsável. O outro documento entra como relacionado, e o apontamento aparece nos dois.
+- **Reabrir:** o autor, o responsável, a equipe da disciplina ou a coordenação devolve um item `RESOLVIDO` ou `ENCERRADO` para `EM_ANDAMENTO`, sem justificativa obrigatória. A auditoria registra quem reabriu.
+
+### RFI: da pergunta à resposta
+
+| Etapa | Quem | Status |
+| :--- | :--- | :--- |
+| Abre a pergunta em uma prancha publicada que a obra recebe | Obra | `ABERTO` |
+| Escolhe o responsável e confirma o prazo, ou responde ela mesma | Coordenação | `EM_ANDAMENTO` |
+| Responde | Responsável, equipe da disciplina ou coordenação | `RESOLVIDO`, exibido como "Respondido" |
+| Encerra ou devolve com nova dúvida | Obra; a coordenação também pode encerrar | `ENCERRADO`, ou volta a `EM_ANDAMENTO` |
+
+- Todo RFI passa pela coordenação. A obra não escolhe o responsável.
+- Tudo o que se escreve no RFI fica visível para a obra, e a tela avisa quem responde.
+- A obra vê RFIs, nunca apontamentos. O cliente não vê nenhum dos dois.
+- RFI não muda de fase: continua ligado à prancha em que foi aberto.
+
 ### Invariantes (regras que JAMAIS podem ser violadas)
 
 1. **Isolamento por projeto:** ninguém acessa dados de projetos dos quais não é membro.
-2. **Isolamento do WIP:** só a equipe autora e a coordenação o veem, inclusive em buscas, notificações, apontamentos, links de download e pastas: subpasta sem nenhum documento visível para a pessoa não aparece, salvo para quem pode organizá-la, e as contagens só incluem o que ela pode ver.
+2. **Isolamento do WIP:** só o veem a equipe autora, a coordenação e quem recebeu liberação vigente para a pasta. Isso vale também em buscas, notificações, apontamentos, links de download e pastas: subpasta sem nenhum documento visível para a pessoa não aparece, salvo para quem pode organizá-la, e as contagens só incluem o que ela pode ver. Apontamento interno não é alcançado por liberação.
 3. **Imutabilidade:** arquivo enviado nunca é sobrescrito nem apagado pelo fluxo normal.
 4. **Segregação:** só a coordenação aprova transições, e um coordenador não pertence a equipe de projeto no mesmo projeto.
 5. **Nomenclatura:** nenhum arquivo fora do padrão do projeto entra no CDE.
 6. **Vigência única:** cada documento tem no máximo uma revisão em `WIP`, uma em `COMPARTILHADO` e uma em `PUBLICADO`.
 7. **Auditoria:** toda ação crítica gera registro que não pode ser editado nem excluído.
+8. **Obra só com o que pode executar:** pelo papel, a obra nunca vê revisão de uma fase que a coordenação não marcou, mesmo que esteja publicada.
 
 ---
 
@@ -103,14 +179,14 @@ O acesso depende de **papel + equipe**, sempre dentro de um projeto.
 
 ### F00 — Fundação
 - **História:** Como coordenador, quero criar um projeto e organizar equipes e membros, para que cada um veja só o que lhe cabe.
-- **Regras chave:** login; criação e seleção de projeto; equipes, membros e papéis; base da auditoria; estrutura de navegação.
+- **Regras chave:** login; criação e seleção de projeto; equipes, membros e os quatro papéis; base da auditoria; navegação com o menu de cada papel.
 
 ### F01 — Nomenclatura e fases por projeto
 - **História:** Como coordenador, quero definir o padrão de nomes do projeto, para que todos os arquivos sejam identificáveis.
 - **Regras chave:**
   - Campos, separador e listas de códigos configuráveis, partindo do modelo `OBRA-ARQ-EX-PL-FXXX-RXX`.
   - Teste de um nome de exemplo na própria tela de configuração.
-  - Estrutura geral de pastas: ordem dos níveis e fases de cada disciplina.
+  - Estrutura geral de pastas: ordem dos níveis, fases de cada disciplina e fases que a obra recebe.
   - Mudanças no padrão valem para novos envios e não invalidam documentos existentes.
 
 ### F02 — Envio em lote e revisões
@@ -120,29 +196,35 @@ O acesso depende de **papel + equipe**, sempre dentro de um projeto.
   - A conferência aponta também RXX diferente do esperado, nomes repetidos, disciplina de outra equipe, fase não prevista para a disciplina, formato não aceito e tamanho acima do limite.
   - Os arquivos válidos seguem sem esperar os demais.
   - A lista principal mostra **uma linha por documento**, com a revisão vigente para quem está olhando; as outras ficam no histórico.
-  - Navegação por pastas e organização de subpastas, com as regras da seção 4. Criar, renomear, mover e excluir ficam na auditoria.
+  - Navegação por pastas de estado e organização de subpastas, com as regras da seção 4. Criar, renomear, mover e excluir ficam na auditoria.
+  - **Acesso à pasta:** a coordenação vê quem alcança a pasta pelo papel e quem recebeu liberação, libera e remove.
+  - **Abrir um documento:** um clique mostra os detalhes ao lado da lista; "Abrir" leva à página do documento, com link próprio, a prancha em PDF e as revisões e o histórico ao lado. Formatos sem PDF mostram os dados do arquivo e o botão de baixar.
+  - A página mostra as outras fases da mesma prancha que a pessoa pode ver, e uma tela explica a relação entre fases e estados com esse exemplo.
   - Todo download é registrado: quem, qual revisão e quando.
 
 ### F03 — Fluxo ISO 19650 e aprovações
 - **História:** Como coordenador, quero aprovar ou devolver os documentos submetidos, para controlar o que circula entre equipes e o que chega à obra.
-- **Regras chave:** transições, ressalvas e devolução da seção 4; fila de aprovação comum a todos os coordenadores do projeto; decisão individual ou em lote; consulta à auditoria.
+- **Regras chave:** transições, ressalvas, devolução e texto do que mudou, da seção 4; fila de aprovação comum a todos os coordenadores do projeto; decisão na fila, na página do documento ou em lote; consulta à auditoria. Ao decidir, a tela diz quem passará a ver a revisão.
 
 ### F04 — Apontamentos por revisão
-- **História:** Como coordenador ou projetista, quero registrar um problema em uma revisão, para acompanhar sua solução.
+- **História:** Como coordenador ou projetista, quero registrar um problema em uma revisão, para acompanhar sua solução dentro da equipe ou com as outras disciplinas.
 - **Regras chave:**
-  - Título, descrição, responsável, prazo, status (`ABERTO`, `EM_ANDAMENTO`, `RESOLVIDO`, `ENCERRADO`) e comentários.
-  - **Localização:** pavimento obrigatório, escolhido em uma lista ou digitado, e local opcional em texto livre (ex.: "Shaft da cozinha").
+  - Visibilidade, destinos ao compartilhar e reabertura, com as regras da seção 4. O formulário e o apontamento sempre dizem quem pode vê-lo.
+  - **Obrigatórios:** documento e revisão, título, pavimento, responsável e prazo. **Opcionais:** descrição, local, imagens e um documento relacionado, já compartilhado ou publicado.
+  - Status (`ABERTO`, `EM_ANDAMENTO`, `RESOLVIDO`, `ENCERRADO`) e comentários.
+  - "Criar e adicionar outro" mantém documento, pavimento e responsável.
+  - **Localização:** pavimento escolhido em uma lista ou digitado e local em texto livre (ex.: "Shaft da cozinha").
   - **Prioridade:** `BAIXA`, `MEDIA` (padrão) ou `ALTA`.
   - **Imagens:** várias por apontamento, coladas com Ctrl+V ou escolhidas no computador, na criação ou depois.
   - A lista alterna entre cards (padrão) e tabela, com os mesmos filtros; abrir um item mostra suas imagens ao lado.
-  - O responsável marca como resolvido; o autor ou a coordenação encerra.
+  - O responsável, a equipe da disciplina ou a coordenação marca como resolvido; o autor ou a coordenação encerra.
   - Ao surgir nova revisão, apontamentos não encerrados seguem visíveis no documento, com a revisão de origem.
   - Apontamentos em aberto geram alerta na aprovação, mas não a bloqueiam.
 
 ### F05 — Notificações
 - **História:** Como membro do projeto, quero ser avisado do que me afeta, para agir sem precisar conferir o CDE o tempo todo.
 - **Regras chave:**
-  - No sistema: submissão, aprovação, devolução, nova revisão compartilhada ou publicada, apontamento atribuído ou atualizado.
+  - No sistema: submissão, aprovação, devolução, nova revisão compartilhada ou publicada, apontamento atribuído ou atualizado, RFI aberto, encaminhado, respondido ou devolvido com dúvida, e acesso liberado a uma pasta.
   - **Quem baixou uma revisão é avisado quando ela é substituída**, se puder ver a nova.
   - Os e-mails são agrupados em um resumo diário. Falha no e-mail não impede nem desfaz a ação de origem.
 
@@ -168,6 +250,14 @@ O acesso depende de **papel + equipe**, sempre dentro de um projeto.
   - *Documento por estado:* cada documento conta uma vez, pelo estado mais avançado entre as revisões não arquivadas (`PUBLICADO`, depois `COMPARTILHADO`, depois `WIP`).
   - *Devolvidos:* pedidos devolvidos sobre o total de decididos no período.
 
+### F08 — RFIs da obra
+- **História:** Como equipe de obra, quero perguntar sobre uma prancha publicada e receber a resposta no mesmo lugar, para executar sem depender de mensagens soltas.
+- **Regras chave:**
+  - Fluxo, visibilidade e numeração da seção 4.
+  - **A obra preenche:** pergunta, pavimento, prazo da resposta e se o serviço está parado. Detalhes, local e fotos são opcionais; no celular, dá para tirar a foto na hora. Prancha e revisão já vêm preenchidas quando o RFI é aberto a partir dela.
+  - Serviço parado define a prioridade como `ALTA`; nos demais casos, `MEDIA`.
+  - Na lista da coordenação, os RFIs sem responsável aparecem primeiro; na da obra, os respondidos.
+
 ---
 
 ## 6. Mapa de Dependências e Ondas de Execução (`git worktree`)
@@ -178,10 +268,11 @@ O acesso depende de **papel + equipe**, sempre dentro de um projeto.
 | **Onda 1** | `F01` Nomenclatura e fases | `F00` | Sequencial | Médio (3) |
 | **Onda 2** | `F02` Envio em lote e revisões | `F01` | Sequencial | Alto (5) |
 | **Onda 3** | `F03` Fluxo ISO 19650 | `F02` | **Paralela** (worktree A) | Alto (5) |
-| **Onda 3** | `F04` Apontamentos | `F02` | **Paralela** (worktree B) | Médio (3) |
+| **Onda 3** | `F04` Apontamentos | `F02`; a última etapa depende de `F03` | **Paralela** (worktree B) | Médio (3) |
 | **Onda 4** | `F05` Notificações | `F03`, `F04` | **Paralela** (worktree A) | Médio (3) |
 | **Onda 4** | `F06` Revisão correta | `F03` | **Paralela** (worktree B) | Médio (3) |
 | **Onda 4** | `F07` Painel da coordenação | `F03`, `F04` | **Paralela** (worktree C) | Médio (3) |
+| **Onda 5** | `F08` RFIs da obra | `F04`, `F05` | Sequencial | Médio (3) |
 
 **Portão antes da Onda 0:** arquitetura, design system e telas principais aprovados.
 
@@ -199,3 +290,16 @@ O acesso depende de **papel + equipe**, sempre dentro de um projeto.
 | Backup e disponibilidade | Não contar com backup automático no plano gratuito; projetos inativos podem ser pausados | Definir cópia própria do banco e dos arquivos antes do piloto |
 
 Limites conferidos na documentação oficial em 2026-12-26; fontes na seção 5 de `docs/ARCHITECTURE.md`.
+
+---
+
+## 8. Decisões a Confirmar
+
+O texto acima já adota a coluna do meio. Mudar qualquer uma delas altera a spec indicada.
+
+| Questão | Adotado neste documento | Confirmar até |
+| :--- | :--- | :--- |
+| Quais fases a obra recebe por padrão? | Só o executivo; a coordenação pode marcar outras | Spec da F01 |
+| Como os RFIs entram no painel? | Ainda sem regra; no protótipo, somam com os apontamentos. Sugestão: indicador próprio, porque RFI atrasado pode parar a obra | Spec da F08 |
+| Quem encerra o RFI? | A obra e a coordenação | Spec da F08 |
+| Os projetistas veem todos os RFIs? | Sim; só a equipe da disciplina, o responsável e a coordenação respondem | Spec da F08 |

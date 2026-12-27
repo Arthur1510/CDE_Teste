@@ -1,0 +1,17 @@
+import type { IEventoRepository } from "./evento-repository";
+import type { IProjetoRepository } from "./projeto-repository";
+import type { IUsuarioRepository } from "./usuario-repository";
+
+export interface Repositorios {
+  readonly usuarios: IUsuarioRepository;
+  readonly projetos: IProjetoRepository;
+  readonly eventos: IEventoRepository;
+}
+
+export interface IUnitOfWork {
+  /**
+   * Executa `fn` em uma transação e devolve o seu resultado. Qualquer erro desfaz tudo, inclusive os
+   * eventos, e é relançado. Os repositórios só valem dentro de `fn`.
+   */
+  run<T>(fn: (repositorios: Repositorios) => Promise<T>): Promise<T>;
+}

@@ -1,0 +1,32 @@
+# dependências
+/node_modules
+
+# Next.js
+/.next/
+/out/
+/build
+next-env.d.ts
+*.tsbuildinfo
+
+# ambiente (só o exemplo é versionado)
+.env*
+!.env.example
+
+# modo local: banco PGlite, contas, e-mails e arquivos
+.local/
+
+# testes
+/coverage
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+
+# implantação
+.vercel
+
+# diversos
+.DS_Store
+*.pem
+npm-debug.log*
+.claude/settings.local.json

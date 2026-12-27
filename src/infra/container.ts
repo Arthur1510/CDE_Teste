@@ -1,0 +1,103 @@
+import { drizzle as drizzleNaNuvem } from "drizzle-orm/postgres-js";
+import { drizzle as drizzleLocal } from "drizzle-orm/pglite";
+import type { Sql } from "postgres";
+import type { IAuthProvider } from "@/core/ports/auth-provider";
+import type { IUnitOfWork } from "@/core/ports/unit-of-work";
+import { AuthSupabase } from "./cloud/auth-supabase";
+import { ConfiguracaoInvalida, lerConfig, type Config } from "./config";
+import { abrirBancoLocal, fecharBancoLocal } from "./db/conexao-local";
+import { abrirBancoNuvem } from "./db/conexao-nuvem";
+import { criarUnitOfWork } from "./db/unit-of-work";
+import { AuthLocal } from "./local/auth-local";
+import { ContasEmArquivo } from "./local/contas-em-arquivo";
+import { PastaLocalEmUso, travarPastaLocal } from "./local/trava-da-pasta";
+import { SENHA_DE_TESTE, USUARIOS_DE_TESTE, type UsuarioDeTeste } from "./local/usuarios-de-teste";
+import type { Requisicao } from "./requisicao";
+
+export type { CookieGravado, Requisicao } from "./requisicao";
+export type { UsuarioDeTeste } from "./local/usuarios-de-teste";
+
+/** Os adapters de uma requisição. */
+export interface Container {
+  readonly auth: IAuthProvider;
+  readonly unitOfWork: IUnitOfWork;
+  readonly validadeDoConviteEmDias: number;
+}
+
+const CHAVE = Symbol.for("cde.banco-da-nuvem");
+/** Uma conexão por processo, também depois da recarga do `next dev`. */
+const processo = globalThis as typeof globalThis & { [CHAVE]?: Sql };
+
+const criarAuth = (config: Config, requisicao: Requisicao) =>
+  config.runtime === "local"
+    ? new AuthLocal(config.pastaLocal, requisicao)
+    : new AuthSupabase(config.supabase, requisicao);
+
+async function abrirUnitOfWork(config: Config): Promise<IUnitOfWork> {
+  if (config.runtime === "local") return criarUnitOfWork(drizzleLocal(await abrirBancoLocal(config.pastaLocal)));
+  return criarUnitOfWork(drizzleNaNuvem((processo[CHAVE] ??= abrirBancoNuvem(config.databaseUrl))));
+}
+
+export async function criarContainer(requisicao: Requisicao): Promise<Container> {
+  const config = lerConfig(process.env);
+  return {
+    auth: criarAuth(config, requisicao),
+    unitOfWork: await abrirUnitOfWork(config),
+    validadeDoConviteEmDias: config.validadeDoConviteEmDias,
+  };
+}
+
+/** Só para o proxy, que roda antes de tudo e não precisa do banco. */
+export const renovarSessao = (requisicao: Requisicao): Promise<void> =>
+  criarAuth(lerConfig(process.env), requisicao).renovarSessao();
+
+/** Os que `npm run db:semear` criou; nulo no modo de nuvem, em que o atalho não existe. */
+export async function listarUsuariosDeTeste(): Promise<readonly UsuarioDeTeste[] | null> {
+  const config = lerConfig(process.env);
+  if (config.runtime !== "local") return null;
+  const criados = await new ContasEmArquivo(config.pastaLocal).consultar(({ contas }) =>
+    contas.map(({ email }) => String(email)),
+  );
+  return USUARIOS_DE_TESTE.filter(({ email }) => criados.includes(email));
+}
+
+/** Nulo no modo de nuvem, qualquer que seja o e-mail. */
+export function credencialDeTeste(email: string): { email: string; senha: string } | null {
+  if (lerConfig(process.env).runtime !== "local") return null;
+  return USUARIOS_DE_TESTE.some((usuario) => usuario.email === email) ? { email, senha: SENHA_DE_TESTE } : null;
+}
+
+/** Encerra a conexão com o banco: sem isso, um script não terminaria. */
+export async function encerrarContainer(): Promise<void> {
+  const config = lerConfig(process.env);
+  if (config.runtime === "local") return fecharBancoLocal(config.pastaLocal);
+  await processo[CHAVE]?.end();
+  delete processo[CHAVE];
+}
+
+/** Chamada ao iniciar o servidor. */
+export function validarAmbiente(): void {
+  try {
+    lerConfig(process.env);
+  } catch (erro) {
+    encerrarSe(erro, ConfiguracaoInvalida);
+  }
+}
+
+/** Reserva a pasta local antes da primeira requisição, para o aviso aparecer já ao iniciar. */
+export async function reservarPastaLocal(): Promise<void> {
+  const config = lerConfig(process.env);
+  if (config.runtime !== "local") return;
+  try {
+    await travarPastaLocal(config.pastaLocal);
+  } catch (erro) {
+    encerrarSe(erro, PastaLocalEmUso);
+  }
+}
+
+function encerrarSe(erro: unknown, previsto: typeof ConfiguracaoInvalida | typeof PastaLocalEmUso): void {
+  if (!(erro instanceof previsto)) throw erro;
+  // Se o erro só subisse, o Next.js continuaria no ar, respondendo 500 a tudo.
+  console.error(erro.message);
+  process.exit(1);
+}

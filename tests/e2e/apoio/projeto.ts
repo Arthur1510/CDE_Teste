@@ -1,0 +1,89 @@
+import { randomBytes } from "node:crypto";
+import { expect, type Browser, type Page } from "@playwright/test";
+import { emailNovo, SENHA } from "./conta";
+
+/** O que `npm run db:semear` cria. Os testes só o consultam; quem altera algo parte de um projeto próprio. */
+export const PROJETO_SEMEADO = "Residencial Ipê Amarelo";
+
+export async function entrarComo(page: Page, usuarioDeTeste: string) {
+  await page.goto("/entrar");
+  await page.getByLabel(usuarioDeTeste, { exact: true }).check();
+  await page.getByRole("button", { name: "Entrar como usuário de teste" }).click();
+  await expect(page).toHaveURL("/projetos");
+}
+
+export const projetoNaLista = (page: Page, nome: string) => page.getByRole("row").filter({ hasText: nome });
+export const linha = (page: Page, texto: string) => page.getByRole("row").filter({ hasText: texto });
+
+export async function abrirDaLista(page: Page, nome: string): Promise<string> {
+  await page.goto("/projetos");
+  await page.getByRole("link", { name: nome }).click();
+  await expect(page).toHaveURL(/\/p\/[\w-]+\/(documentos|configuracoes\/projeto)$/);
+  return /\/p\/([\w-]+)\//.exec(page.url())![1];
+}
+
+export const itensDoMenu = (page: Page) =>
+  page.getByRole("navigation", { name: "Navegação do projeto" }).getByRole("link");
+
+/** Um navegador sem relação com os outros. Fecha com o teste. */
+export const outraPessoa = async (browser: Browser) => (await browser.newContext()).newPage();
+
+export async function preencherProjeto(page: Page, dados: { nome: string; codigo: string; email: string }) {
+  await page.getByRole("button", { name: "Novo projeto" }).click();
+  await page.getByLabel("Nome").fill(dados.nome);
+  await page.getByLabel("Código").fill(dados.codigo);
+  await page.getByLabel("E-mail do coordenador").fill(dados.email);
+  await page.getByRole("button", { name: "Criar projeto" }).click();
+}
+
+export function projetoNovo() {
+  const codigo = randomBytes(3).toString("hex").toUpperCase();
+  return { codigo, nome: `Obra ${codigo}` };
+}
+
+export const linkMostrado = (page: Page) => page.getByLabel("Link do convite").inputValue();
+
+export async function criarContaPeloLink(page: Page, link: string, nome: string) {
+  await page.goto(link);
+  await page.getByLabel("Nome").fill(nome);
+  await page.getByLabel("Crie uma senha").fill(SENHA);
+  await page.getByRole("button", { name: "Criar conta e entrar no projeto" }).click();
+  await expect(page).toHaveURL("/projetos");
+}
+
+/** Projeto próprio do teste, com a sessão do coordenador, que acabou de criar a conta pelo link. */
+export async function projetoComCoordenador(browser: Browser) {
+  const admin = await outraPessoa(browser);
+  await entrarComo(admin, "Administrador geral");
+  const { nome, codigo } = projetoNovo();
+  await preencherProjeto(admin, { nome, codigo, email: emailNovo() });
+  const coordenador = await outraPessoa(browser);
+  await criarContaPeloLink(coordenador, await linkMostrado(admin), "Carla Coordenadora");
+  const id = await abrirDaLista(coordenador, nome);
+  return { id, nome, codigo, admin, coordenador, em: (tela: string) => `/p/${id}/${tela}` };
+}
+
+export async function criarEquipePelaTela(page: Page, nome: string, disciplinas: string[]) {
+  await page.getByRole("button", { name: "Nova equipe" }).click();
+  const painel = page.getByRole("complementary", { name: "Nova equipe" });
+  await painel.getByLabel("Nome").fill(nome);
+  for (const disciplina of disciplinas) await painel.getByLabel(disciplina).check();
+  await painel.getByRole("button", { name: "Criar equipe" }).click();
+  await expect(linha(page, nome)).toBeVisible();
+}
+
+/** Em Membros. Devolve o link, ou nulo se a pessoa entrou na hora. */
+export async function convidarPelaTela(
+  page: Page,
+  { email, papel, equipe }: { email: string; papel: string; equipe?: string },
+): Promise<string | null> {
+  await page.getByRole("button", { name: "Convidar", exact: true }).click();
+  await page.getByLabel("E-mail").fill(email);
+  await page.getByLabel("Papel").selectOption({ label: papel });
+  if (equipe) await page.getByLabel("Equipe").selectOption({ label: equipe });
+  await page.getByRole("button", { name: "Criar convite" }).click();
+  await expect(page.getByRole("heading", { name: "Convite criado" })).toBeVisible();
+  const link = (await page.getByLabel("Link do convite").count()) > 0 ? await linkMostrado(page) : null;
+  await page.getByRole("button", { name: "Fechar" }).click();
+  return link;
+}

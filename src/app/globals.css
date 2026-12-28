@@ -1,0 +1,128 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+/* O MVP só tem tema claro: sem esta variante, as classes `dark:` do shadcn/ui seguiriam o sistema operacional. */
+@custom-variant dark (&:is(.dark *));
+
+@theme {
+  /* Remove a paleta padrão, para que só existam as cores do design system. */
+  --color-*: initial;
+}
+
+@theme inline {
+  --font-sans: var(--font-open-sans);
+  --font-mono: var(--font-jetbrains-mono);
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 6px;
+  --radius-xl: 10px;
+  --radius-2xl: 10px;
+  --radius-3xl: 10px;
+  --radius-4xl: 10px;
+
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-foreground: var(--foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-selected: var(--selected);
+  --color-shell: var(--shell);
+  --color-shell-foreground: var(--shell-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+
+  --color-status-wip-bg: var(--status-wip-bg);
+  --color-status-wip-fg: var(--status-wip-fg);
+  --color-status-compartilhado-bg: var(--status-compartilhado-bg);
+  --color-status-compartilhado-fg: var(--status-compartilhado-fg);
+  --color-status-publicado-bg: var(--status-publicado-bg);
+  --color-status-publicado-fg: var(--status-publicado-fg);
+  --color-status-arquivado-bg: var(--status-arquivado-bg);
+  --color-status-arquivado-fg: var(--status-arquivado-fg);
+  --color-validation-error-bg: var(--validation-error-bg);
+  --color-validation-error-fg: var(--validation-error-fg);
+
+  --color-chart-wip: var(--chart-wip);
+  --color-chart-compartilhado: var(--chart-compartilhado);
+  --color-chart-publicado: var(--chart-publicado);
+  --color-chart-apontamento: var(--chart-apontamento);
+  --color-chart-encerrado: var(--chart-encerrado);
+  --color-chart-vencido: var(--chart-vencido);
+  --color-chart-neutro: var(--chart-neutro);
+}
+
+:root {
+  --background: #ffffff;
+  --surface: #f5f5f8;
+  --border: #cbcdd6;
+  --input: #7d808d;
+  --foreground: #171c1e;
+  --muted-foreground: #585c65;
+  --primary: #0063a3;
+  --selected: #eff6fb;
+  --shell: #252a2e;
+  --destructive: #ab1f26;
+
+  --primary-foreground: #ffffff;
+  --shell-foreground: #ffffff;
+  --destructive-foreground: #ffffff;
+
+  /* Nomes que as primitivas do shadcn/ui esperam, ligados aos tokens acima. */
+  --ring: var(--primary);
+  --radius: 6px;
+  --muted: var(--surface);
+  --secondary: var(--surface);
+  --secondary-foreground: var(--foreground);
+  --accent: var(--surface);
+  --accent-foreground: var(--foreground);
+  --card: var(--background);
+  --card-foreground: var(--foreground);
+  --popover: var(--background);
+  --popover-foreground: var(--foreground);
+
+  --status-wip-bg: #fff5e4;
+  --status-wip-fg: #7a4b00;
+  --status-compartilhado-bg: #dcedf9;
+  --status-compartilhado-fg: #0e416c;
+  --status-publicado-bg: #e0eccf;
+  --status-publicado-fg: #006638;
+  --status-arquivado-bg: #e9eaf0;
+  --status-arquivado-fg: #464b52;
+  --validation-error-bg: #fbd4d7;
+  --validation-error-fg: #8f1820;
+
+  --chart-wip: #b87400;
+  --chart-compartilhado: #2f7fc4;
+  --chart-publicado: #2e8b4f;
+  --chart-apontamento: #7a4fb5;
+  --chart-encerrado: #00897a;
+  --chart-vencido: #c22f37;
+  --chart-neutro: #6b7280;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans antialiased;
+  }
+  body {
+    @apply bg-background text-sm text-foreground;
+  }
+}

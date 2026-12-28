@@ -1,0 +1,47 @@
+import { DrizzleQueryError } from "drizzle-orm";
+import { conflito, type ErroDeDominio } from "@/core/domain/erros";
+
+const VIOLACAO_DE_UNICIDADE = "23505";
+
+const CONFLITOS: Readonly<Record<string, () => ErroDeDominio>> = {
+  projeto_codigo_unico: () => conflito("Já existe um projeto com este código.", "codigo"),
+  equipe_nome_unico: () => conflito("Já existe uma equipe com este nome no projeto.", "nome"),
+  membro_ativo_unico: () => conflito("Esta pessoa já é membro do projeto.", "email"),
+  convite_pendente_unico: () =>
+    conflito("Já existe um convite pendente para este e-mail. Gere um novo link ou cancele-o.", "email"),
+  usuario_identidade_unica: () => conflito("Esta conta já está cadastrada."),
+  usuario_email_unico: () => conflito("Já existe uma conta com este e-mail.", "email"),
+};
+
+/** O PGlite usa os nomes sem `_name`; o `postgres.js`, os outros. */
+interface CausaNoBanco extends Error {
+  readonly code?: string;
+  readonly table?: string;
+  readonly table_name?: string;
+  readonly column?: string;
+  readonly column_name?: string;
+  readonly constraint?: string;
+  readonly constraint_name?: string;
+}
+
+/**
+ * Violação de unicidade vira `CONFLITO`. As demais falhas ficam só com o código e os nomes do que falhou:
+ * a consulta, os parâmetros, o detalhe e até a mensagem podem trazer e-mails e outros valores recebidos,
+ * e o erro termina no log.
+ */
+export function lerErroDoBanco(erro: unknown): unknown {
+  if (!(erro instanceof DrizzleQueryError)) return erro;
+
+  const causa = erro.cause as CausaNoBanco;
+  const restricao = causa.constraint ?? causa.constraint_name;
+  if (causa.code === VIOLACAO_DE_UNICIDADE && restricao && restricao in CONFLITOS) return CONFLITOS[restricao]();
+
+  const partes = {
+    código: causa.code ?? causa.name,
+    tabela: causa.table ?? causa.table_name,
+    coluna: causa.column ?? causa.column_name,
+    restrição: restricao,
+  };
+  const descricao = Object.entries(partes).flatMap(([nome, valor]) => (valor ? `${nome} ${valor}` : []));
+  return new Error(`Falha no banco de dados (${descricao.join(", ")}).`);
+}

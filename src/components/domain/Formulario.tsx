@@ -1,0 +1,193 @@
+"use client";
+
+import { createContext, use, useEffect, useId, useRef, useState, useTransition, type ReactNode } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { NativeSelect } from "@/components/ui/native-select";
+import type { ResultadoDaAction } from "@/core/domain/erros";
+
+interface ErroExibido {
+  readonly mensagem: string;
+  /** Só quando há no formulário um campo com este nome; senão, o erro é do formulário todo. */
+  readonly campo?: string;
+}
+
+const FALHA_IMPREVISTA: ErroExibido = {
+  mensagem: "Não foi possível concluir. Confira a sua conexão e tente de novo.",
+};
+
+const ContextoDoErro = createContext<ErroExibido | null>(null);
+
+export type Valores = Record<string, string>;
+
+/**
+ * Envia os campos à action e mostra o erro junto do campo ou acima deles. Na falha, tudo o que foi digitado
+ * permanece; no sucesso, as senhas saem da tela. O botão fica ocupado até `aoConcluir` terminar, inclusive a navegação que ela iniciar.
+ */
+export function Formulario<T>({
+  enviar,
+  aoConcluir,
+  rotulo,
+  destrutivo,
+  children,
+}: {
+  enviar: (valores: Valores) => Promise<ResultadoDaAction<T>>;
+  aoConcluir: (dados: T) => void;
+  rotulo: string;
+  destrutivo?: boolean;
+  children?: ReactNode;
+}) {
+  const formulario = useRef<HTMLFormElement>(null);
+  const aviso = useRef<HTMLParagraphElement>(null);
+  const [erro, setErro] = useState<ErroExibido | null>(null);
+  const [pendente, iniciar] = useTransition();
+
+  const campoDe = (nome: string) => {
+    const campo = formulario.current?.elements.namedItem(nome);
+    return campo instanceof HTMLElement ? campo : null;
+  };
+
+  function submeter(dados: FormData) {
+    iniciar(async () => {
+      const valores = Object.fromEntries([...dados].map(([nome, valor]) => [nome, String(valor)]));
+      const resultado = await enviar(valores).catch(() => null);
+      iniciar(() => {
+        if (resultado?.ok) {
+          setErro(null);
+          for (const senha of formulario.current?.querySelectorAll<HTMLInputElement>("input[type=password]") ?? []) {
+            senha.value = "";
+          }
+          return aoConcluir(resultado.dados);
+        }
+        if (!resultado) return setErro(FALHA_IMPREVISTA);
+        const { mensagem, campo } = resultado.erro;
+        setErro({ mensagem, campo: campo && campoDe(campo) ? campo : undefined });
+      });
+    });
+  }
+
+  useEffect(() => {
+    if (erro) (erro.campo ? campoDe(erro.campo) : aviso.current)?.focus();
+  }, [erro]);
+
+  return (
+    <form
+      ref={formulario}
+      action={submeter}
+      // O React limpa o formulário depois de toda action, mesmo a que devolveu um erro.
+      onReset={(evento) => evento.preventDefault()}
+      noValidate
+      className="grid gap-4"
+    >
+      {erro && !erro.campo && (
+        <p
+          ref={aviso}
+          role="alert"
+          tabIndex={-1}
+          className="rounded-md bg-validation-error-bg px-3 py-2 text-validation-error-fg outline-none"
+        >
+          {erro.mensagem}
+        </p>
+      )}
+      <ContextoDoErro value={erro}>{children}</ContextoDoErro>
+      <Button
+        type="submit"
+        variant={destrutivo ? "destructive" : "default"}
+        disabled={pendente}
+        focusableWhenDisabled
+        className="h-11 w-full md:h-8"
+      >
+        {rotulo}
+      </Button>
+    </form>
+  );
+}
+
+/** A mensagem do erro deste campo e o que liga ela e a ajuda ao controle. */
+function useAjudaDoCampo(nome: string, ajuda?: string) {
+  const id = useId();
+  const erro = use(ContextoDoErro);
+  const mensagem = erro?.campo === nome ? erro.mensagem : null;
+  return {
+    atributos: {
+      id,
+      "aria-invalid": mensagem ? true : undefined,
+      "aria-describedby": [mensagem && `${id}-erro`, ajuda && `${id}-ajuda`].filter(Boolean).join(" ") || undefined,
+    },
+    textos: (
+      <>
+        {mensagem && (
+          <p id={`${id}-erro`} role="alert" className="text-xs text-destructive">
+            {mensagem}
+          </p>
+        )}
+        {ajuda && (
+          <p id={`${id}-ajuda`} className="text-xs text-muted-foreground">
+            {ajuda}
+          </p>
+        )}
+      </>
+    ),
+  };
+}
+
+interface PropriedadesDoCampo {
+  readonly nome: string;
+  readonly rotulo: string;
+  readonly ajuda?: string;
+}
+
+export function Campo({
+  nome,
+  rotulo,
+  ajuda,
+  ...entrada
+}: PropriedadesDoCampo & Omit<React.ComponentProps<typeof Input>, "id" | "name">) {
+  const { atributos, textos } = useAjudaDoCampo(nome, ajuda);
+  return (
+    <div className="grid gap-1.5">
+      <Label htmlFor={atributos.id}>{rotulo}</Label>
+      <Input name={nome} className="h-11 read-only:bg-surface md:h-8" {...atributos} {...entrada} />
+      {textos}
+    </div>
+  );
+}
+
+export function CampoDeSelecao({
+  nome,
+  rotulo,
+  ajuda,
+  ...selecao
+}: PropriedadesDoCampo & Omit<React.ComponentProps<typeof NativeSelect>, "id" | "name" | "className">) {
+  const { atributos, textos } = useAjudaDoCampo(nome, ajuda);
+  return (
+    <div className="grid gap-1.5">
+      <Label htmlFor={atributos.id}>{rotulo}</Label>
+      <NativeSelect
+        name={nome}
+        className="w-full max-md:[&_select]:h-11 max-md:[&_select]:text-base"
+        {...atributos}
+        {...selecao}
+      />
+      {textos}
+    </div>
+  );
+}
+
+/** Vários controles sob um só nome, que recebe o foco e a mensagem de erro no lugar deles. */
+export function GrupoDeCampos({ nome, rotulo, ajuda, children }: PropriedadesDoCampo & { children: ReactNode }) {
+  const { atributos, textos } = useAjudaDoCampo(nome, ajuda);
+  return (
+    <fieldset
+      name={nome}
+      tabIndex={-1}
+      className="grid gap-1.5 rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring"
+      {...atributos}
+    >
+      <legend className="mb-1.5 leading-none font-medium">{rotulo}</legend>
+      {children}
+      {textos}
+    </fieldset>
+  );
+}

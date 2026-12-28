@@ -9,6 +9,7 @@
 - **Typecheck:** `npm run typecheck`
 - **Lint:** `npm run lint`
 - **Testes Core (rápidos):** `npm run test:unit`
+- **Testes de Integração (PGlite):** `npm run test:integration`
 - **Testes E2E (Playwright):** `npm run test:e2e`
 - **Build:** `npm run build`
 

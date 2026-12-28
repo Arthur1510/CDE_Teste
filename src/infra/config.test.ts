@@ -1,0 +1,111 @@
+import { describe, expect, it } from "vitest";
+import { ConfiguracaoInvalida, lerConfig, lerUrlDeMigracao } from "./config";
+
+const URL_DO_BANCO = "postgresql://usuario:segredo@exemplo.invalid:6543/postgres";
+const NUVEM = {
+  APP_RUNTIME: "cloud",
+  DATABASE_URL: URL_DO_BANCO,
+  SUPABASE_URL: "https://projeto.invalid",
+  SUPABASE_SECRET_KEY: "sb_secret_de-teste",
+};
+
+function erroDe(ambiente: Record<string, string | undefined>): ConfiguracaoInvalida {
+  try {
+    lerConfig(ambiente);
+  } catch (erro) {
+    if (erro instanceof ConfiguracaoInvalida) return erro;
+    throw erro;
+  }
+  throw new Error("A configuração deveria ter sido recusada.");
+}
+
+describe("lerConfig (C03)", () => {
+  it.each([
+    ["ausente", {}],
+    ["vazio", { APP_RUNTIME: "" }],
+    ["só com espaços", { APP_RUNTIME: "  " }],
+  ])("recusa APP_RUNTIME %s", (_, ambiente) => {
+    expect(erroDe(ambiente).message).toContain("APP_RUNTIME");
+  });
+
+  it.each(["valor-inesperado", "LOCAL", "production"])("recusa APP_RUNTIME desconhecido sem citar o valor: %s", (valor) => {
+    const erro = erroDe({ APP_RUNTIME: valor });
+
+    expect(erro.message).toContain("APP_RUNTIME");
+    expect(`${erro.message} ${JSON.stringify(erro)} ${String(erro.cause)}`).not.toContain(valor);
+  });
+
+  it.each([
+    ["VERCEL", { VERCEL: "1" }],
+    ["VERCEL_ENV", { VERCEL_ENV: "preview" }],
+  ])("recusa o modo local na Vercel, identificada por %s", (_, daVercel) => {
+    const { message } = erroDe({ APP_RUNTIME: "local", ...daVercel });
+
+    expect(message).toContain("APP_RUNTIME");
+    expect(message).not.toContain("local");
+  });
+
+  it("aceita o modo local fora da Vercel, com a pasta padrão ou a informada", () => {
+    expect(lerConfig({ APP_RUNTIME: "local" })).toEqual({
+      runtime: "local",
+      pastaLocal: ".local",
+      validadeDoConviteEmDias: 7,
+    });
+    expect(lerConfig({ APP_RUNTIME: "local", APP_LOCAL_DIR: "", VERCEL: "" })).toEqual({
+      runtime: "local",
+      pastaLocal: ".local",
+      validadeDoConviteEmDias: 7,
+    });
+    expect(lerConfig({ APP_RUNTIME: "local", APP_LOCAL_DIR: ".local/e2e" })).toEqual({
+      runtime: "local",
+      pastaLocal: ".local/e2e",
+      validadeDoConviteEmDias: 7,
+    });
+  });
+
+  it("aceita o modo de nuvem na Vercel", () => {
+    expect(lerConfig({ ...NUVEM, VERCEL: "1" })).toEqual({
+      runtime: "cloud",
+      databaseUrl: URL_DO_BANCO,
+      supabase: { url: "https://projeto.invalid", chaveSecreta: "sb_secret_de-teste" },
+      validadeDoConviteEmDias: 7,
+    });
+  });
+
+  it("no modo de nuvem, exige DATABASE_URL válida sem citar o valor", () => {
+    expect(erroDe({ APP_RUNTIME: "cloud" }).message).toContain("DATABASE_URL");
+
+    const { message } = erroDe({ APP_RUNTIME: "cloud", DATABASE_URL: "https://usuario:segredo@exemplo.invalid" });
+    expect(message).toContain("DATABASE_URL");
+    expect(message).not.toMatch(/segredo|exemplo\.invalid/);
+  });
+
+  it.each([
+    ["SUPABASE_URL", undefined],
+    ["SUPABASE_URL", "http://valor-recusado.invalid"],
+    ["SUPABASE_SECRET_KEY", undefined],
+    ["SUPABASE_SECRET_KEY", "sb_publishable_valor-recusado"],
+    ["SUPABASE_SECRET_KEY", "eyJ-valor-recusado"],
+  ])("no modo de nuvem, exige %s válida sem citar o valor: %s", (variavel, valor) => {
+    const { message } = erroDe({ ...NUVEM, [variavel]: valor });
+    expect(message).toContain(variavel);
+    expect(message).not.toContain("valor-recusado");
+  });
+
+  it("lê a validade do convite em dias inteiros", () => {
+    const { validadeDoConviteEmDias } = lerConfig({ APP_RUNTIME: "local", CONVITE_VALIDADE_DIAS: "3" });
+    expect(validadeDoConviteEmDias).toBe(3);
+  });
+
+  it.each(["0", "-1", "1.5", "sete", "366"])("recusa validade do convite igual a %s", (valor) => {
+    expect(erroDe({ APP_RUNTIME: "local", CONVITE_VALIDADE_DIAS: valor }).message).toContain("CONVITE_VALIDADE_DIAS");
+  });
+});
+
+describe("lerUrlDeMigracao", () => {
+  it("devolve DIRECT_URL ou diz que ela falta, sem citar o valor", () => {
+    expect(lerUrlDeMigracao({ DIRECT_URL: URL_DO_BANCO })).toBe(URL_DO_BANCO);
+    expect(() => lerUrlDeMigracao({})).toThrow(/DIRECT_URL/);
+    expect(() => lerUrlDeMigracao({ DIRECT_URL: "https://segredo.invalid" })).toThrow(/^(?!.*segredo).*DIRECT_URL/);
+  });
+});

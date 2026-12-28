@@ -2,17 +2,15 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { abrirDaLista, entrarComo, itensDoMenu, PROJETO_SEMEADO } from "./apoio/projeto";
 import { sobraNaLargura } from "./apoio/tela";
 
-const ABERTO = 224;
-const FECHADO = 48;
+const ABERTO = 240;
+const FECHADO = 64;
 
 const menu = (page: Page) => page.getByRole("navigation", { name: "Navegação do projeto" });
 const sanduiche = (page: Page) => page.getByRole("button", { name: /^(Abrir|Fechar) menu$/ });
 const larguraDoMenu = async (page: Page) => (await menu(page).boundingBox())!.width;
 const inicioDoConteudo = async (page: Page) => (await page.getByRole("main").boundingBox())!.x;
 
-/** Onde o texto começa, sem contar o respiro do próprio elemento. */
-const inicioDoTexto = (elemento: Locator) =>
-  elemento.evaluate((alvo) => alvo.getBoundingClientRect().left + parseFloat(getComputedStyle(alvo).paddingLeft));
+const inicio = async (elemento: Locator) => (await elemento.boundingBox())!.x;
 
 async function abrirProjetoSemeado(page: Page, largura: number) {
   await page.setViewportSize({ width: largura, height: 800 });
@@ -53,13 +51,14 @@ for (const largura of [1280, 1440, 1920]) {
       await expect(tabela.getByRole("columnheader").first()).toBeVisible();
       const area = await tabela.evaluate(({ parentElement }) => parentElement!.clientWidth);
       expect((await tabela.boundingBox())!.width, aba).toBeCloseTo(area, 0);
-      expect((await tabela.boundingBox())!.x, aba).toBe(await inicioDoConteudo(page));
 
-      const margem = (await inicioDoConteudo(page)) + 24;
+      const conteudo = (await page.getByRole("main").boundingBox())!;
+      const margem = conteudo.x + 24;
       const navegacao = page.getByRole("navigation", { name: "Configurações" });
-      expect(await inicioDoTexto(page.getByRole("heading", { name: "Configurações" })), aba).toBe(margem);
-      expect(await inicioDoTexto(navegacao.getByRole("link").first()), aba).toBe(margem);
-      expect(await inicioDoTexto(tabela.getByRole("columnheader").first()), aba).toBe(margem);
+      expect(await inicio(page.getByRole("heading", { name: "Configurações" })), aba).toBe(margem);
+      expect(await inicio(navegacao), aba).toBe(margem);
+      expect(await inicio(tabela), aba).toBe(margem);
+      expect(margem + area, aba).toBeCloseTo(conteudo.x + conteudo.width - 24, 0);
       expect(await sobraNaLargura(page), aba).toBe(0);
     }
   });
@@ -149,4 +148,75 @@ test("em 360 px não há sanduíche, e a barra inferior mostra os nomes", async 
   await abrirProjetoSemeado(page, 360);
   await expect(sanduiche(page)).toHaveCount(0);
   for (const item of await itensDoMenu(page).all()) await expect(item.locator("span")).toBeInViewport();
+});
+
+test("o botão de enviar tem a largura do texto no computador e a da tela no celular", async ({ page }) => {
+  const id = await abrirProjetoSemeado(page, 1440);
+  await page.goto(`/p/${id}/configuracoes/projeto`);
+  const salvar = page.getByRole("button", { name: "Salvar" });
+  const nome = page.getByLabel("Nome");
+  expect((await salvar.boundingBox())!.width).toBeLessThan(160);
+  expect((await salvar.boundingBox())!.x).toBe((await nome.boundingBox())!.x);
+  await page.setViewportSize({ width: 360, height: 640 });
+  expect((await salvar.boundingBox())!.width).toBe((await nome.boundingBox())!.width);
+});
+
+test("em formulários longos, salvar fica à vista e não esconde o campo em foco", async ({ page }) => {
+  const id = await abrirProjetoSemeado(page, 1280);
+  await page.setViewportSize({ width: 1280, height: 600 });
+  for (const [aba, rotulo] of [
+    ["nomenclatura", "Salvar padrão"],
+    ["pastas", "Salvar pastas"],
+  ] as const) {
+    await page.goto(`/p/${id}/configuracoes/${aba}`);
+    const salvar = page.getByRole("button", { name: rotulo });
+    await expect(salvar).toBeInViewport({ ratio: 1 });
+    const controles = page.locator("form").filter({ has: salvar }).locator("input:visible, select:visible");
+    const total = await controles.count();
+    for (let indice = 0; indice < total; indice += 1) {
+      await controles.nth(indice).focus();
+      const fim = await controles.nth(indice).evaluate((alvo) => alvo.getBoundingClientRect().bottom);
+      expect(fim, `${aba}, controle ${indice}`).toBeLessThanOrEqual((await salvar.boundingBox())!.y);
+    }
+  }
+});
+
+test("a grade de Pastas tem linhas iguais, de 44 px, sem quebrar nomes", async ({ page }) => {
+  const id = await abrirProjetoSemeado(page, 1024);
+  for (const largura of [1024, 1280, 1440]) {
+    await page.setViewportSize({ width: largura, height: 800 });
+    await page.goto(`/p/${id}/configuracoes/pastas`);
+    const grade = page.getByRole("group", { name: "Fases de cada disciplina" }).getByRole("table");
+    const alturas = await grade
+      .locator("tbody tr")
+      .evaluateAll((linhas) => linhas.map((linha) => Math.round(linha.getBoundingClientRect().height)));
+    expect(new Set(alturas), `${largura} px`).toEqual(new Set([44]));
+    expect(await grade.evaluate(({ parentElement: caixa }) => caixa!.scrollWidth - caixa!.clientWidth)).toBe(0);
+  }
+});
+
+test("em 360 px, a aba atual de Configurações aparece inteira", async ({ page }) => {
+  const id = await abrirProjetoSemeado(page, 360);
+  for (const aba of ["projeto", "permissoes", "nomenclatura", "pastas"]) {
+    await page.goto(`/p/${id}/configuracoes/${aba}`);
+    const atual = page.getByRole("navigation", { name: "Configurações" }).locator("[aria-current=page]");
+    await expect(atual, aba).toBeInViewport({ ratio: 1 });
+  }
+});
+
+test("o resultado do teste de nome cabe na tela, com rolagem própria, sem rolar o formulário", async ({ page }) => {
+  const id = await abrirProjetoSemeado(page, 1280);
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await page.goto(`/p/${id}/configuracoes/nomenclatura`);
+  await page.getByLabel("Nome do arquivo").fill("RIA-ARQ-LG-XX-F1-R00.pdf");
+  await page.getByRole("button", { name: "Testar nome" }).click();
+  const ultimo = page.getByRole("list", { name: "Resultado de cada campo" }).getByRole("listitem").last();
+  await expect(ultimo).toBeAttached();
+  const lateral = page.getByRole("complementary", { name: "Exemplo e teste" });
+  const caixa = (await lateral.boundingBox())!;
+  expect(caixa.y + caixa.height).toBeLessThanOrEqual(600);
+  await lateral.hover();
+  await page.mouse.wheel(0, 2000);
+  await expect(ultimo).toBeInViewport({ ratio: 1 });
+  expect((await lateral.boundingBox())!.y).toBe(caixa.y);
 });

@@ -11,6 +11,12 @@
 
   /* A partir daqui, o menu lateral aberto empurra o conteúdo em vez de cobri-lo. */
   --breakpoint-amplo: 75rem;
+
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.25rem;
+
+  --shadow-cartao: 0 1px 3px rgb(37 42 46 / 0.16);
+  --shadow-barra: 0 1px 4px rgb(37 42 46 / 0.18);
 }
 
 @theme inline {
@@ -18,30 +24,32 @@
   --font-mono: var(--font-jetbrains-mono);
 
   --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 6px;
-  --radius-xl: 10px;
-  --radius-2xl: 10px;
-  --radius-3xl: 10px;
-  --radius-4xl: 10px;
+  --radius-md: 8px;
+  --radius-lg: 8px;
+  --radius-xl: 16px;
+  --radius-2xl: 16px;
+  --radius-3xl: 16px;
+  --radius-4xl: 16px;
 
   --color-background: var(--background);
   --color-surface: var(--surface);
   --color-foreground: var(--foreground);
   --color-border: var(--border);
+  --color-divider: var(--divider);
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-primary-strong: var(--primary-strong);
+  --color-highlight: var(--highlight);
+  --color-highlight-foreground: var(--highlight-foreground);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-selected: var(--selected);
-  --color-shell: var(--shell);
-  --color-shell-foreground: var(--shell-foreground);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-card: var(--card);
@@ -63,39 +71,42 @@
   --color-chart-wip: var(--chart-wip);
   --color-chart-compartilhado: var(--chart-compartilhado);
   --color-chart-publicado: var(--chart-publicado);
-  --color-chart-apontamento: var(--chart-apontamento);
+  --color-chart-criado: var(--chart-criado);
   --color-chart-encerrado: var(--chart-encerrado);
   --color-chart-vencido: var(--chart-vencido);
+  --color-chart-no-prazo: var(--chart-no-prazo);
   --color-chart-neutro: var(--chart-neutro);
 }
 
 :root {
-  --background: #ffffff;
+  --background: #f1f1f6;
+  --card: #ffffff;
   --surface: #f5f5f8;
   --border: #cbcdd6;
-  --input: #7d808d;
+  --divider: #e9eaf0;
+  --input: #6a6e79;
   --foreground: #171c1e;
   --muted-foreground: #585c65;
   --primary: #0063a3;
-  --selected: #eff6fb;
-  --shell: #252a2e;
+  --primary-strong: #0e416c;
+  --selected: #dcedf9;
+  --highlight: #fbad26;
   --destructive: #ab1f26;
 
   --primary-foreground: #ffffff;
-  --shell-foreground: #ffffff;
+  --highlight-foreground: #171c1e;
   --destructive-foreground: #ffffff;
 
   /* Nomes que as primitivas do shadcn/ui esperam, ligados aos tokens acima. */
   --ring: var(--primary);
-  --radius: 6px;
+  --radius: 8px;
   --muted: var(--surface);
   --secondary: var(--surface);
   --secondary-foreground: var(--foreground);
   --accent: var(--surface);
   --accent-foreground: var(--foreground);
-  --card: var(--background);
   --card-foreground: var(--foreground);
-  --popover: var(--background);
+  --popover: var(--card);
   --popover-foreground: var(--foreground);
 
   --status-wip-bg: #fff5e4;
@@ -106,16 +117,17 @@
   --status-publicado-fg: #006638;
   --status-arquivado-bg: #e9eaf0;
   --status-arquivado-fg: #464b52;
-  --validation-error-bg: #fbd4d7;
-  --validation-error-fg: #8f1820;
+  --validation-error-bg: #fbe3e5;
+  --validation-error-fg: #9f1520;
 
-  --chart-wip: #b87400;
-  --chart-compartilhado: #2f7fc4;
-  --chart-publicado: #2e8b4f;
-  --chart-apontamento: #7a4fb5;
-  --chart-encerrado: #00897a;
-  --chart-vencido: #c22f37;
-  --chart-neutro: #6b7280;
+  --chart-wip: #e8950c;
+  --chart-compartilhado: #0063a3;
+  --chart-publicado: #197a50;
+  --chart-criado: #0063a3;
+  --chart-encerrado: #e07b00;
+  --chart-vencido: #c8102e;
+  --chart-no-prazo: #3d8fd1;
+  --chart-neutro: #0063a3;
 }
 
 @layer base {

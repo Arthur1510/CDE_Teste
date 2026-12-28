@@ -1,3 +1,4 @@
+import { Cartao, TituloDoCartao } from "@/components/domain/Cartao";
 import { ColunaCentral } from "@/components/domain/ColunaCentral";
 import { abrirAba, TelaDeConfiguracoes, tituloDaAba } from "../tela";
 import { FormularioDoProjeto } from "./formulario";
@@ -11,7 +12,10 @@ export default async function PaginaDoProjeto({ params }: PageProps<"/p/[projeto
     <TelaDeConfiguracoes aberto={aberto} aba="PROJETO">
       <ColunaCentral largura="formulario">
         {allowedActions.renomear.permitida && (
-          <FormularioDoProjeto projetoId={projeto.id} nome={projeto.nome} codigo={projeto.codigo} />
+          <Cartao className="grid gap-4">
+            <TituloDoCartao>Dados do projeto</TituloDoCartao>
+            <FormularioDoProjeto projetoId={projeto.id} nome={projeto.nome} codigo={projeto.codigo} />
+          </Cartao>
         )}
       </ColunaCentral>
     </TelaDeConfiguracoes>

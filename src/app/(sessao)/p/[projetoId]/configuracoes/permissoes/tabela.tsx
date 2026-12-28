@@ -1,5 +1,6 @@
 "use client";
 
+import { Check } from "lucide-react";
 import { DataTable } from "@/components/domain/DataTable";
 
 /** Seção 3 do PRD, na ordem de `OPCOES_DE_PAPEL`: coordenador, projetista, obra e leitor. */
@@ -17,6 +18,19 @@ const PERMISSOES: readonly (readonly [string, readonly [string, string, string, 
   ["Configurar o projeto", ["Sim", "Não", "Não", "Não"]],
 ];
 
+const Permissao = ({ valor }: { valor: string }) =>
+  valor === "Não" ? (
+    <span className="text-muted-foreground">{valor}</span>
+  ) : (
+    <span className="md:flex md:gap-1.5">
+      <Check
+        aria-hidden
+        className="size-4 shrink-0 text-status-publicado-fg max-md:mr-1.5 max-md:inline max-md:align-[-3px] md:mt-0.5"
+      />
+      {valor}
+    </span>
+  );
+
 export function TabelaDePermissoes({ papeis }: { papeis: readonly string[] }) {
   return (
     <DataTable
@@ -25,9 +39,7 @@ export function TabelaDePermissoes({ papeis }: { papeis: readonly string[] }) {
         { titulo: "Permissão", celula: ([nome]) => <span className="font-semibold">{nome}</span> },
         ...papeis.map((titulo, indice) => ({
           titulo,
-          celula: ([, valores]: (typeof PERMISSOES)[number]) => (
-            <span className={valores[indice] === "Não" ? "text-muted-foreground" : undefined}>{valores[indice]}</span>
-          ),
+          celula: ([, valores]: (typeof PERMISSOES)[number]) => <Permissao valor={valores[indice]} />,
         })),
       ]}
       itens={PERMISSOES}

@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "cn";
-import { Menu } from "lucide-react";
+import { ChevronDown, Menu } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -71,8 +71,8 @@ export function AppShell({
       <div className="flex h-dvh flex-col">
         <header
           className={cn(
-            "flex h-12 shrink-0 items-center justify-between gap-2 bg-shell px-2 text-shell-foreground md:pr-4",
-            projeto ? "md:pl-1" : "md:pl-5",
+            "relative z-40 flex h-14 shrink-0 items-center justify-between gap-2 bg-card px-2 shadow-barra md:pr-4",
+            projeto ? "md:pl-3" : "md:pl-5",
           )}
         >
           <div className="flex min-w-0 items-center gap-1">
@@ -84,20 +84,21 @@ export function AppShell({
                   aria-expanded={aberto}
                   aria-controls={idDoMenu}
                   onClick={() => (telaAmpla ? fixar(!fixado) : setSobreposto(!sobreposto))}
-                  className="flex size-10 shrink-0 items-center justify-center rounded-md outline-none hover:bg-shell-foreground/10 focus-visible:ring-3 focus-visible:ring-shell-foreground max-md:hidden"
+                  className="flex size-10 shrink-0 items-center justify-center rounded-lg outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring max-md:hidden"
                 >
                   <Menu aria-hidden className="size-5" />
                 </TooltipTrigger>
                 <TooltipContent side="bottom">{rotulo}</TooltipContent>
               </Tooltip>
             )}
-            <span className="px-1 text-xs font-semibold">CDE</span>
+            <span className="px-1 text-lg font-bold text-primary">CDE</span>
             <Link
               href="/projetos"
               title={projeto && "Trocar de projeto"}
-              className="flex h-11 min-w-0 items-center rounded-md px-2 font-semibold outline-none hover:underline focus-visible:ring-3 focus-visible:ring-shell-foreground"
+              className="flex h-11 min-w-0 items-center gap-1 rounded-lg px-2 font-semibold outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring"
             >
               <span className="truncate">{projeto?.nome ?? "Meus projetos"}</span>
+              {projeto && <ChevronDown aria-hidden className="size-4 shrink-0" />}
             </Link>
           </div>
           <div className="max-w-1/2 min-w-0">

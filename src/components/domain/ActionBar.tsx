@@ -33,7 +33,7 @@ export function ActionBar({ acoes }: { acoes: readonly AcaoDaBarra[] }) {
               estado.motivoDoBloqueio === null ? undefined : `${id}-${motivos.indexOf(estado.motivoDoBloqueio)}`
             }
             onClick={aoAcionar}
-            className="h-11 data-disabled:opacity-50 md:h-8"
+            className="h-11 data-disabled:opacity-50 md:h-10"
           >
             {rotulo}
           </Button>

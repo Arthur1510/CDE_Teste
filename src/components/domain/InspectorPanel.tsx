@@ -2,10 +2,12 @@
 
 import { X } from "lucide-react";
 import { useId, type ReactNode } from "react";
+import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useConsultaDeMidia } from "../hooks/use-consulta-de-midia";
 import { useFocoEmprestado } from "../hooks/use-foco-emprestado";
+import { SUPERFICIE } from "./Cartao";
 
 const TELA_LARGA = "(min-width: 1024px)";
 
@@ -20,8 +22,8 @@ export function InspectorPanel(propriedades: Propriedades) {
   return useConsultaDeMidia(TELA_LARGA) ? <PainelFixo {...propriedades} /> : <PainelSobreposto {...propriedades} />;
 }
 
-const TITULO = "min-w-0 pt-0.5 text-lg font-semibold outline-none wrap-anywhere";
-const CORPO = "grid grid-cols-1 content-start gap-4 overflow-auto px-4 pt-1 pb-6";
+const TITULO = "min-w-0 pt-1.5 text-lg font-bold outline-none wrap-anywhere";
+const CORPO = "grid grid-cols-1 content-start gap-4 overflow-auto px-4 pt-1 pb-6 lg:px-5 lg:pb-5";
 
 function PainelFixo({ titulo, aoFechar, children }: Propriedades) {
   const id = useId();
@@ -30,9 +32,9 @@ function PainelFixo({ titulo, aoFechar, children }: Propriedades) {
     <aside
       aria-labelledby={id}
       onKeyDown={(evento) => evento.key === "Escape" && aoFechar()}
-      className="flex w-110 shrink-0 flex-col border-l"
+      className={cn(SUPERFICIE, "flex max-h-full w-90 shrink-0 flex-col amplo:w-105")}
     >
-      <div className="flex items-start justify-between gap-2 px-4 pt-3 pb-2">
+      <div className="flex items-start justify-between gap-2 pt-4 pr-3 pb-2 pl-5">
         <h2 id={id} ref={cabecalho} tabIndex={-1} className={TITULO}>
           {titulo}
         </h2>
@@ -63,3 +65,8 @@ function PainelSobreposto({ titulo, aoFechar, children }: Propriedades) {
     </Sheet>
   );
 }
+
+/** O que é destrutivo vem depois do formulário: o painel abre no que a pessoa veio ver ou mudar. */
+export const RodapeDoPainel = ({ children }: { children: ReactNode }) => (
+  <div className="grid gap-4 border-t border-divider pt-4 empty:hidden">{children}</div>
+);

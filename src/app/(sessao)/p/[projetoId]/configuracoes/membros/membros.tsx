@@ -11,7 +11,7 @@ import { ConvitePanel } from "@/components/domain/ConvitePanel";
 import { ACIONA_A_LINHA, DataTable, type Coluna } from "@/components/domain/DataTable";
 import { EstadoVazio } from "@/components/domain/EstadoVazio";
 import { CampoDeSelecao, Formulario } from "@/components/domain/Formulario";
-import { InspectorPanel } from "@/components/domain/InspectorPanel";
+import { InspectorPanel, RodapeDoPainel } from "@/components/domain/InspectorPanel";
 import { LinkDoConvite, type LinkCriado } from "@/components/domain/LinkDoConvite";
 import { ListaComPainel } from "@/components/domain/ListaComPainel";
 import type { AcaoDoConvite, AcaoDoMembro, AllowedActions, EstadoDaAcao } from "@/core/domain/policies";
@@ -78,7 +78,7 @@ export function Membros({
       titulo: "Pessoa",
       ordenarPor: ({ titulo }) => titulo,
       celula: (linha) => (
-        <span className="flex flex-wrap items-center gap-x-2">
+        <span className={cn("flex", linha.tipo === "MEMBRO" ? "flex-col items-start" : "flex-wrap items-center gap-x-2")}>
           <button type="button" onClick={() => setAberto(linha.id)} className={ACIONA_A_LINHA}>
             {linha.titulo}
           </button>
@@ -156,28 +156,6 @@ function PainelDoMembro({
   return (
     <InspectorPanel titulo={nome} aoFechar={aoFechar}>
       <p className="text-muted-foreground wrap-anywhere">{email}</p>
-      <ActionBar
-        acoes={[
-          {
-            rotulo: ehVoce ? "Sair do projeto" : "Remover do projeto",
-            estado: acoes.remover,
-            tipo: "DESTRUTIVA",
-            aoAcionar: () => setRemovendo(true),
-          },
-        ]}
-      />
-      {removendo && (
-        <Confirmacao
-          titulo={ehVoce ? "Sair deste projeto?" : `Remover ${nome}?`}
-          rotulo={ehVoce ? "Sair" : "Remover"}
-          destrutiva
-          confirmar={() => removerMembro({ projetoId, membroId })}
-          aoConcluir={() => concluir(ehVoce ? "Você saiu do projeto" : "Membro removido", "/projetos")}
-          aoDesistir={() => setRemovendo(false)}
-        >
-          O acesso ao projeto termina na hora. Para voltar, será preciso um novo convite.
-        </Confirmacao>
-      )}
       {acoes.alterarPapel.permitida &&
         (bloqueio ? (
           <CampoDeSelecao nome="papel" rotulo="Papel" ajuda={bloqueio} disabled>
@@ -194,6 +172,30 @@ function PainelDoMembro({
             <CamposDeFuncao papeis={papeis} equipes={equipes} inicial={funcao} />
           </Formulario>
         ))}
+      <RodapeDoPainel>
+        <ActionBar
+          acoes={[
+            {
+              rotulo: ehVoce ? "Sair do projeto" : "Remover do projeto",
+              estado: acoes.remover,
+              tipo: "DESTRUTIVA",
+              aoAcionar: () => setRemovendo(true),
+            },
+          ]}
+        />
+        {removendo && (
+          <Confirmacao
+            titulo={ehVoce ? "Sair deste projeto?" : `Remover ${nome}?`}
+            rotulo={ehVoce ? "Sair" : "Remover"}
+            destrutiva
+            confirmar={() => removerMembro({ projetoId, membroId })}
+            aoConcluir={() => concluir(ehVoce ? "Você saiu do projeto" : "Membro removido", "/projetos")}
+            aoDesistir={() => setRemovendo(false)}
+          >
+            O acesso ao projeto termina na hora. Para voltar, será preciso um novo convite.
+          </Confirmacao>
+        )}
+      </RodapeDoPainel>
     </InspectorPanel>
   );
 }

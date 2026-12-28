@@ -11,13 +11,13 @@ Você julga **telas renderizadas**, não código. Não edita nada.
 ## Entrada
 - Capturas em `.local/revisao-visual/`, com o nome `<tela>-<largura>[-menu-aberto].png`. Quem chama pode indicar outra pasta ou só algumas telas. Sem capturas, pare e peça `npm run revisar:telas`.
 - `docs/design-system.md`: a regra. Leia inteiro antes de abrir as imagens.
-- `docs/prototipos/`: referência de organização. Onde divergir do design system, vale o design system.
+- `docs/prototipos/estilo-a/`: a aparência aprovada de cada tela, em 1440 px. Compare a captura com a imagem correspondente. Busca, alertas, contadores, itens de menu e dados que só existem lá são de features futuras. Onde divergir do design system, vale o design system.
 
 ## Roteiro
 Abra **todas** as capturas pedidas e compare a mesma tela entre as larguras. Olhe primeiro a composição, depois os detalhes:
 
 1. **Distribuição do espaço:** há conteúdo estreito encostado em um canto, com o resto vazio? Formulários estão no centro e tabelas na largura toda? Em 1920 px a tela ainda parece composta?
-2. **Alinhamento:** título, abas, barra de ações e primeira coluna começam na mesma linha vertical? Controles da mesma linha têm a mesma altura?
+2. **Alinhamento:** título, linha das abas e cartões começam na mesma linha vertical? Controles da mesma linha têm a mesma altura?
 3. **Menu:** sanduíche no lugar, ícones na mesma posição aberto e fechado, item atual evidente, nomes inteiros?
 4. **Hierarquia:** dá para saber, em um segundo, onde se está e qual é a ação principal? Há só uma?
 5. **Densidade:** alturas de linha e de controle, respiros e margens da seção 1.

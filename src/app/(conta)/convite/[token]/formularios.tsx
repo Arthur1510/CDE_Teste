@@ -21,7 +21,7 @@ export function EntradaPeloConvite({ token, email }: { token: string; email: str
     return (
       <>
         {modo === "JA_EXISTIA" && (
-          <p role="status" className="rounded-md bg-selected px-3 py-2">
+          <p role="status" className="rounded-lg bg-selected px-3 py-2">
             Já existe uma conta com este e-mail. Entre para aceitar o convite. Se você ainda não criou a senha, use
             “Esqueci a senha”.
           </p>

@@ -2,7 +2,7 @@
 
 > Contrato visual para evitar *Visual Drift* entre sessões e agentes de IA.
 > Status: aprovado · 2026-12-28
-> Referência navegável das telas: `docs/prototipos/cde-navegavel.html`. Onde ela divergir deste guia, vale o guia.
+> Aparência de cada tela: `docs/prototipos/estilo-a/`, as 37 telas aprovadas. Comportamento: `docs/prototipos/cde-navegavel.html`. Onde divergirem deste guia, vale o guia.
 
 ---
 
@@ -11,19 +11,20 @@
 - **Kit base:** `shadcn/ui`. Instalar primitivas sempre com `npx shadcn@latest add <comp>`.
 - **Referências:** Trimble Modus 2.0 para cores, tipografia e densidade; ConstruCode para a organização das telas de documentos (árvore de pastas, lista e fila de aprovação).
 - **Limite da referência:** os valores marcados com **M** vêm do pacote público `@trimble-oss/moduswebcomponents` (1.26.0, licença MIT). Não instalar o pacote nem usar logotipos, nomes ou ícones de marca da Trimble ou da ConstruCode.
-- **Desvios conscientes do Modus:** a barra superior e o menu fechado têm 48 px (lá, 56 e 64 px), para sobrar tela às tabelas e pranchas.
+- **Composição:** página cinza-clara, conteúdo em cartões brancos com sombra leve, barra superior e menu brancos. O azul marca onde se está e a ação principal; o amarelo, só o que espera pela pessoa.
 - **Tema:** somente claro no MVP. Todas as cores passam por variáveis, para permitir o escuro depois.
 
 | Elemento | Valor |
 | :--- | :--- |
 | Fonte da interface | Open Sans (M), via `next/font` |
 | Fonte de códigos | JetBrains Mono, via `next/font` |
-| Texto padrão | 14 px (M); secundário 12 px (M); título de página 18 px semibold |
-| Linha de tabela | 36 px; cabeçalho de 32 px, fixo no topo |
-| Controles | 32 px de altura; 28 px dentro de tabelas |
-| Raio | 6 px em controles; 4 px em badges; 10 px em cartões, avisos, menus e diálogos. Tabelas, barra superior e painéis encostados na borda são retos. Sem badges em pílula |
-| Espaçamento | Escala de 4 px; 12 px de respiro lateral nas células |
-| Sombra | Só em elementos flutuantes; painéis fixos usam borda de 1 px |
+| Texto padrão | 14 px (M); secundário 13 px. Título de página 24 px, de painel 18 px e de cartão 16 px, todos em negrito; nas telas de conta, 20 px. Rótulos em semibold |
+| Linha de tabela | No mínimo 48 px, e mais quando o texto ocupa duas linhas; 44 px em grades de marcar. Cabeçalho branco de 44 px, fixo no topo |
+| Controles | 40 px de altura; 44 px abaixo de 768 px. Sugestões em lista, 32 px |
+| Botões | Principal em azul cheio, que escurece com o mouse; secundário com contorno e texto azuis; destrutivo com contorno e texto vermelhos |
+| Raio | 16 px em cartões; 8 px em controles, avisos, menus e itens do menu lateral; 4 px em badges. Sem badges em pílula; só contadores e as iniciais da conta são redondos |
+| Espaçamento | Escala de 4 px; 16 px entre cartões e nas laterais das células; 20 px dentro dos cartões (16 px abaixo de 768 px). O cartão das telas de conta tem 32 px (24 px no celular) |
+| Sombra | `shadow-cartao` nos cartões e `shadow-barra` nas barras; mais forte só em elementos flutuantes. Cartão não tem borda |
 
 **Tipografia técnica**
 - `font-mono`: códigos de documento, `RXX`, versão interna e hash.
@@ -41,15 +42,18 @@
 
 | Token | Valor | Uso |
 | :--- | :--- | :--- |
-| `--background` | `#ffffff` (M) | Área de trabalho |
-| `--surface` | `#f5f5f8` (M) | Cabeçalho de tabela, painel de filtros |
-| `--border` | `#cbcdd6` (M) | Divisórias |
-| `--input` | `#7d808d` (M) | Contorno de campos |
+| `--background` | `#f1f1f6` | Fundo da página; campo somente leitura |
+| `--card` | `#ffffff` (M) | Cartões, barra superior, menu, campos |
+| `--surface` | `#f5f5f8` (M) | Linha ou botão sob o mouse |
+| `--border` | `#cbcdd6` (M) | Linha das abas e do cabeçalho de tabela |
+| `--divider` | `#e9eaf0` (M) | Divisória entre linhas; carregamento |
+| `--input` | `#6a6e79` (M) | Contorno de campos |
 | `--foreground` | `#171c1e` (M) | Texto |
 | `--muted-foreground` | `#585c65` (M) | Texto secundário |
-| `--primary` | `#0063a3` (M) | Ação principal, links, foco |
-| `--selected` | `#eff6fb` | Linha selecionada, sempre com barra de 3 px em `--primary` à esquerda. Mais claro que o fundo de `COMPARTILHADO`, para o badge continuar visível |
-| `--shell` | `#252a2e` (M) | Barra superior |
+| `--primary` | `#0063a3` (M) | Ação principal, item atual do menu, links, foco |
+| `--primary-strong` | `#0e416c` (M) | Botão principal sob o mouse, iniciais da conta, número do RFI |
+| `--selected` | `#dcedf9` (M) | Avisos informativos e linha selecionada, esta com barra de 3 px em `--primary` à esquerda. Dentro dela, os badges ganham contorno de 1 px na cor do texto, porque o de `COMPARTILHADO` tem o mesmo fundo |
+| `--highlight` | `#fbad26` (M) | Só contadores e etiquetas do que espera pela pessoa, com texto em `--highlight-foreground` `#171c1e` |
 | `--destructive` | `#ab1f26` (M) | Devolver, erros |
 
 ### Estados de domínio
@@ -65,8 +69,8 @@
 - **Vigência** usa `<VigenciaBadge />`, só texto e sem fundo, para não competir com o estado: "Vigente" em `--status-publicado-fg`; "Substituída" em `--muted-foreground`, com link para a atual.
 - **Com ressalvas** não é estado: o badge continua "Publicado", e `<RessalvaAviso />` mostra "Com ressalvas" com o ícone `TriangleAlert` em `--status-wip-fg`, ao lado do título.
 - **Status de apontamento** usa `<ApontamentoStatusBadge />`, só com contorno, para não se confundir com o estado da revisão. Em RFI, `RESOLVIDO` aparece como "Respondido".
-- **Interno** é uma etiqueta com o par do `WIP`; **número do RFI** é uma etiqueta em `--shell` com texto branco.
-- **Validação** (envio e nomenclatura) usa `--validation-error-bg` `#fbd4d7` com `--validation-error-fg` `#8f1820`, e o par do `WIP` para avisos.
+- **Interno** é uma etiqueta com o par do `WIP`; **número do RFI** é uma etiqueta em `--primary-strong` com texto branco.
+- **Validação** (envio e nomenclatura) usa `--validation-error-bg` `#fbe3e5` com `--validation-error-fg` `#9f1520`, e o par do `WIP` para avisos. O que foi recusado tem sempre o fundo de erro, para chamar mais atenção que os avisos.
 - Cor nunca é o único sinal: todo badge tem texto.
 
 ### Gráficos
@@ -75,15 +79,16 @@ Os fundos dos badges são claros demais para barras e linhas. Os gráficos usam 
 
 | Token | Valor | Uso |
 | :--- | :--- | :--- |
-| `--chart-wip` | `#b87400` | Documentos em WIP |
-| `--chart-compartilhado` | `#2f7fc4` | Documentos compartilhados |
-| `--chart-publicado` | `#2e8b4f` | Documentos publicados |
-| `--chart-apontamento` | `#7a4fb5` | Apontamentos criados ou no prazo |
-| `--chart-encerrado` | `#00897a` | Apontamentos encerrados |
-| `--chart-vencido` | `#c22f37` | Apontamentos vencidos |
-| `--chart-neutro` | `#6b7280` | Série única sem estado associado |
+| `--chart-publicado` | `#197a50` | Documentos publicados |
+| `--chart-compartilhado` | `#0063a3` | Documentos compartilhados |
+| `--chart-wip` | `#e8950c` | Documentos só em WIP |
+| `--chart-criado` | `#0063a3` | Apontamentos criados |
+| `--chart-encerrado` | `#e07b00` | Apontamentos encerrados |
+| `--chart-vencido` | `#c8102e` | Apontamentos vencidos |
+| `--chart-no-prazo` | `#3d8fd1` | Apontamentos no prazo |
+| `--chart-neutro` | `#0063a3` | Série única sem estado associado |
 
-- As combinações usadas juntas foram validadas para daltonismo e contraste de 3:1. Nova combinação exige nova validação.
+- As combinações usadas juntas (publicado, compartilhado e WIP; criado e encerrado; vencido e no prazo) foram validadas para daltonismo. `--chart-wip` e `--chart-encerrado` ficam abaixo de 3:1 no branco: por isso, os valores aparecem escritos. Nova combinação exige nova validação.
 - Um só eixo de valores por gráfico; sem pizza, rosca ou 3D. Barras de até 24 px, com 2 px entre segmentos.
 - Todo gráfico com duas ou mais séries tem legenda; todos têm valor ao passar o mouse ou focar pelo teclado e a opção "Ver em tabela".
 
@@ -93,17 +98,20 @@ Os fundos dos badges são claros demais para barras e linhas. Os gráficos usam 
 
 ```text
 ┌──────────────────────────────────────────────────────────────┐
-│ ☰ Projeto ▾   Buscar código ou título        Alertas   Conta │ 48 px
-├────┬──────────┬───────────────────────────────┬──────────────┤
-│Menu│ Pastas   │ Barra de ações                │ Inspetor     │
-│48px│ 240 px   │ Tabela (rola por dentro)      │ 440 px       │
-│    │ recolhe  │                               │ abre ao      │
-│    │          │ Rodapé: total e paginação     │ selecionar   │
-└────┴──────────┴───────────────────────────────┴──────────────┘
+│ ☰ CDE Projeto ▾  Buscar código ou título     Alertas   Conta │ 56 px
+├────┬─────────────────────────────────────────────────────────┤
+│Menu│ Título da página                          Ação principal│
+│64px│ ╭──────────╮ ╭──────────────────────────╮ ╭────────────╮│
+│    │ │ Pastas   │ │ Tabela (rola por dentro) │ │ Inspetor   ││
+│    │ │ 240 px   │ │                          │ │ 360 a 420  ││
+│    │ │ recolhe  │ │ Rodapé: total e páginas  │ │ abre ao    ││
+│    │ ╰──────────╯ ╰──────────────────────────╯ │ selecionar ││
+│    │                                           ╰────────────╯│
+└────┴─────────────────────────────────────────────────────────┘
 ```
 
-- **Menu lateral:** os itens de cada papel estão no PRD, seção 3, e o servidor envia só os permitidos. Aprovações, Apontamentos e RFIs mostram quantos itens esperam pela pessoa. O item atual tem fundo `--selected` e barra de 3 px em `--primary`.
-- **Abrir e fechar o menu:** o botão sanduíche é o primeiro item da barra superior. Fechado, o menu tem 48 px e só ícones, com o nome no *tooltip*; aberto, 224 px, com ícone e nome. O ícone não muda de lugar.
+- **Menu lateral:** os itens de cada papel estão no PRD, seção 3, e o servidor envia só os permitidos. Aprovações, Apontamentos e RFIs mostram quantos itens esperam pela pessoa. Os contadores usam `--highlight`. O item atual tem fundo `--primary` e texto branco; na barra inferior do celular, fundo `--selected`, texto azul e barra de 3 px em cima.
+- **Abrir e fechar o menu:** o botão sanduíche é o primeiro item da barra superior. Fechado, o menu tem 64 px e só ícones, com o nome no *tooltip*; aberto, 240 px, com ícone e nome. O ícone não muda de lugar.
 
   | Largura da tela | Menu |
   | :--- | :--- |
@@ -112,19 +120,25 @@ Os fundos dos badges são claros demais para barras e linhas. Os gráficos usam 
   | Abaixo de 768 px | Barra inferior com ícone e texto, sem sanduíche |
 
 - **Largura do conteúdo:** nada de conteúdo estreito encostado à esquerda com o resto da tela vazio.
-  - *Tabelas e listas:* largura toda.
+  - *Tabelas e listas:* largura toda, dentro de um cartão.
+  - *Painel lateral:* outro cartão, ao lado da lista, com 360 px; 420 px a partir de 1200 px.
   - *Formulários:* coluna de até 640 px, no centro da área de trabalho.
-  - *Edição com lateral* (Nomenclatura, Pastas): até 1200 px, no centro.
-  - *Margem lateral:* 24 px; abaixo de 768 px, 16 px. Títulos, abas, barras de ações e a primeira coluna das tabelas começam na mesma linha vertical.
+  - *Meus projetos em cartões:* até 1200 px, no centro, com três colunas.
+  - *Edição com lateral* (Nomenclatura, Pastas): até 1200 px, no centro. A lateral fica sempre à vista e, se não couber na tela, rola sozinha.
+  - *Margem lateral:* 24 px; abaixo de 768 px, 16 px. Título, linha das abas e cartões começam na mesma linha vertical; só as colunas centrais fogem disso. A ação principal da lista fica à direita, acima do cartão.
+- **Painel de edição:** abre no que a pessoa veio ver ou mudar. Excluir, remover e cancelar vêm depois do formulário, separados por uma divisória, e a confirmação aparece ali mesmo (`Confirmacao`), sem diálogo.
+- **Cartões:** cada grupo de campos de uma tela de edição tem o seu, com título. Cartão não contém outro cartão; dentro dele, separa-se com espaço ou divisória.
+- **Botão de enviar formulário:** tem a largura do texto e fica à esquerda. Nas telas de conta e abaixo de 768 px, ocupa a largura toda. Em Nomenclatura e Pastas, que são longas, continua visível durante a rolagem, a partir de 768 px. O que só testa ou confere é secundário.
+- **Abas:** quando não cabem, rolam, e a atual sempre aparece.
 - **Pastas:** "Todos os documentos" no topo; depois, uma pasta por estado que a pessoa vê, com o ícone e a cor do estado. Dentro, ícone cheio nos níveis gerais e contornado nas subpastas. Para o projetista, a pasta de WIP se chama "WIP da minha equipe", salvo se ele tiver recebido acesso ao de outra. Quem só vê um estado não vê esse nível.
-- **Conta:** nome e papel no projeto, sempre com seta. O menu traz Meus projetos, Meu perfil e senha, Avisos por e-mail e Sair.
+- **Conta:** iniciais, nome e papel no projeto, sempre com seta. No celular, só as iniciais e a seta. O menu traz Meus projetos, Meu perfil e senha, Avisos por e-mail e Sair.
 - **URL como estado:** `?estado=&disciplina=&fase=&pasta=&q=&doc=` em Documentos e `?rev=&aba=&apontamento=` na página do documento. Recarregar ou compartilhar o endereço reproduz a tela.
 
 | Tela | Rota | Layout | Feature |
 | :--- | :--- | :--- | :--- |
-| Entrar, criar conta, criar a senha pelo link do e-mail, recuperar senha e aceitar convite | `/entrar`, `/cadastro`, `/confirmar`, `/recuperar`, `/convite/[token]` | Cartão central, sem shell | F00 |
-| Meus projetos | `/projetos` | Tabela: projeto, seu papel e, a partir da F03, o que espera por você. O administrador geral vê todos os projetos e "Novo projeto" | F00 |
-| Meu perfil | `/perfil` | Formulário simples | F00 |
+| Entrar, criar conta, criar a senha pelo link do e-mail, recuperar senha e aceitar convite | `/entrar`, `/cadastro`, `/confirmar`, `/recuperar`, `/convite/[token]` | Cartão central de até 420 px, com "CDE" acima, sem shell | F00 |
+| Meus projetos | `/projetos` | Um cartão por projeto: desenho decorativo, nome, código, seu papel e, a partir da F03, o que espera por você. O administrador geral vê todos em tabela, com "Novo projeto" | F00 |
+| Meu perfil | `/perfil` | Cartões "Seus dados" e "Senha" | F00 |
 | **Painel** | `/p/[projetoId]/painel` | Indicadores + gráficos em cartões; tela inicial da coordenação | F07 |
 | **Documentos** | `/p/[projetoId]/documentos` | Pastas + tabela + inspetor | F02 |
 | **Página do documento** | `/p/[projetoId]/documentos/[documentoId]` | Prancha + painel com abas | F02 |
@@ -146,7 +160,7 @@ Ao abrir uma pasta, as subpastas vêm primeiro, com a contagem de documentos por
 
 **Acesso à pasta.** Painel lateral aberto pela coordenação em uma disciplina, fase ou subpasta. Mostra, nesta ordem: o que cada papel já vê, quem recebeu liberação (o que vê a mais e até quando) e o formulário de nova liberação. Ao mover um documento, o retorno diz quem ganha e quem perde acesso.
 
-**Página do documento.** Cabeçalho com voltar para a pasta, código, título, seletor de revisão, estado, vigência e ações; abaixo dele, as outras fases da mesma prancha. A prancha ocupa a esquerda, com zoom; o painel de 440 px à direita tem as abas Apontamentos (RFIs, para a obra; ausente para o leitor), Revisões e Histórico. Ressalvas, o alerta de apontamentos em aberto (para quem decide) e o que mudou na revisão ficam acima das abas. Formulários abrem no próprio painel, sem cobrir a prancha.
+**Página do documento.** Cabeçalho com voltar para a pasta, código, título, seletor de revisão, estado, vigência e ações; abaixo dele, as outras fases da mesma prancha. A prancha ocupa a esquerda, com zoom; o painel de 420 px à direita tem as abas Apontamentos (RFIs, para a obra; ausente para o leitor), Revisões e Histórico. Ressalvas, o alerta de apontamentos em aberto (para quem decide) e o que mudou na revisão ficam acima das abas. Formulários abrem no próprio painel, sem cobrir a prancha.
 
 **Compartilhar uma revisão.** Formulário no painel: o que mudou (opcional) e um bloco por apontamento em aberto, com título, quem vê e o destino. Ao escolher "Levar para as equipes", aparece "Quem deve resolver". O texto diz que nada ali impede compartilhar e que levar para as equipes não tem volta.
 
@@ -180,9 +194,13 @@ Obra e cliente consultam pelo celular. **Entrar, criar conta e aceitar convite, 
 | `DataTable` | Base única de todas as tabelas: cabeçalho fixo, seleção, ordenação e os 4 estados |
 | `ArvorePastas` | Árvore com contagens calculadas no servidor; usada em Documentos e na prévia de Configurações |
 | `AppShell`, `RailMenu` | Barra superior, sanduíche e menu lateral |
+| `Cartao`, `TituloDoCartao`, `TituloDaPagina` | Superfície branca e títulos; nenhuma tela refaz essas classes |
 | `ColunaCentral` | Área com rolagem que centraliza formulários e telas de edição |
+| `ListaComPainel` | Título e ação, a lista no seu cartão e o painel ao lado |
+| `Abas` | Abas de uma tela, com a atual sempre à vista |
 | `UserMenu` | Menu da conta na barra superior |
-| `InspectorPanel` | Painel lateral; vira `Sheet` em telas estreitas |
+| `InspectorPanel` | Cartão ao lado da lista; vira `Sheet` em telas estreitas |
+| `Confirmacao` | Confirma, no próprio painel, o que não tem volta |
 | `ActionBar` | Desenha os botões a partir de `allowedActions` |
 | `FileDropzone` | Área de soltar, usada em Enviar e Verificar arquivo |
 | `IndicadorCard`, `GraficoCard` | Cartões do Painel; o segundo traz título, período, legenda e "Ver em tabela" |
@@ -213,7 +231,7 @@ Antes de criar um componente, verificar se um destes atende.
 
 ## 6. Textos da Interface
 
-- Português do Brasil, frases curtas, botões com verbo: "Enviar 18 arquivos", "Aprovar", "Devolver".
+- Português do Brasil, frases curtas, botões com verbo: "Enviar 18 arquivos", "Aprovar", "Devolver". O que só abre um formulário pode ser "Novo projeto" ou "Nova equipe"; o botão que grava tem sempre o verbo.
 - Na tela: "Em elaboração (WIP)" na primeira menção e "WIP" nos badges; "Compartilhado", "Publicado", "Arquivado".
 - Um termo por conceito: **enviar** (arquivo ao CDE), **submeter** (à aprovação), **devolver** (nunca "rejeitar"), **apontamento** (nunca "issue"), **RFI** (só a pergunta da obra), **interno** e **levar para as equipes** (visibilidade do apontamento), **liberar acesso** (nunca "dar permissão").
 - Erro de nome aponta o campo e a saída: "Disciplina `ARQT` não existe neste projeto. Escolha um código da lista."

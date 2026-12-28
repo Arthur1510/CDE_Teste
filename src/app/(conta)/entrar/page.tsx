@@ -17,7 +17,7 @@ export default async function PaginaDeEntrada({ searchParams }: PageProps<"/entr
     <>
       <Cabecalho titulo="Entrar no CDE">Use o e-mail em que você recebeu o convite.</Cabecalho>
       {atual && (
-        <p className="rounded-md bg-selected px-3 py-2">
+        <p className="rounded-lg bg-selected px-3 py-2">
           Você já entrou como {atual.email}. <LinkDeTexto href={destinoSeguro(destino)}>Continuar</LinkDeTexto>
         </p>
       )}

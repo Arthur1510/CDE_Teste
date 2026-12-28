@@ -11,7 +11,7 @@ export const ColunaCentral = ({
   largura: keyof typeof LARGURAS;
   children: ReactNode;
 }) => (
-  <div className="min-h-0 flex-1 overflow-auto px-4 py-6 md:px-6">
+  <div className="@container-size min-h-0 flex-1 overflow-auto px-4 pt-4 pb-6 md:scroll-pb-24 md:px-6">
     <div data-slot="coluna-central" className={cn("mx-auto w-full", LARGURAS[largura])}>
       {children}
     </div>

@@ -6,6 +6,7 @@ import { catchError, type ErrorInfo } from "next/error";
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Cartao } from "./Cartao";
 
 export interface Coluna<T> {
   readonly titulo: string;
@@ -21,9 +22,9 @@ export const ACIONA_A_LINHA =
 // Em telas estreitas a tabela vira lista, e `display` tira os papéis de tabela que o navegador daria sozinho.
 const TABELA = "w-full border-collapse max-md:block";
 const CABECALHO =
-  "sticky top-0 z-10 h-8 bg-surface px-3 text-left first:pl-6 text-xs font-semibold text-muted-foreground shadow-[inset_0_-1px_0_var(--border)]";
-const LINHA = "relative border-b max-md:grid max-md:gap-1 max-md:px-4 max-md:py-3 md:h-9";
-const CELULA = "md:px-3 md:py-1 md:first:pl-6";
+  "sticky top-0 z-10 h-11 bg-card px-4 text-left text-xs font-bold text-muted-foreground shadow-[inset_0_-1px_0_var(--border)]";
+const LINHA = "relative border-b border-divider last:border-b-0 max-md:grid max-md:gap-1 max-md:px-4 max-md:py-3 md:h-12";
+const CELULA = "md:px-4 md:py-1.5";
 
 export function DataTable<T>({
   rotulo,
@@ -82,7 +83,10 @@ export function DataTable<T>({
             key={chave(item)}
             role="row"
             aria-current={chave(item) === selecionado ? "true" : undefined}
-            className={cn(LINHA, "aria-[current=true]:bg-selected aria-[current=true]:shadow-[inset_3px_0_0_var(--primary)]")}
+            className={cn(
+              LINHA,
+              "not-aria-[current=true]:has-[a,button]:hover:bg-surface aria-[current=true]:bg-selected aria-[current=true]:shadow-[inset_3px_0_0_var(--primary)]",
+            )}
           >
             {colunas.map(({ titulo, celula }, indice) => (
               <td key={titulo} role="cell" className={CELULA}>
@@ -129,11 +133,13 @@ export function DataTableCarregando({ colunas }: { colunas: readonly string[] })
 
 export function AvisoDeFalha({ tentarDeNovo }: { tentarDeNovo: () => void }) {
   return (
-    <div role="alert" className="grid justify-items-start gap-3 p-4 md:px-6">
-      <p>Não foi possível carregar a lista. Pode ser uma falha passageira.</p>
-      <Button variant="outline" onClick={tentarDeNovo} className="h-11 md:h-8">
-        Tentar de novo
-      </Button>
+    <div className="p-4 md:p-6">
+      <Cartao role="alert" className="grid justify-items-start gap-3">
+        <p>Não foi possível carregar a lista. Pode ser uma falha passageira.</p>
+        <Button variant="outline" onClick={tentarDeNovo} className="h-11 md:h-10">
+          Tentar de novo
+        </Button>
+      </Cartao>
     </div>
   );
 }

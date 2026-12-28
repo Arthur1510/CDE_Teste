@@ -42,16 +42,16 @@ export function RailMenu({
   aoEscolher: () => void;
 }) {
   return (
-    <div className={cn("relative shrink-0 md:w-12", ANIMA_A_LARGURA, fixado && "amplo:w-56")}>
+    <div className={cn("relative shrink-0 md:w-16", ANIMA_A_LARGURA, fixado && "amplo:w-60")}>
       <nav
         ref={ref}
         id={id}
         aria-label="Navegação do projeto"
         className={cn(
-          "flex gap-1 bg-background p-1 max-md:border-t md:absolute md:inset-y-0 md:left-0 md:z-30 md:w-12 md:flex-col md:overflow-x-hidden md:border-r",
+          "flex bg-card max-md:shadow-barra md:absolute md:inset-y-0 md:left-0 md:z-30 md:w-16 md:flex-col md:gap-1 md:overflow-x-hidden md:px-3 md:py-4",
           ANIMA_A_LARGURA,
-          fixado && "amplo:w-56",
-          sobreposto && "md:max-amplo:w-56 md:max-amplo:shadow-lg",
+          fixado && "amplo:w-60",
+          sobreposto && "md:max-amplo:w-60 md:max-amplo:shadow-lg",
         )}
       >
         {itens.map(({ tela, nome }) => {
@@ -67,9 +67,9 @@ export function RailMenu({
                     aria-current={tela === atual ? "page" : undefined}
                     onClick={aoEscolher}
                     className={cn(
-                      "flex shrink-0 items-center rounded-md text-muted-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring aria-[current=page]:text-primary",
-                      "max-md:h-13 max-md:flex-1 max-md:flex-col max-md:justify-center max-md:gap-0.5",
-                      "md:h-10 md:gap-3 md:px-2.5 md:aria-[current=page]:rounded-l-none md:aria-[current=page]:bg-selected md:aria-[current=page]:shadow-[inset_3px_0_0_var(--primary)]",
+                      "flex shrink-0 items-center outline-none not-aria-[current=page]:hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring",
+                      "max-md:h-16 max-md:flex-1 max-md:flex-col max-md:justify-center max-md:gap-0.5 max-md:text-muted-foreground max-md:focus-visible:ring-inset max-md:aria-[current=page]:bg-selected max-md:aria-[current=page]:text-primary max-md:aria-[current=page]:not-focus-visible:shadow-[inset_0_3px_0_var(--primary)]",
+                      "md:h-11 md:gap-3.5 md:rounded-lg md:px-2.5 md:aria-[current=page]:bg-primary md:aria-[current=page]:text-primary-foreground md:aria-[current=page]:focus-visible:ring-offset-2",
                     )}
                   />
                 }

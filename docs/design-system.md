@@ -1,7 +1,7 @@
 # Design System & Guia de UI — CDE
 
 > Contrato visual para evitar *Visual Drift* entre sessões e agentes de IA.
-> Status: aprovado · 2026-12-27
+> Status: aprovado · 2026-12-28
 > Referência navegável das telas: `docs/prototipos/cde-navegavel.html`. Onde ela divergir deste guia, vale o guia.
 
 ---
@@ -11,6 +11,7 @@
 - **Kit base:** `shadcn/ui`. Instalar primitivas sempre com `npx shadcn@latest add <comp>`.
 - **Referências:** Trimble Modus 2.0 para cores, tipografia e densidade; ConstruCode para a organização das telas de documentos (árvore de pastas, lista e fila de aprovação).
 - **Limite da referência:** os valores marcados com **M** vêm do pacote público `@trimble-oss/moduswebcomponents` (1.26.0, licença MIT). Não instalar o pacote nem usar logotipos, nomes ou ícones de marca da Trimble ou da ConstruCode.
+- **Desvios conscientes do Modus:** a barra superior e o menu fechado têm 48 px (lá, 56 e 64 px), para sobrar tela às tabelas e pranchas.
 - **Tema:** somente claro no MVP. Todas as cores passam por variáveis, para permitir o escuro depois.
 
 | Elemento | Valor |
@@ -92,16 +93,29 @@ Os fundos dos badges são claros demais para barras e linhas. Os gráficos usam 
 
 ```text
 ┌──────────────────────────────────────────────────────────────┐
-│ Projeto ▾     Buscar código ou título        Alertas   Conta │ 48 px
+│ ☰ Projeto ▾   Buscar código ou título        Alertas   Conta │ 48 px
 ├────┬──────────┬───────────────────────────────┬──────────────┤
-│Rail│ Pastas   │ Barra de ações                │ Inspetor     │
+│Menu│ Pastas   │ Barra de ações                │ Inspetor     │
 │48px│ 240 px   │ Tabela (rola por dentro)      │ 440 px       │
 │    │ recolhe  │                               │ abre ao      │
 │    │          │ Rodapé: total e paginação     │ selecionar   │
 └────┴──────────┴───────────────────────────────┴──────────────┘
 ```
 
-- **Rail:** os itens de cada papel estão no PRD, seção 3. O servidor envia só os permitidos, e cada um tem *tooltip*. Aprovações, Apontamentos e RFIs mostram quantos itens esperam pela pessoa. No celular, vira barra inferior com texto.
+- **Menu lateral:** os itens de cada papel estão no PRD, seção 3, e o servidor envia só os permitidos. Aprovações, Apontamentos e RFIs mostram quantos itens esperam pela pessoa. O item atual tem fundo `--selected` e barra de 3 px em `--primary`.
+- **Abrir e fechar o menu:** o botão sanduíche é o primeiro item da barra superior. Fechado, o menu tem 48 px e só ícones, com o nome no *tooltip*; aberto, 224 px, com ícone e nome. O ícone não muda de lugar.
+
+  | Largura da tela | Menu |
+  | :--- | :--- |
+  | 1200 px ou mais | Aberto, empurra o conteúdo. A escolha da pessoa é lembrada; na primeira vez, vem fechado |
+  | 768 a 1199 px | Sempre começa fechado. Aberto, cobre o conteúdo e fecha com Esc, clique fora ou escolha de um item |
+  | Abaixo de 768 px | Barra inferior com ícone e texto, sem sanduíche |
+
+- **Largura do conteúdo:** nada de conteúdo estreito encostado à esquerda com o resto da tela vazio.
+  - *Tabelas e listas:* largura toda.
+  - *Formulários:* coluna de até 640 px, no centro da área de trabalho.
+  - *Edição com lateral* (Nomenclatura, Pastas): até 1200 px, no centro.
+  - *Margem lateral:* 24 px; abaixo de 768 px, 16 px. Títulos, abas, barras de ações e a primeira coluna das tabelas começam na mesma linha vertical.
 - **Pastas:** "Todos os documentos" no topo; depois, uma pasta por estado que a pessoa vê, com o ícone e a cor do estado. Dentro, ícone cheio nos níveis gerais e contornado nas subpastas. Para o projetista, a pasta de WIP se chama "WIP da minha equipe", salvo se ele tiver recebido acesso ao de outra. Quem só vê um estado não vê esse nível.
 - **Conta:** nome e papel no projeto, sempre com seta. O menu traz Meus projetos, Meu perfil e senha, Avisos por e-mail e Sair.
 - **URL como estado:** `?estado=&disciplina=&fase=&pasta=&q=&doc=` em Documentos e `?rev=&aba=&apontamento=` na página do documento. Recarregar ou compartilhar o endereço reproduz a tela.
@@ -165,6 +179,8 @@ Obra e cliente consultam pelo celular. **Entrar, criar conta e aceitar convite, 
 | `CodigoDocumento` | Código em `font-mono`, com corte no início e botão de copiar |
 | `DataTable` | Base única de todas as tabelas: cabeçalho fixo, seleção, ordenação e os 4 estados |
 | `ArvorePastas` | Árvore com contagens calculadas no servidor; usada em Documentos e na prévia de Configurações |
+| `AppShell`, `RailMenu` | Barra superior, sanduíche e menu lateral |
+| `ColunaCentral` | Área com rolagem que centraliza formulários e telas de edição |
 | `UserMenu` | Menu da conta na barra superior |
 | `InspectorPanel` | Painel lateral; vira `Sheet` em telas estreitas |
 | `ActionBar` | Desenha os botões a partir de `allowedActions` |

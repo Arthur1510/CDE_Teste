@@ -23,7 +23,7 @@ export default async function PaginaDeDocumentos({ params }: Propriedades) {
   const aberto = await abrirDocumentos((await params).projetoId);
   return (
     <MolduraDoProjeto aberto={aberto} tela="DOCUMENTOS">
-      <h1 className="px-4 py-4 text-lg font-semibold">Documentos</h1>
+      <h1 className="px-4 py-4 text-lg font-semibold md:px-6">Documentos</h1>
       <div className="min-h-0 flex-1 overflow-auto border-t">
         <EstadoVazio
           titulo="Ainda não há documentos"

@@ -8,6 +8,9 @@
 @theme {
   /* Remove a paleta padrão, para que só existam as cores do design system. */
   --color-*: initial;
+
+  /* A partir daqui, o menu lateral aberto empurra o conteúdo em vez de cobri-lo. */
+  --breakpoint-amplo: 75rem;
 }
 
 @theme inline {

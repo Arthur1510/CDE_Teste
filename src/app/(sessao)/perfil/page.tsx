@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ColunaCentral } from "@/components/domain/ColunaCentral";
 import { consultarPerfil } from "@/core/use-cases/consultar-perfil";
 import { carregarPagina } from "../../_servidor/sessao";
 import { MolduraDaConta } from "../moldura";
@@ -10,8 +11,8 @@ export default async function PaginaDePerfil() {
   const { nome, email } = await carregarPagina("/perfil", consultarPerfil);
   return (
     <MolduraDaConta nome={nome}>
-      <div className="overflow-auto p-4">
-        <div className="grid max-w-100 gap-6">
+      <ColunaCentral largura="formulario">
+        <div className="grid gap-6">
           <h1 className="text-lg font-semibold">Meu perfil</h1>
           <FormularioDePerfil nome={nome} email={email} />
           <section aria-labelledby="senha" className="grid gap-4 border-t pt-6">
@@ -24,7 +25,7 @@ export default async function PaginaDePerfil() {
             <FormularioDeSenha />
           </section>
         </div>
-      </div>
+      </ColunaCentral>
     </MolduraDaConta>
   );
 }

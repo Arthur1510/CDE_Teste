@@ -1,23 +1,13 @@
 "use client";
 
 import { X } from "lucide-react";
-import { useId, useSyncExternalStore, type ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { useConsultaDeMidia } from "../hooks/use-consulta-de-midia";
 import { useFocoEmprestado } from "../hooks/use-foco-emprestado";
 
 const TELA_LARGA = "(min-width: 1024px)";
-
-const useTelaLarga = () =>
-  useSyncExternalStore(
-    (aoMudar) => {
-      const consulta = window.matchMedia(TELA_LARGA);
-      consulta.addEventListener("change", aoMudar);
-      return () => consulta.removeEventListener("change", aoMudar);
-    },
-    () => window.matchMedia(TELA_LARGA).matches,
-    () => true,
-  );
 
 interface Propriedades {
   readonly titulo: string;
@@ -27,7 +17,7 @@ interface Propriedades {
 
 /** Ao lado da lista; em telas estreitas, por cima dela. Fecha com Esc e devolve o foco a quem o abriu. */
 export function InspectorPanel(propriedades: Propriedades) {
-  return useTelaLarga() ? <PainelFixo {...propriedades} /> : <PainelSobreposto {...propriedades} />;
+  return useConsultaDeMidia(TELA_LARGA) ? <PainelFixo {...propriedades} /> : <PainelSobreposto {...propriedades} />;
 }
 
 const TITULO = "min-w-0 pt-0.5 text-lg font-semibold outline-none wrap-anywhere";

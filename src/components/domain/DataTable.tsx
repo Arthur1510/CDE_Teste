@@ -21,9 +21,9 @@ export const ACIONA_A_LINHA =
 // Em telas estreitas a tabela vira lista, e `display` tira os papéis de tabela que o navegador daria sozinho.
 const TABELA = "w-full border-collapse max-md:block";
 const CABECALHO =
-  "sticky top-0 z-10 h-8 bg-surface px-3 text-left first:pl-4 text-xs font-semibold text-muted-foreground shadow-[inset_0_-1px_0_var(--border)]";
+  "sticky top-0 z-10 h-8 bg-surface px-3 text-left first:pl-6 text-xs font-semibold text-muted-foreground shadow-[inset_0_-1px_0_var(--border)]";
 const LINHA = "relative border-b max-md:grid max-md:gap-1 max-md:px-4 max-md:py-3 md:h-9";
-const CELULA = "md:px-3 md:py-1 md:first:pl-4";
+const CELULA = "md:px-3 md:py-1 md:first:pl-6";
 
 export function DataTable<T>({
   rotulo,
@@ -129,7 +129,7 @@ export function DataTableCarregando({ colunas }: { colunas: readonly string[] })
 
 export function AvisoDeFalha({ tentarDeNovo }: { tentarDeNovo: () => void }) {
   return (
-    <div role="alert" className="grid justify-items-start gap-3 p-4">
+    <div role="alert" className="grid justify-items-start gap-3 p-4 md:px-6">
       <p>Não foi possível carregar a lista. Pode ser uma falha passageira.</p>
       <Button variant="outline" onClick={tentarDeNovo} className="h-11 md:h-8">
         Tentar de novo

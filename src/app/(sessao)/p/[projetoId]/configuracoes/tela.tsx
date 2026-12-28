@@ -47,8 +47,8 @@ export function TelaDeConfiguracoes({
 }) {
   return (
     <MolduraDoProjeto aberto={aberto} tela="CONFIGURACOES">
-      <h1 className="px-4 pt-4 text-lg font-semibold">Configurações</h1>
-      <nav aria-label="Configurações" className="flex shrink-0 gap-1 overflow-x-auto border-b px-1 pt-1">
+      <h1 className="px-4 pt-4 text-lg font-semibold md:px-6">Configurações</h1>
+      <nav aria-label="Configurações" className="flex shrink-0 gap-1 overflow-x-auto border-b px-1 pt-1 md:px-3">
         {aberto.abas.map((opcao) => (
           <Link
             key={opcao}

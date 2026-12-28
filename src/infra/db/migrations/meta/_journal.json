@@ -15,6 +15,20 @@
       "when": 1798407821968,
       "tag": "0001_f00_triggers",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798476846452,
+      "tag": "0002_f01_nomenclatura",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798476849946,
+      "tag": "0003_f01_trigger_e_projetos_existentes",
+      "breakpoints": true
     }
   ]
 }

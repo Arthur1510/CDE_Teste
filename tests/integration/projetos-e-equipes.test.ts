@@ -212,7 +212,7 @@ describe("abrirProjeto", () => {
       return [papel?.valor ?? null, menu.map(({ tela }) => tela), abas.length, allowedActions.convidar.permitida];
     };
 
-    expect(await abrir(ria.coordenador)).toEqual(["COORDENADOR", ["DOCUMENTOS", "CONFIGURACOES"], 4, true]);
+    expect(await abrir(ria.coordenador)).toEqual(["COORDENADOR", ["DOCUMENTOS", "CONFIGURACOES"], 7, true]);
     expect(await abrir(leitor)).toEqual(["LEITOR", ["DOCUMENTOS"], 0, false]);
     expect(await abrir(admin)).toEqual([null, ["CONFIGURACOES"], 3, true]);
   });

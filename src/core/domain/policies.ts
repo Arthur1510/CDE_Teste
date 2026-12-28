@@ -1,5 +1,11 @@
 import { situacaoDoConvite, type Convite } from "./convite";
-import { motivoParaNaoExcluirEquipe, type OcupacaoDaEquipe } from "./equipe";
+import type { Disciplina } from "./disciplina";
+import {
+  motivoParaManterNaEquipe,
+  motivoParaNaoExcluirEquipe,
+  type DivisaoDoProjeto,
+  type OcupacaoDaEquipe,
+} from "./equipe";
 import { naoEncontrado, negado } from "./erros";
 import { descreverPapel, motivoParaManterCoordenador, type Membro } from "./membro";
 import type { Usuario } from "./usuario";
@@ -35,6 +41,10 @@ export const podeAbrirProjeto = (acesso: AcessoAoProjeto): boolean =>
 export const podeGerirPessoas = (acesso: AcessoAoProjeto): boolean =>
   acesso.usuario.adminGeral || vinculoAtivo(acesso)?.papel === "COORDENADOR";
 
+/** Disciplinas, padrão de nomes e pastas. Ser administrador geral não conta aqui (ADR-011). */
+export const podeConfigurarPadroes = (acesso: AcessoAoProjeto): boolean =>
+  vinculoAtivo(acesso)?.papel === "COORDENADOR";
+
 /** Ser administrador geral não conta aqui (ADR-011). */
 export const podeVerDocumentos = (acesso: AcessoAoProjeto): boolean => vinculoAtivo(acesso) !== null;
 
@@ -51,6 +61,11 @@ export function exigirGerirPessoas(acesso: AcessoAoProjeto): void {
   if (!podeGerirPessoas(acesso)) throw negado();
 }
 
+export function exigirConfigurarPadroes(acesso: AcessoAoProjeto): void {
+  exigirAbrirProjeto(acesso);
+  if (!podeConfigurarPadroes(acesso)) throw negado();
+}
+
 export function exigirVerDocumentos(acesso: AcessoAoProjeto): void {
   if (!podeVerDocumentos(acesso)) throw naoEncontrado();
 }
@@ -65,6 +80,25 @@ export type AcaoDoProjeto = "renomear" | "criarEquipe" | "convidar";
 export function allowedActionsDoProjeto(acesso: AcessoAoProjeto): AllowedActions<AcaoDoProjeto> {
   const gestor = podeGerirPessoas(acesso);
   return { renomear: acao(gestor), criarEquipe: acao(gestor), convidar: acao(gestor) };
+}
+
+export type AcaoDosPadroes = "cadastrarDisciplinas" | "definirPadrao" | "definirEstrutura";
+
+export function allowedActionsDosPadroes(acesso: AcessoAoProjeto): AllowedActions<AcaoDosPadroes> {
+  const pode = podeConfigurarPadroes(acesso);
+  return { cadastrarDisciplinas: acao(pode), definirPadrao: acao(pode), definirEstrutura: acao(pode) };
+}
+
+export type AcaoDaDisciplina = "alterar" | "trocarEquipe" | "excluir";
+
+export function allowedActionsDaDisciplina(
+  acesso: AcessoAoProjeto,
+  disciplina: Disciplina,
+  divisao: DivisaoDoProjeto,
+): AllowedActions<AcaoDaDisciplina> {
+  const pode = podeConfigurarPadroes(acesso);
+  const motivo = motivoParaManterNaEquipe(disciplina, divisao);
+  return { alterar: acao(pode), trocarEquipe: acao(pode, motivo), excluir: acao(pode, motivo) };
 }
 
 export type AcaoDaEquipe = "alterar" | "excluir";

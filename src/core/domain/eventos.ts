@@ -1,7 +1,10 @@
 import type { Convite, SituacaoGravada } from "./convite";
 import type { Disciplina } from "./disciplina";
 import type { Equipe } from "./equipe";
+import type { EstruturaPastas } from "./estrutura-pastas";
+import type { Fase } from "./fase";
 import type { Funcao, Membro } from "./membro";
+import type { PadraoNomenclatura } from "./padrao-nomenclatura";
 import type { Projeto } from "./projeto";
 import type { Usuario } from "./usuario";
 
@@ -54,6 +57,24 @@ export type EventoDeDominio =
   | Fato<"MEMBRO_ALTERADO", "MEMBRO", DadosDoMembro, DadosDoMembro>
   | Fato<"MEMBRO_REMOVIDO", "MEMBRO", DadosDoMembro, null>
   | FatoDeConta<"ADMINISTRADOR_CONCEDIDO", { readonly adminGeral: false }, { readonly adminGeral: true }>;
+
+type DadosDaDisciplina = Pick<Disciplina, "codigo" | "nome" | "equipeId">;
+type DadosDoPadrao = Pick<PadraoNomenclatura, "versao" | "definicao">;
+type DadosDaEstrutura = Pick<EstruturaPastas, "versao" | "ordem" | "fasesDaObra"> & {
+  /** Pelo código da disciplina, para a auditoria continuar legível depois que ela for excluída. */
+  readonly fasesPorDisciplina: Readonly<Record<string, readonly Fase[]>>;
+};
+
+/** Os da F01. Separados porque a lista de `EventoDeDominio` é fechada pelo contrato da F00 (C30). */
+export type EventoDeConfiguracao =
+  | Fato<"DISCIPLINA_CRIADA", "DISCIPLINA", null, DadosDaDisciplina>
+  | Fato<"DISCIPLINA_ALTERADA", "DISCIPLINA", DadosDaDisciplina, DadosDaDisciplina>
+  | Fato<"DISCIPLINA_EXCLUIDA", "DISCIPLINA", DadosDaDisciplina, null>
+  | Fato<"PADRAO_DEFINIDO", "PADRAO_NOMENCLATURA", DadosDoPadrao, DadosDoPadrao>
+  | Fato<"ESTRUTURA_DEFINIDA", "ESTRUTURA_PASTAS", DadosDaEstrutura, DadosDaEstrutura>;
+
+/** Tudo o que a auditoria recebe. */
+export type EventoAuditavel = EventoDeDominio | EventoDeConfiguracao;
 
 export interface Autoria {
   readonly usuarioId: string;
@@ -201,6 +222,68 @@ export const membroRemovido = (antes: Membro, por: Autoria): EventoDeDominio => 
   antes: dadosDoMembro(antes),
   depois: null,
 });
+
+const dadosDaDisciplina = ({ codigo, nome, equipeId }: Disciplina): DadosDaDisciplina => ({ codigo, nome, equipeId });
+
+export const disciplinaCriada = (depois: Disciplina, por: Autoria): EventoDeConfiguracao => ({
+  tipo: "DISCIPLINA_CRIADA",
+  ...noProjeto("DISCIPLINA", depois, por),
+  antes: null,
+  depois: dadosDaDisciplina(depois),
+});
+
+export const disciplinaAlterada = (antes: Disciplina, depois: Disciplina, por: Autoria): EventoDeConfiguracao => ({
+  tipo: "DISCIPLINA_ALTERADA",
+  ...noProjeto("DISCIPLINA", depois, por),
+  antes: dadosDaDisciplina(antes),
+  depois: dadosDaDisciplina(depois),
+});
+
+export const disciplinaExcluida = (antes: Disciplina, por: Autoria): EventoDeConfiguracao => ({
+  tipo: "DISCIPLINA_EXCLUIDA",
+  ...noProjeto("DISCIPLINA", antes, por),
+  antes: dadosDaDisciplina(antes),
+  depois: null,
+});
+
+/** Há um padrão e uma estrutura por projeto: o `id` do alvo é o dele. */
+const unicoDoProjeto = <Alvo extends string>(tipo: Alvo, { projetoId }: { readonly projetoId: string }, por: Autoria) =>
+  noProjeto(tipo, { id: projetoId, projetoId }, por);
+
+const dadosDoPadrao = ({ versao, definicao }: PadraoNomenclatura): DadosDoPadrao => ({ versao, definicao });
+
+export const padraoDefinido = (
+  antes: PadraoNomenclatura,
+  depois: PadraoNomenclatura,
+  por: Autoria,
+): EventoDeConfiguracao => ({
+  tipo: "PADRAO_DEFINIDO",
+  ...unicoDoProjeto("PADRAO_NOMENCLATURA", depois, por),
+  antes: dadosDoPadrao(antes),
+  depois: dadosDoPadrao(depois),
+});
+
+export const estruturaDefinida = (
+  antes: EstruturaPastas,
+  depois: EstruturaPastas,
+  disciplinasDoProjeto: readonly Disciplina[],
+  por: Autoria,
+): EventoDeConfiguracao => {
+  const dados = ({ versao, ordem, fasesDaObra, fasesPorDisciplina }: EstruturaPastas): DadosDaEstrutura => ({
+    versao,
+    ordem,
+    fasesDaObra,
+    fasesPorDisciplina: Object.fromEntries(
+      disciplinasDoProjeto.map(({ id, codigo }) => [codigo, fasesPorDisciplina[id] ?? []]),
+    ),
+  });
+  return {
+    tipo: "ESTRUTURA_DEFINIDA",
+    ...unicoDoProjeto("ESTRUTURA_PASTAS", depois, por),
+    antes: dados(antes),
+    depois: dados(depois),
+  };
+};
 
 /** O ator é o operador, porque a marca só é concedida por script (ADR-011). */
 export const administradorConcedido = (usuario: Usuario, agora: Date): EventoDeDominio => ({

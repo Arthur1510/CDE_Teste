@@ -1,0 +1,939 @@
+{
+  "id": "44dd5383-df92-4ca5-85a2-aaa9862e34bb",
+  "prevId": "a151671d-952a-4cdf-a1d3-1ec890182e8e",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "cde.convite": {
+      "name": "convite",
+      "schema": "cde",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "projeto_id": {
+          "name": "projeto_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "papel": {
+          "name": "papel",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "equipe_id": {
+          "name": "equipe_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "token_hash": {
+          "name": "token_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "situacao": {
+          "name": "situacao",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "valido_ate": {
+          "name": "valido_ate",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "criado_em": {
+          "name": "criado_em",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "convite_pendente_unico": {
+          "name": "convite_pendente_unico",
+          "columns": [
+            {
+              "expression": "projeto_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "email",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
+          "where": "\"cde\".\"convite\".\"situacao\" = 'PENDENTE'",
+          "concurrently": false
+        },
+        "convite_pendente_por_email": {
+          "name": "convite_pendente_por_email",
+          "columns": [
+            {
+              "expression": "email",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "where": "\"cde\".\"convite\".\"situacao\" = 'PENDENTE'",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "convite_projeto_id_projeto_id_fk": {
+          "name": "convite_projeto_id_projeto_id_fk",
+          "tableFrom": "convite",
+          "columnsFrom": [
+            "projeto_id"
+          ],
+          "tableTo": "projeto",
+          "schemaTo": "cde",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "convite_equipe_do_projeto": {
+          "name": "convite_equipe_do_projeto",
+          "tableFrom": "convite",
+          "columnsFrom": [
+            "projeto_id",
+            "equipe_id"
+          ],
+          "tableTo": "equipe",
+          "schemaTo": "cde",
+          "columnsTo": [
+            "projeto_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "convite_token_unico": {
+          "name": "convite_token_unico",
+          "columns": [
+            "token_hash"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "convite_email_minusculo": {
+          "name": "convite_email_minusculo",
+          "value": "\"cde\".\"convite\".\"email\" = lower(\"cde\".\"convite\".\"email\")"
+        },
+        "convite_papel_valido": {
+          "name": "convite_papel_valido",
+          "value": "\"cde\".\"convite\".\"papel\" in ('COORDENADOR', 'PROJETISTA', 'OBRA', 'LEITOR')"
+        },
+        "convite_papel_e_equipe": {
+          "name": "convite_papel_e_equipe",
+          "value": "(\"cde\".\"convite\".\"papel\" = 'PROJETISTA') = (\"cde\".\"convite\".\"equipe_id\" is not null)"
+        },
+        "convite_situacao_valida": {
+          "name": "convite_situacao_valida",
+          "value": "\"cde\".\"convite\".\"situacao\" in ('PENDENTE', 'ACEITO', 'CANCELADO')"
+        },
+        "convite_token_em_hash": {
+          "name": "convite_token_em_hash",
+          "value": "\"cde\".\"convite\".\"token_hash\" ~ '^[0-9a-f]{64}$'"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "cde.disciplina": {
+      "name": "disciplina",
+      "schema": "cde",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "projeto_id": {
+          "name": "projeto_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "codigo": {
+          "name": "codigo",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "nome": {
+          "name": "nome",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "equipe_id": {
+          "name": "equipe_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "disciplina_projeto_id_projeto_id_fk": {
+          "name": "disciplina_projeto_id_projeto_id_fk",
+          "tableFrom": "disciplina",
+          "columnsFrom": [
+            "projeto_id"
+          ],
+          "tableTo": "projeto",
+          "schemaTo": "cde",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "disciplina_equipe_do_projeto": {
+          "name": "disciplina_equipe_do_projeto",
+          "tableFrom": "disciplina",
+          "columnsFrom": [
+            "projeto_id",
+            "equipe_id"
+          ],
+          "tableTo": "equipe",
+          "schemaTo": "cde",
+          "columnsTo": [
+            "projeto_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "disciplina_codigo_unico": {
+          "name": "disciplina_codigo_unico",
+          "columns": [
+            "projeto_id",
+            "codigo"
+          ],
+          "nullsNotDistinct": false
+        },
+        "disciplina_projeto_id_unico": {
+          "name": "disciplina_projeto_id_unico",
+          "columns": [
+            "projeto_id",
+            "id"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "disciplina_codigo_formato": {
+          "name": "disciplina_codigo_formato",
+          "value": "\"cde\".\"disciplina\".\"codigo\" ~ '^[A-Z0-9]{2,6}$'"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "cde.equipe": {
+      "name": "equipe",
+      "schema": "cde",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "projeto_id": {
+          "name": "projeto_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "nome": {
+          "name": "nome",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "encerrada_em": {
+          "name": "encerrada_em",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "equipe_nome_unico": {
+          "name": "equipe_nome_unico",
+          "columns": [
+            {
+              "expression": "projeto_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "nome",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
+          "where": "\"cde\".\"equipe\".\"encerrada_em\" is null",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "equipe_projeto_id_projeto_id_fk": {
+          "name": "equipe_projeto_id_projeto_id_fk",
+          "tableFrom": "equipe",
+          "columnsFrom": [
+            "projeto_id"
+          ],
+          "tableTo": "projeto",
+          "schemaTo": "cde",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "equipe_projeto_id_unico": {
+          "name": "equipe_projeto_id_unico",
+          "columns": [
+            "projeto_id",
+            "id"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
+    "cde.evento": {
+      "name": "evento",
+      "schema": "cde",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "name": "evento_id_seq",
+            "increment": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "startWith": "1",
+            "cache": "1",
+            "cycle": false,
+            "schema": "cde",
+            "type": "always"
+          }
+        },
+        "tipo": {
+          "name": "tipo",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "projeto_id": {
+          "name": "projeto_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ator_usuario_id": {
+          "name": "ator_usuario_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "alvo_tipo": {
+          "name": "alvo_tipo",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "alvo_id": {
+          "name": "alvo_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "antes": {
+          "name": "antes",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "depois": {
+          "name": "depois",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ocorrido_em": {
+          "name": "ocorrido_em",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "evento_projeto_id_projeto_id_fk": {
+          "name": "evento_projeto_id_projeto_id_fk",
+          "tableFrom": "evento",
+          "columnsFrom": [
+            "projeto_id"
+          ],
+          "tableTo": "projeto",
+          "schemaTo": "cde",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "evento_ator_usuario_id_usuario_id_fk": {
+          "name": "evento_ator_usuario_id_usuario_id_fk",
+          "tableFrom": "evento",
+          "columnsFrom": [
+            "ator_usuario_id"
+          ],
+          "tableTo": "usuario",
+          "schemaTo": "cde",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "evento_projeto_nulo_so_em_conta": {
+          "name": "evento_projeto_nulo_so_em_conta",
+          "value": "(\"cde\".\"evento\".\"projeto_id\" is null) = (\"cde\".\"evento\".\"tipo\" = 'ADMINISTRADOR_CONCEDIDO')"
+        },
+        "evento_ator_nulo_so_do_operador": {
+          "name": "evento_ator_nulo_so_do_operador",
+          "value": "(\"cde\".\"evento\".\"ator_usuario_id\" is null) = (\"cde\".\"evento\".\"tipo\" = 'ADMINISTRADOR_CONCEDIDO')"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "cde.membro": {
+      "name": "membro",
+      "schema": "cde",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "projeto_id": {
+          "name": "projeto_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "usuario_id": {
+          "name": "usuario_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "papel": {
+          "name": "papel",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "equipe_id": {
+          "name": "equipe_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "desde": {
+          "name": "desde",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "encerrado_em": {
+          "name": "encerrado_em",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "membro_ativo_unico": {
+          "name": "membro_ativo_unico",
+          "columns": [
+            {
+              "expression": "projeto_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "usuario_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
+          "where": "\"cde\".\"membro\".\"encerrado_em\" is null",
+          "concurrently": false
+        },
+        "membro_usuario": {
+          "name": "membro_usuario",
+          "columns": [
+            {
+              "expression": "usuario_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "membro_projeto_id_projeto_id_fk": {
+          "name": "membro_projeto_id_projeto_id_fk",
+          "tableFrom": "membro",
+          "columnsFrom": [
+            "projeto_id"
+          ],
+          "tableTo": "projeto",
+          "schemaTo": "cde",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "membro_usuario_id_usuario_id_fk": {
+          "name": "membro_usuario_id_usuario_id_fk",
+          "tableFrom": "membro",
+          "columnsFrom": [
+            "usuario_id"
+          ],
+          "tableTo": "usuario",
+          "schemaTo": "cde",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "membro_equipe_do_projeto": {
+          "name": "membro_equipe_do_projeto",
+          "tableFrom": "membro",
+          "columnsFrom": [
+            "projeto_id",
+            "equipe_id"
+          ],
+          "tableTo": "equipe",
+          "schemaTo": "cde",
+          "columnsTo": [
+            "projeto_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "membro_papel_valido": {
+          "name": "membro_papel_valido",
+          "value": "\"cde\".\"membro\".\"papel\" in ('COORDENADOR', 'PROJETISTA', 'OBRA', 'LEITOR')"
+        },
+        "membro_papel_e_equipe": {
+          "name": "membro_papel_e_equipe",
+          "value": "(\"cde\".\"membro\".\"papel\" = 'PROJETISTA') = (\"cde\".\"membro\".\"equipe_id\" is not null)"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "cde.projeto": {
+      "name": "projeto",
+      "schema": "cde",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "codigo": {
+          "name": "codigo",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "nome": {
+          "name": "nome",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "criado_em": {
+          "name": "criado_em",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "projeto_codigo_unico": {
+          "name": "projeto_codigo_unico",
+          "columns": [
+            "codigo"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "projeto_codigo_formato": {
+          "name": "projeto_codigo_formato",
+          "value": "\"cde\".\"projeto\".\"codigo\" ~ '^[A-Z0-9]{2,6}$'"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "cde.usuario": {
+      "name": "usuario",
+      "schema": "cde",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "identidade_externa": {
+          "name": "identidade_externa",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "nome": {
+          "name": "nome",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "email_confirmado_em": {
+          "name": "email_confirmado_em",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "admin_geral": {
+          "name": "admin_geral",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "usuario_identidade_unica": {
+          "name": "usuario_identidade_unica",
+          "columns": [
+            "identidade_externa"
+          ],
+          "nullsNotDistinct": false
+        },
+        "usuario_email_unico": {
+          "name": "usuario_email_unico",
+          "columns": [
+            "email"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "usuario_email_minusculo": {
+          "name": "usuario_email_minusculo",
+          "value": "\"cde\".\"usuario\".\"email\" = lower(\"cde\".\"usuario\".\"email\")"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "cde.disciplina_fase": {
+      "name": "disciplina_fase",
+      "schema": "cde",
+      "columns": {
+        "projeto_id": {
+          "name": "projeto_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "disciplina_id": {
+          "name": "disciplina_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "fase": {
+          "name": "fase",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "disciplina_fase_do_projeto": {
+          "name": "disciplina_fase_do_projeto",
+          "tableFrom": "disciplina_fase",
+          "columnsFrom": [
+            "projeto_id",
+            "disciplina_id"
+          ],
+          "tableTo": "disciplina",
+          "schemaTo": "cde",
+          "columnsTo": [
+            "projeto_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        }
+      },
+      "compositePrimaryKeys": {
+        "disciplina_fase_pk": {
+          "name": "disciplina_fase_pk",
+          "columns": [
+            "disciplina_id",
+            "fase"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "disciplina_fase_valida": {
+          "name": "disciplina_fase_valida",
+          "value": "\"cde\".\"disciplina_fase\".\"fase\" in ('ESTUDO_PRELIMINAR', 'ANTEPROJETO', 'LEGAL', 'PRE_EXECUTIVO', 'EXECUTIVO')"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "cde.estrutura_pastas": {
+      "name": "estrutura_pastas",
+      "schema": "cde",
+      "columns": {
+        "projeto_id": {
+          "name": "projeto_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "versao": {
+          "name": "versao",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ordem": {
+          "name": "ordem",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "fases_da_obra": {
+          "name": "fases_da_obra",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "estrutura_pastas_projeto_id_projeto_id_fk": {
+          "name": "estrutura_pastas_projeto_id_projeto_id_fk",
+          "tableFrom": "estrutura_pastas",
+          "columnsFrom": [
+            "projeto_id"
+          ],
+          "tableTo": "projeto",
+          "schemaTo": "cde",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "estrutura_versao_positiva": {
+          "name": "estrutura_versao_positiva",
+          "value": "\"cde\".\"estrutura_pastas\".\"versao\" > 0"
+        },
+        "estrutura_ordem_valida": {
+          "name": "estrutura_ordem_valida",
+          "value": "\"cde\".\"estrutura_pastas\".\"ordem\" in ('DISCIPLINA_FASE', 'FASE_DISCIPLINA')"
+        },
+        "estrutura_fases_da_obra_nao_vazia": {
+          "name": "estrutura_fases_da_obra_nao_vazia",
+          "value": "cardinality(\"cde\".\"estrutura_pastas\".\"fases_da_obra\") > 0"
+        },
+        "estrutura_fases_da_obra_validas": {
+          "name": "estrutura_fases_da_obra_validas",
+          "value": "\"cde\".\"estrutura_pastas\".\"fases_da_obra\" <@ array['ESTUDO_PRELIMINAR', 'ANTEPROJETO', 'LEGAL', 'PRE_EXECUTIVO', 'EXECUTIVO']"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "cde.padrao_nomenclatura": {
+      "name": "padrao_nomenclatura",
+      "schema": "cde",
+      "columns": {
+        "projeto_id": {
+          "name": "projeto_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "versao": {
+          "name": "versao",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "definicao": {
+          "name": "definicao",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "padrao_nomenclatura_projeto_id_projeto_id_fk": {
+          "name": "padrao_nomenclatura_projeto_id_projeto_id_fk",
+          "tableFrom": "padrao_nomenclatura",
+          "columnsFrom": [
+            "projeto_id"
+          ],
+          "tableTo": "projeto",
+          "schemaTo": "cde",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "padrao_nomenclatura_pk": {
+          "name": "padrao_nomenclatura_pk",
+          "columns": [
+            "projeto_id",
+            "versao"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "padrao_versao_positiva": {
+          "name": "padrao_versao_positiva",
+          "value": "\"cde\".\"padrao_nomenclatura\".\"versao\" > 0"
+        }
+      },
+      "isRLSEnabled": true
+    }
+  },
+  "enums": {},
+  "schemas": {
+    "cde": "cde"
+  },
+  "views": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

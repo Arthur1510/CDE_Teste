@@ -14,7 +14,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import type { SituacaoGravada } from "@/core/domain/convite";
-import type { EventoDeDominio } from "@/core/domain/eventos";
+import type { EventoAuditavel } from "@/core/domain/eventos";
 import type { Papel } from "@/core/domain/membro";
 
 /** Fora de `public` para não ser exposto pela API de dados do Supabase (ADR-002). */
@@ -89,6 +89,8 @@ export const disciplina = cde
     },
     (t) => [
       unique("disciplina_codigo_unico").on(t.projetoId, t.codigo),
+      unique("disciplina_projeto_id_unico").on(t.projetoId, t.id),
+      check("disciplina_codigo_formato", sql`${t.codigo} ~ '^[A-Z0-9]{2,6}$'`),
       foreignKey({
         name: "disciplina_equipe_do_projeto",
         columns: [t.projetoId, t.equipeId],
@@ -170,14 +172,14 @@ export const evento = cde
     {
       /** Dá a ordem entre eventos gravados no mesmo instante. */
       id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
-      tipo: text().$type<EventoDeDominio["tipo"]>().notNull(),
+      tipo: text().$type<EventoAuditavel["tipo"]>().notNull(),
       projetoId: uuid("projeto_id").references(() => projeto.id),
       /** Nulo quando o ator é o operador do sistema. */
       atorUsuarioId: uuid("ator_usuario_id").references(() => usuario.id),
-      alvoTipo: text("alvo_tipo").$type<EventoDeDominio["alvo"]["tipo"]>().notNull(),
+      alvoTipo: text("alvo_tipo").$type<EventoAuditavel["alvo"]["tipo"]>().notNull(),
       alvoId: uuid("alvo_id").notNull(),
-      antes: jsonb().$type<EventoDeDominio["antes"]>(),
-      depois: jsonb().$type<EventoDeDominio["depois"]>(),
+      antes: jsonb().$type<EventoAuditavel["antes"]>(),
+      depois: jsonb().$type<EventoAuditavel["depois"]>(),
       ocorridoEm: instante("ocorrido_em").notNull(),
     },
     (t) => [

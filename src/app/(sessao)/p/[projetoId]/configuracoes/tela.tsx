@@ -8,9 +8,12 @@ import { MolduraDoProjeto } from "../../../moldura";
 
 const ABAS: Readonly<Record<AbaDeConfiguracoes, { nome: string; caminho: string }>> = {
   PROJETO: { nome: "Projeto", caminho: "projeto" },
+  DISCIPLINAS: { nome: "Disciplinas", caminho: "disciplinas" },
   EQUIPES: { nome: "Equipes", caminho: "equipes" },
   MEMBROS: { nome: "Membros", caminho: "membros" },
   PERMISSOES: { nome: "Permissões", caminho: "permissoes" },
+  NOMENCLATURA: { nome: "Nomenclatura", caminho: "nomenclatura" },
+  PASTAS: { nome: "Pastas", caminho: "pastas" },
 };
 
 export const caminhoDaAba = (projetoId: string, aba: AbaDeConfiguracoes) =>

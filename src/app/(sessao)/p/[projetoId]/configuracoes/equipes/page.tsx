@@ -6,7 +6,7 @@ import { Equipes } from "./equipes";
 
 export const generateMetadata = tituloDaAba("EQUIPES");
 
-async function Lista({ aberto: { projeto, allowedActions } }: { aberto: ProjetoAberto }) {
+async function Lista({ aberto: { projeto, abas, allowedActions } }: { aberto: ProjetoAberto }) {
   const { equipes, disciplinas, membros } = await carregarPagina(caminhoDaAba(projeto.id, "EQUIPES"), (sessao) =>
     listarPessoas(sessao, projeto.id),
   );
@@ -15,6 +15,7 @@ async function Lista({ aberto: { projeto, allowedActions } }: { aberto: ProjetoA
     <Equipes
       projetoId={projeto.id}
       criar={allowedActions.criarEquipe}
+      cadastroDeDisciplinas={abas.includes("DISCIPLINAS") ? caminhoDaAba(projeto.id, "DISCIPLINAS") : undefined}
       disciplinas={disciplinas.map(({ id, codigo, nome, equipeId }) => ({
         id,
         codigo,

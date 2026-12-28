@@ -1,0 +1,206 @@
+"use client";
+
+import { TriangleAlert } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { toast } from "sonner";
+import { ArvorePastas } from "@/components/domain/ArvorePastas";
+import { Formulario, GrupoDeCampos } from "@/components/domain/Formulario";
+import { ORDENS, previaDaArvore, type EstruturaPastas, type OrdemDosNiveis } from "@/core/domain/estrutura-pastas";
+import { OPCOES_DE_FASE, type Fase } from "@/core/domain/fase";
+import type { EstadoDaAcao } from "@/core/domain/policies";
+import { LinkDeTexto } from "../../../../../(conta)/partes";
+import { definirEstruturaPastas } from "../actions";
+import { DuasColunas } from "../duas-colunas";
+
+const NOMES_DAS_ORDENS: Readonly<Record<OrdemDosNiveis, string>> = {
+  DISCIPLINA_FASE: "Disciplina, depois fase",
+  FASE_DISCIPLINA: "Fase, depois disciplina",
+};
+
+interface DisciplinaNaGrade {
+  readonly id: string;
+  readonly codigo: string;
+  readonly nome: string;
+}
+
+const alternar = (fases: readonly Fase[], fase: Fase, marcada: boolean) =>
+  marcada ? [...fases, fase] : fases.filter((outra) => outra !== fase);
+
+export function Pastas({
+  projetoId,
+  definir,
+  estrutura,
+  disciplinas,
+  abaDisciplinas,
+}: {
+  projetoId: string;
+  definir: EstadoDaAcao;
+  estrutura: EstruturaPastas;
+  disciplinas: readonly DisciplinaNaGrade[];
+  abaDisciplinas: string;
+}) {
+  const router = useRouter();
+  const [naTela, setNaTela] = useState(estrutura);
+  // Uma versão nova traz o seu conteúdo: salvar a grade antiga com o número dela apagaria a mudança de outra pessoa.
+  if (estrutura.versao !== naTela.versao) setNaTela(estrutura);
+  const { ordem, fasesDaObra, fasesPorDisciplina } = naTela;
+  const previa = previaDaArvore(naTela, disciplinas);
+
+  return (
+    <DuasColunas
+      rotuloDaLateral="Prévia das pastas"
+      lateral={
+        <section className="grid gap-2">
+          <h2 className="font-semibold">Prévia</h2>
+          {previa.length > 0 ? (
+            <ArvorePastas rotulo="Prévia das pastas" pastas={previa} />
+          ) : (
+            <p className="text-muted-foreground">Nenhuma pasta, por enquanto.</p>
+          )}
+        </section>
+      }
+    >
+      {definir.permitida && (
+        <Formulario
+          rotulo="Salvar pastas"
+          enviar={() =>
+            definirEstruturaPastas({
+              projetoId,
+              versaoBase: naTela.versao,
+              ordem,
+              fasesDaObra,
+              fasesPorDisciplina: disciplinas.map(({ id }) => ({
+                disciplinaId: id,
+                fases: fasesPorDisciplina[id] ?? [],
+              })),
+            })
+          }
+          aoConcluir={() => {
+            toast.success("Pastas salvas");
+            router.refresh();
+          }}
+        >
+          <div className="grid min-w-0 grid-cols-1 gap-8">
+            <GrupoDeCampos nome="ordem" rotulo="Ordem dos níveis">
+              <div className="flex flex-wrap gap-x-6">
+                {ORDENS.map((opcao) => (
+                  <label key={opcao} className="flex min-h-11 items-center gap-2 md:min-h-7">
+                    <input
+                      type="radio"
+                      name="opcao-de-ordem"
+                      checked={ordem === opcao}
+                      onChange={() => setNaTela({ ...naTela, ordem: opcao })}
+                      className="accent-primary"
+                    />
+                    {NOMES_DAS_ORDENS[opcao]}
+                  </label>
+                ))}
+              </div>
+            </GrupoDeCampos>
+
+            <GrupoDeCampos
+              nome="fases"
+              rotulo="Fases de cada disciplina"
+              ajuda="Só as fases marcadas viram pasta. Cada disciplina precisa de ao menos uma."
+            >
+              {disciplinas.length > 0 ? (
+                <Grade
+                  disciplinas={disciplinas}
+                  fasesPorDisciplina={fasesPorDisciplina}
+                  aoMudar={(id, fases) =>
+                    setNaTela({ ...naTela, fasesPorDisciplina: { ...fasesPorDisciplina, [id]: fases } })
+                  }
+                />
+              ) : (
+                <p className="text-muted-foreground">
+                  Ainda não há disciplinas. Cadastre em <LinkDeTexto href={abaDisciplinas}>Disciplinas</LinkDeTexto>.
+                </p>
+              )}
+            </GrupoDeCampos>
+
+            <GrupoDeCampos
+              nome="fasesDaObra"
+              rotulo="Fases que a obra recebe"
+              ajuda="Nas outras fases, publicar libera o documento para o cliente e as equipes, mas não para a obra."
+            >
+              <div className="flex flex-wrap gap-x-6">
+                {OPCOES_DE_FASE.map(({ valor, nome }) => (
+                  <label key={valor} className="flex min-h-11 items-center gap-2 md:min-h-7">
+                    <input
+                      type="checkbox"
+                      checked={fasesDaObra.includes(valor)}
+                      onChange={({ target }) =>
+                        setNaTela({ ...naTela, fasesDaObra: alternar(fasesDaObra, valor, target.checked) })
+                      }
+                      className="size-4 shrink-0 accent-primary"
+                    />
+                    {nome}
+                  </label>
+                ))}
+              </div>
+              <p className="flex gap-2 rounded-md bg-status-wip-bg px-3 py-2 text-status-wip-fg">
+                <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />A mudança também alcança o que já foi
+                publicado: a obra passa a ver as fases marcadas e deixa de ver as desmarcadas.
+              </p>
+            </GrupoDeCampos>
+          </div>
+        </Formulario>
+      )}
+    </DuasColunas>
+  );
+}
+
+function Grade({
+  disciplinas,
+  fasesPorDisciplina,
+  aoMudar,
+}: {
+  disciplinas: readonly DisciplinaNaGrade[];
+  fasesPorDisciplina: EstruturaPastas["fasesPorDisciplina"];
+  aoMudar: (disciplinaId: string, fases: readonly Fase[]) => void;
+}) {
+  return (
+    <div className="overflow-x-auto rounded-md border">
+      <table className="w-full border-collapse">
+        <thead className="bg-surface text-xs text-muted-foreground">
+          <tr>
+            <th scope="col" className="px-3 py-2 text-left font-semibold">
+              Disciplina
+            </th>
+            {OPCOES_DE_FASE.map(({ valor, nome }) => (
+              <th key={valor} scope="col" className="px-2 py-2 font-semibold">
+                {nome}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {disciplinas.map(({ id, codigo, nome }) => {
+            const fases = fasesPorDisciplina[id] ?? [];
+            return (
+              <tr key={id} className="border-t">
+                <th scope="row" className="px-3 text-left font-normal wrap-anywhere">
+                  <span className="font-mono text-xs">{codigo}</span> {nome}
+                </th>
+                {OPCOES_DE_FASE.map(({ valor, nome: fase }) => (
+                  <td key={valor} className="text-center">
+                    <label className="flex min-h-11 items-center justify-center md:min-h-8">
+                      <input
+                        type="checkbox"
+                        aria-label={`${fase} em ${nome}`}
+                        checked={fases.includes(valor)}
+                        onChange={({ target }) => aoMudar(id, alternar(fases, valor, target.checked))}
+                        className="size-4 shrink-0 accent-primary"
+                      />
+                    </label>
+                  </td>
+                ))}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}

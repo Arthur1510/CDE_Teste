@@ -1,7 +1,7 @@
 # Arquitetura de Desenvolvimento — CDE (Ambiente Comum de Dados)
 
 > Decisões estruturais do MVP. Regras de negócio ficam em `docs/PRD.md`; aqui está **como** o sistema as garante.
-> Status: em aprovação · 2026-12-27
+> Status: aprovado · 2026-12-27
 
 ---
 
@@ -13,7 +13,7 @@
 | Banco | PostgreSQL do Supabase, acessado com Drizzle (driver `postgres.js`) |
 | Login | Supabase Auth |
 | Arquivos | Cloudflare R2 (API S3), bucket privado |
-| E-mail | Supabase Auth no início; Resend a partir da F05 (ADR-006) |
+| E-mail | Supabase Auth, com SMTP de um Gmail do sistema no início; Resend a partir da F05 (ADR-006) |
 | Desenvolvimento e testes | Modo local, sem nuvem e sem Docker (ADR-003) |
 
 ```text
@@ -48,10 +48,12 @@ Termos do domínio em português sem acento, como no PRD (`Revisao`, `COMPARTILH
 
 | Elemento | Tipo | Responsabilidade / Invariantes |
 | :--- | :--- | :--- |
+| `Usuario` | Entidade | Conta no CDE, com e-mail, data de confirmação do e-mail e a marca `adminGeral`. Não conhece o provedor de login: guarda só o identificador externo |
 | `Projeto` | Entidade | Raiz do isolamento; guarda formatos aceitos |
+| `Disciplina` | Entidade | Código e nome no projeto, com no máximo uma equipe. Nasce de uma lista padrão; a F01 permite editá-la |
 | `Equipe` | Entidade | Tem uma ou mais disciplinas, que definem o que ela pode enviar |
 | `Membro` | Entidade | Liga pessoa e projeto, com um papel. `PROJETISTA` tem equipe; `COORDENADOR`, `OBRA` e `LEITOR` não têm. O último `COORDENADOR` não pode sair nem mudar de papel |
-| `Convite` | Entidade | E-mail e papel fixos, uso único, com validade; guarda só o hash do token |
+| `Convite` | Entidade | E-mail, papel e equipe fixos, uso único, com validade; guarda só o hash do token. Um pendente por e-mail em cada projeto (ADR-006) |
 | `PadraoNomenclatura` | Entidade versionada | Campos, separador e códigos. Cada documento registra a versão usada, por isso mudanças não o invalidam |
 | `EstruturaPastas` | Value object do projeto | Ordem dos níveis (disciplina e fase), fases previstas por disciplina e fases que a obra recebe |
 | `Pasta` | Entidade | Subpasta de um par disciplina + fase, com pasta-mãe opcional do mesmo par. Os níveis gerais não são gravados: estado deriva da revisão; disciplina e fase, do código |
@@ -83,10 +85,10 @@ Termos do domínio em português sem acento, como no PRD (`Revisao`, `COMPARTILH
 
 | Invariante | Core | Banco |
 | :--- | :--- | :--- |
-| 1. Isolamento por projeto | Todo caso de uso resolve o `Membro` antes de agir | `projeto_id` em todas as tabelas, com FKs compostas |
+| 1. Isolamento por projeto | Todo caso de uso resolve o `Membro` antes de agir; a gestão de pessoas aceita também `adminGeral` (ADR-011) | `projeto_id` em todas as tabelas, com FKs compostas |
 | 2. Isolamento do WIP | `escopoDeVisibilidade` (ADR-004) | Filtro aplicado na própria consulta |
 | 3. Imutabilidade | Não há caso de uso de edição ou exclusão | Trigger contra `UPDATE`/`DELETE` em `arquivo`; chave definitiva sem URL de escrita (ADR-001) |
-| 4. Segregação | `podeDecidir` exige `COORDENADOR` | `CHECK`: tem equipe se, e somente se, for `PROJETISTA`; único por (`projeto`, `usuario`). A regra do último coordenador trava a linha do `Projeto` |
+| 4. Segregação | `podeDecidir` exige `COORDENADOR` | `CHECK`: tem equipe se, e somente se, for `PROJETISTA`; único por (`projeto`, `usuario`) entre os membros ativos. A regra do último coordenador trava a linha do `Projeto` |
 | 5. Nomenclatura | Validada ao iniciar **e** ao confirmar o envio | Único por (`projeto`, `codigo`) |
 | 6. Vigência única | Máquina de estados | Índice único parcial (`documento`, `estado`) exceto `ARQUIVADO`; único (`documento`, `rxx`) |
 | 7. Auditoria | Evento gravado na mesma transação da ação | Trigger contra `UPDATE`, `DELETE` e `TRUNCATE` |
@@ -101,14 +103,15 @@ Transições e confirmações de envio travam a linha do `Documento` (`SELECT ..
 | Porta | Métodos principais | Nuvem | Local |
 | :--- | :--- | :--- | :--- |
 | `IUnitOfWork` | `run(fn)`: entrega os repositórios dentro de uma transação | Drizzle + `postgres.js` | Drizzle + PGlite |
-| `IProjetoRepository` | Projetos, equipes, membros, convites, padrão de nomes, estrutura de pastas e liberações | Drizzle | O mesmo |
+| `IUsuarioRepository` | `porIdentidade`, `porEmail`, `salvar` | Drizzle | O mesmo |
+| `IProjetoRepository` | Projetos, disciplinas, equipes, membros, convites, padrão de nomes, estrutura de pastas e liberações | Drizzle | O mesmo |
 | `IDocumentoRepository` | `bloquear`, `salvar`, `listar(escopo, filtros)`, `arvorePastas(escopo)`, subpastas, envios e submissões | Drizzle | O mesmo |
 | `IApontamentoRepository` (F04) | `salvar`, `listar(escopo, filtros)`, `contarAbertos`, `seguirParaFase`; `proximoNumeroRfi` (F08) | Drizzle | O mesmo |
 | `IEventoRepository` | `registrar(eventos)`, `consultarAuditoria`, `downloadsDaRevisao` | Drizzle | O mesmo |
 | `INotificacaoRepository` (F05) | `criar`, `listar`, `marcarLida`, `pendentesDeResumo` | Drizzle | O mesmo |
 | `IPainelRepository` (F07) | `consultar(projetoId, filtros)`: somente leitura (ADR-008) | Drizzle | O mesmo |
 | `IStorageGateway` | `createUploadTicket`, `getObjectMetadata`, `promoteObject`, `createDownloadUrl` | R2 | Servidor de arquivos local |
-| `IAuthProvider` | `getCurrentUser`, `enviarConvite`, `criarConta` | Supabase Auth | Seleção de usuário de teste |
+| `IAuthProvider` | `getCurrentUser`, `cadastrar`, `criarConta`, `entrar`, `sair`, `criarSenhaPorCodigo`, `pedirRecuperacao`, `alterarSenha` | Supabase Auth | Contas em arquivo e atalho para os usuários de teste |
 | `IEmailGateway` (F05) | `enviar` | Resend | Grava em `.local/emails/` |
 
 Não crie outras portas sem ADR. Data atual entra como argumento (`agora`), sem porta própria.
@@ -119,7 +122,7 @@ Não crie outras portas sem ADR. Data atual entra como argumento (`agora`), sem 
 
 | Feature | Casos de uso |
 | :--- | :--- |
-| **F00** | `criarProjeto`, `listarMeusProjetos`, `gerenciarEquipes`, `convidarMembro`, `aceitarConvite`, `alterarMembro`, `registrarEventos` (interno) |
+| **F00** | `sincronizarConta`, `alterarPerfil`, `criarProjeto`, `alterarProjeto`, `listarMeusProjetos`, `abrirProjeto`, `gerenciarEquipes`, `convidarMembro`, `aceitarConvite`, `alterarMembro`, `registrarEventos` (interno) |
 | **F01** | `definirPadrao`, `testarNome`, `definirEstruturaPastas` |
 | **F02** | `conferirLote`, `iniciarEnvio`, `confirmarEnvio`, `listarDocumentos`, `obterHistorico`, `emitirDownload`, `organizarSubpastas`, `moverDocumento`, `abrirDocumento`, `liberarAcessoPasta`, `removerAcessoPasta` |
 | **F03** | `submeter`, `aprovar`, `devolver`, `listarFila`, `consultarAuditoria` |
@@ -183,7 +186,7 @@ Conferido na documentação oficial em 2026-12-26. Os limites usados pelo sistem
 
 ### ADR-003: Modo local sem Docker
 - **Contexto:** é preciso testar o aplicativo durante todo o desenvolvimento, sem custo, e a máquina atual não tem Docker nem WSL.
-- **Decisão:** `APP_RUNTIME=local` troca os adapters. O banco é o PGlite, um PostgreSQL real que roda dentro do Node, com **as mesmas migrações e repositórios** da nuvem. Os arquivos vão para um pequeno servidor em outra porta, que imita as URLs assinadas. O login vira uma escolha entre usuários de teste, um por papel e equipe.
+- **Decisão:** `APP_RUNTIME=local` troca os adapters. O banco é o PGlite, um PostgreSQL real que roda dentro do Node, com **as mesmas migrações e repositórios** da nuvem. Os arquivos vão para um pequeno servidor em outra porta, que imita as URLs assinadas. O login usa as mesmas telas, com contas em arquivo, e acrescenta um atalho para entrar como usuário de teste, um por papel e equipe. As mensagens de confirmação e recuperação vão para `.local/emails/`.
 - **Descartado:** repositórios falsos em memória, que não exercitam as constraints; Supabase CLI, que exige Docker.
 - **Trade-off aceito:** o PGlite não simula conexões concorrentes. Testes de concorrência rodam no CI contra um PostgreSQL comum, na versão usada pelo Supabase.
 - **Trava de segurança:** a aplicação se recusa a iniciar em modo local quando estiver na Vercel.
@@ -199,11 +202,17 @@ Conferido na documentação oficial em 2026-12-26. Os limites usados pelo sistem
 - **Decisão:** todo caso de uso que altera dados chama `registrarEventos` na mesma transação. A F00 grava a auditoria; a F05 acrescenta ali a criação das notificações. E-mails saem depois, na rotina diária.
 - **Trade-off aceito:** sem fila de mensagens; o resumo por e-mail sai uma vez ao dia. A visibilidade é conferida de novo ao exibir e ao enviar.
 
-### ADR-006: Convite por link, com e-mail evoluindo por etapas
+### ADR-006: Cadastro aberto e convite por link
+- **Revisão de 2026-12-27:** a versão anterior não tinha cadastro aberto e enviava o convite pelo e-mail do Supabase.
 - **Contexto:** o custo deve ser zero, mas o e-mail embutido do Supabase só alcança membros da conta e só envia mensagens de autenticação. Ele não serve para o resumo da F05.
-- **Decisão:** o convite sempre gera um link que o coordenador pode copiar. O sistema também tenta enviá-lo por e-mail, e a falha não invalida o convite. Até a F04 usa-se o e-mail do Supabase; na F05 entra o Resend, tanto para o resumo (`IEmailGateway`) quanto como SMTP do Supabase Auth.
-- **Contas:** não há cadastro aberto. A primeira conta é criada por script; as demais, por convite. Quem já tem conta precisa entrar com ela para aceitar.
-- **Trade-off aceito:** até o Resend entrar, quem não é da conta Supabase não recebe e-mail de recuperação de senha, e a redefinição é feita pelo painel.
+- **Decisão:** qualquer pessoa cria conta. Há dois caminhos para entrar em um projeto:
+  1. **E-mail confirmado:** os convites pendentes para aquele e-mail são aceitos sozinhos, ao confirmar, ao entrar ou no momento do convite, se a conta já existir.
+  2. **Link do convite:** o coordenador copia e envia o link. Quem o abre cria a conta ali mesmo ou entra com a que tem, desde que o e-mail seja o do convite. Vale só para aquele convite.
+- **Por que dois:** sem confirmar o e-mail, qualquer um se cadastraria com o endereço de outra pessoa e entraria nos projetos dela. Conta criada por link **não** conta como e-mail confirmado; do contrário, um coordenador poderia criar a conta de um terceiro e entrar com ela em outro projeto.
+- **Senha:** no cadastro aberto, só é criada depois de abrir o link do e-mail. Assim, quem usa o endereço de outra pessoa nunca fica com a senha da conta que ela confirmar.
+- **E-mail:** até a F04, o Supabase envia só confirmação e recuperação, pelo SMTP de um Gmail criado para o sistema, e o convite não vai por e-mail. O SMTP próprio é necessário já na F00: o embutido não alcança pessoas de fora da conta e, em projeto novo gratuito, não deixa editar os modelos. Na F05 entra o Resend, para o convite e o resumo (`IEmailGateway`) e como SMTP do Supabase Auth.
+- **Descartado:** `inviteUserByEmail` do Supabase, que cria a conta antes de a pessoa se cadastrar e conflita com o cadastro aberto; Outlook como remetente, porque a Microsoft está encerrando o SMTP com senha.
+- **Trade-off aceito:** até o Resend entrar, as mensagens saem de um endereço `@gmail.com`, com limite diário do Gmail. A troca é só configuração no Supabase.
 
 ### ADR-007: Pastas de estado são calculadas, não gravadas
 - **Revisão de 2026-12-27:** a versão anterior descartava pastas por estado e permissão por pasta. As pastas por estado são familiares a quem usa outros CDEs, e a coordenação precisa liberar acessos pontuais.
@@ -233,13 +242,19 @@ Conferido na documentação oficial em 2026-12-26. Os limites usados pelo sistem
 - **Descartado:** entidade separada, que repetiria imagens, filtros e consultas do painel.
 - **Trade-off aceito:** toda consulta precisa respeitar `tipo`. O escopo de apontamentos o trata, e a matriz de acesso o testa.
 
+### ADR-011: Administrador geral fora dos papéis do projeto
+- **Contexto:** alguém precisa criar projetos e indicar coordenadores, mas um papel com acesso a tudo furaria o isolamento do WIP e a segregação.
+- **Decisão:** `adminGeral` é uma marca do `Usuario`, não um valor de `papel`. Ela só entra nas políticas de criar projeto e de gerir nome, equipes, membros e convites. `escopoDeVisibilidade` não a recebe como argumento, então ela não pode ampliar o que se vê. A marca é concedida por script, com registro na auditoria.
+- **Descartado:** quinto papel `ADMIN`, que obrigaria todas as regras de documento a tratá-lo; administrador como coordenador automático de todos os projetos.
+- **Trade-off aceito:** o administrador pode se tornar coordenador de qualquer projeto e, assim, ver o conteúdo. O sistema não impede, mas registra.
+
 ---
 
 ## 7. Blast Radius e Trabalho Paralelo
 
 | Nível | Mudanças | Modelo sugerido | Revisão humana |
 | :--- | :--- | :--- | :--- |
-| **Alto (5)** | `policies.ts`, estados, `escopoDeVisibilidade`, liberações de pasta, migrações, triggers, `infra/cloud/`, `container.ts`, `registrarEventos` | Opus (spec) + Sonnet (código) | **Obrigatória** na `spec.md` e no PR |
+| **Alto (5)** | `policies.ts`, estados, `escopoDeVisibilidade`, liberações de pasta, migrações, triggers, contas e convites, `infra/cloud/`, `container.ts`, `registrarEventos` | Opus (spec) + Sonnet (código) | **Obrigatória** na `spec.md` e no PR |
 | **Médio (3)** | Novos casos de uso, filtros, rotina diária, `infra/local/` | Sonnet | Amostragem no `contract.md` + CI verde |
 | **Baixo (1)** | Textos, badges, ajustes visuais | Haiku ou Sonnet | CI + revisão por outro modelo |
 

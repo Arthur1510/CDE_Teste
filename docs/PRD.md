@@ -1,7 +1,7 @@
 # PRD — CDE (Ambiente Comum de Dados) / MVP
 
-- **Versão:** 0.2 (MVP)
-- **Status:** Em rascunho
+- **Versão:** 0.3 (MVP)
+- **Status:** Aprovado
 - **Data:** 2026-12-27
 - **Referência navegável:** `docs/prototipos/cde-navegavel.html` (botão "Passo a passo")
 
@@ -20,7 +20,8 @@
 
 | Entra no MVP (v1) | Fica FORA do MVP (v2+) |
 | :--- | :--- |
-| Projetos, equipes e papéis, com trilha de auditoria | Papel de administrador geral |
+| Projetos, equipes e papéis, com trilha de auditoria; administrador geral, que cria os projetos | Tela para nomear administradores gerais |
+| Cadastro aberto: a pessoa cria a conta e encontra os projetos para os quais já foi convidada | Pedido de entrada em um projeto |
 | Nomenclatura e fases configuráveis por projeto | Esquemas de revisão diferentes de RXX |
 | Envio em lote, com correção de nomes na própria tela | Sincronização com pasta local; plugins para Revit/AutoCAD |
 | Pastas por estado, com a estrutura geral da coordenação e subpastas livres das equipes; liberação de acesso por pasta | Listas por local da obra ou outro critério, reunindo documentos de várias disciplinas |
@@ -45,11 +46,26 @@ O acesso depende de **papel + equipe**, sempre dentro de um projeto.
 | `OBRA` | Equipe que executa | **Apenas `PUBLICADO` vigente das fases que a obra recebe**; todos os RFIs | Consultar e baixar; abrir e encerrar RFIs |
 | `LEITOR` | Cliente | **Apenas `PUBLICADO` vigente**, em qualquer fase | Consultar e baixar |
 
-- Quem cria o projeto se torna seu primeiro `COORDENADOR`.
+- Só o **administrador geral** cria projetos. Ao criar, ele indica o primeiro `COORDENADOR`: ele mesmo ou alguém convidado por e-mail.
 - O papel pertence à pessoa **naquele projeto**: ela pode ser `COORDENADOR` em um e `PROJETISTA` em outro, mas tem só um papel em cada.
-- Um projeto pode ter **vários coordenadores**, com os mesmos poderes, e precisa ter sempre ao menos um. A decisão de um deles basta; a auditoria registra quem decidiu.
+- Um projeto pode ter **vários coordenadores**, com os mesmos poderes, e, depois que o primeiro entra, precisa ter sempre ao menos um. A decisão de um deles basta; a auditoria registra quem decidiu.
 - Revisões arquivadas aparecem no histórico para a coordenação e a equipe autora. As demais equipes veem no histórico só as que chegaram a ser compartilhadas.
 - A tabela mostra o que o papel permite. Uma **liberação de pasta** (seção 4) pode ampliar o que alguém vê, nunca o que pode fazer.
+
+### Administrador geral
+
+Não é um quinto papel: é uma marca da conta, fora dos projetos.
+
+- Vê a lista de todos os projetos, cria projetos e gerencia equipes, membros e convites em qualquer um deles.
+- **Não vê documentos, apontamentos, painel nem auditoria** por ser administrador. Para isso, precisa ser membro do projeto, com um dos quatro papéis; entrar em um projeto fica na auditoria.
+- O primeiro administrador, e qualquer outro, é definido por quem opera o sistema, fora da interface.
+
+### Contas e convites
+
+- Qualquer pessoa pode criar uma conta. Conta sem convite não vê nenhum projeto.
+- A senha é criada depois de abrir o link enviado por e-mail, o que também confirma o endereço. No link de convite, ela é criada ali mesmo.
+- O convite é feito por e-mail, com papel e, se for projetista, equipe. Pode ser enviado antes ou depois de a pessoa criar a conta.
+- **Com o e-mail confirmado**, a pessoa entra sozinha em todos os projetos para os quais aquele e-mail foi convidado. Sem confirmação, só entra pelo link de cada convite.
 
 ### Menu de cada papel
 
@@ -164,7 +180,7 @@ A **fase** diz quanto o projeto amadureceu e muda poucas vezes, em uma entrega. 
 
 ### Invariantes (regras que JAMAIS podem ser violadas)
 
-1. **Isolamento por projeto:** ninguém acessa dados de projetos dos quais não é membro.
+1. **Isolamento por projeto:** ninguém acessa dados de projetos dos quais não é membro. Única exceção: o administrador geral vê e altera nome, equipes, membros e convites de qualquer projeto, nunca o seu conteúdo.
 2. **Isolamento do WIP:** só o veem a equipe autora, a coordenação e quem recebeu liberação vigente para a pasta. Isso vale também em buscas, notificações, apontamentos, links de download e pastas: subpasta sem nenhum documento visível para a pessoa não aparece, salvo para quem pode organizá-la, e as contagens só incluem o que ela pode ver. Apontamento interno não é alcançado por liberação.
 3. **Imutabilidade:** arquivo enviado nunca é sobrescrito nem apagado pelo fluxo normal.
 4. **Segregação:** só a coordenação aprova transições, e um coordenador não pertence a equipe de projeto no mesmo projeto.
@@ -178,8 +194,11 @@ A **fase** diz quanto o projeto amadureceu e muda poucas vezes, em uma entrega. 
 ## 5. Histórias de Usuário e Funcionalidades
 
 ### F00 — Fundação
-- **História:** Como coordenador, quero criar um projeto e organizar equipes e membros, para que cada um veja só o que lhe cabe.
-- **Regras chave:** login; criação e seleção de projeto; equipes, membros e os quatro papéis; base da auditoria; navegação com o menu de cada papel.
+- **Histórias:**
+  - Como administrador geral, quero criar projetos e indicar quem os coordena, para que cada equipe comece em um ambiente próprio.
+  - Como coordenador, quero organizar equipes e membros, para que cada um veja só o que lhe cabe.
+  - Como convidado, quero criar minha conta e já encontrar meus projetos, para não depender de alguém me cadastrar.
+- **Regras chave:** cadastro, login e recuperação de senha; administrador geral; criação e seleção de projeto; equipes, membros, convites e os quatro papéis; base da auditoria; navegação com o menu de cada papel. Cada disciplina pertence a, no máximo, uma equipe do projeto.
 
 ### F01 — Nomenclatura e fases por projeto
 - **História:** Como coordenador, quero definir o padrão de nomes do projeto, para que todos os arquivos sejam identificáveis.

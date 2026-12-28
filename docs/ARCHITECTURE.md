@@ -1,7 +1,7 @@
 # Arquitetura de Desenvolvimento — CDE (Ambiente Comum de Dados)
 
 > Decisões estruturais do MVP. Regras de negócio ficam em `docs/PRD.md`; aqui está **como** o sistema as garante.
-> Status: aprovado · 2026-12-27
+> Status: aprovado · 2026-12-28
 
 ---
 
@@ -50,7 +50,7 @@ Termos do domínio em português sem acento, como no PRD (`Revisao`, `COMPARTILH
 | :--- | :--- | :--- |
 | `Usuario` | Entidade | Conta no CDE, com e-mail, data de confirmação do e-mail e a marca `adminGeral`. Não conhece o provedor de login: guarda só o identificador externo |
 | `Projeto` | Entidade | Raiz do isolamento; guarda formatos aceitos |
-| `Disciplina` | Entidade | Código e nome no projeto, com no máximo uma equipe. Nasce de uma lista padrão; a F01 permite editá-la |
+| `Disciplina` | Entidade | Código e nome no projeto, com no máximo uma equipe. Nasce de uma lista padrão, que a coordenação edita. Fora do padrão versionado: o código trava quando há documentos |
 | `Equipe` | Entidade | Tem uma ou mais disciplinas, que definem o que ela pode enviar |
 | `Membro` | Entidade | Liga pessoa e projeto, com um papel. `PROJETISTA` tem equipe; `COORDENADOR`, `OBRA` e `LEITOR` não têm. O último `COORDENADOR` não pode sair nem mudar de papel |
 | `Convite` | Entidade | E-mail, papel e equipe fixos, uso único, com validade; guarda só o hash do token. Um pendente por e-mail em cada projeto (ADR-006) |
@@ -59,7 +59,7 @@ Termos do domínio em português sem acento, como no PRD (`Revisao`, `COMPARTILH
 | `Pasta` | Entidade | Subpasta de um par disciplina + fase, com pasta-mãe opcional do mesmo par. Os níveis gerais não são gravados: estado deriva da revisão; disciplina e fase, do código |
 | `LiberacaoPasta` | Entidade | Disciplina, fase e subpasta (as duas últimas opcionais), equipe **ou** membro, estados a mais (`WIP`, `COMPARTILHADO`), validade opcional e quem liberou. Remover encerra a liberação, sem apagar o registro (ADR-009) |
 | `CodigoDocumento`, `CodigoRevisao` | Value objects | Leitura e montagem do nome; ordem e próximo `RXX` |
-| `Documento` | Raiz de agregado | Código sem revisão, equipe autora e subpasta opcional. Calcula o `RXX` esperado e a chave que o reconhece em outras fases (disciplina, tipo e folha) |
+| `Documento` | Raiz de agregado | Código sem revisão, equipe autora e subpasta opcional. Calcula o `RXX` esperado e a chave que o reconhece em outras fases (disciplina, tipo, folha e campos extras) |
 | `Revisao` | Entidade do agregado | Estado, versão interna atual, arquivos e o texto opcional do que mudou, congelado na submissão |
 | `Arquivo` | Entidade imutável | Formato, tamanho, SHA-256, chave no storage e versão interna |
 | `Envio` | Entidade | Reserva de upload: `AGUARDANDO`, `CONFIRMADO`, `RECUSADO` ou `EXPIRADO` |
@@ -123,7 +123,7 @@ Não crie outras portas sem ADR. Data atual entra como argumento (`agora`), sem 
 | Feature | Casos de uso |
 | :--- | :--- |
 | **F00** | `sincronizarConta`, `alterarPerfil`, `criarProjeto`, `alterarProjeto`, `listarMeusProjetos`, `abrirProjeto`, `gerenciarEquipes`, `convidarMembro`, `aceitarConvite`, `alterarMembro`, `registrarEventos` (interno) |
-| **F01** | `definirPadrao`, `testarNome`, `definirEstruturaPastas` |
+| **F01** | `cadastrarDisciplinas`, `alterarDisciplina`, `excluirDisciplina`, `definirPadrao`, `testarNome`, `definirEstruturaPastas` |
 | **F02** | `conferirLote`, `iniciarEnvio`, `confirmarEnvio`, `listarDocumentos`, `obterHistorico`, `emitirDownload`, `organizarSubpastas`, `moverDocumento`, `abrirDocumento`, `liberarAcessoPasta`, `removerAcessoPasta` |
 | **F03** | `submeter`, `aprovar`, `devolver`, `listarFila`, `consultarAuditoria` |
 | **F04** | `criarApontamento`, `atualizarApontamento`, `anexarImagem`, `comentar`, `listarApontamentos`, `levarParaEquipes`, `reabrirApontamento`; estende `submeter` e `aprovar` (F03) e `confirmarEnvio` (F02) |
@@ -300,3 +300,4 @@ Partir de `eslint.boundaries.snippet.mjs` e acrescentar na F00:
 | 7 | Componente para mostrar o PDF na página do documento: escolher e testar com pranchas grandes, no computador e no celular | Spec da F02 |
 | 8 | Abrir a prancha na página também entrega o arquivo ao browser. Definir se conta como download na auditoria e no aviso de revisão substituída | Spec da F02 |
 | 9 | Uma revisão pode ser vigente no pré-executivo quando o executivo já foi publicado. Definir se "Verificar arquivo" e o selo avisam que há fase mais nova, sem revelar o que a pessoa não pode ver | Spec da F06 |
+| 10 | Trocar a equipe de uma disciplina que já tem documentos: a nova equipe assume o WIP e os apontamentos internos, ou eles ficam com a equipe autora? | Spec da F02 |

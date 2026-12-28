@@ -1,8 +1,8 @@
 # PRD — CDE (Ambiente Comum de Dados) / MVP
 
-- **Versão:** 0.3 (MVP)
+- **Versão:** 0.4 (MVP)
 - **Status:** Aprovado
-- **Data:** 2026-12-27
+- **Data:** 2026-12-28
 - **Referência navegável:** `docs/prototipos/cde-navegavel.html` (botão "Passo a passo")
 
 ---
@@ -22,7 +22,7 @@
 | :--- | :--- |
 | Projetos, equipes e papéis, com trilha de auditoria; administrador geral, que cria os projetos | Tela para nomear administradores gerais |
 | Cadastro aberto: a pessoa cria a conta e encontra os projetos para os quais já foi convidada | Pedido de entrada em um projeto |
-| Nomenclatura e fases configuráveis por projeto | Esquemas de revisão diferentes de RXX |
+| Disciplinas, nomenclatura e fases configuráveis por projeto | Esquemas de revisão diferentes de RXX |
 | Envio em lote, com correção de nomes na própria tela | Sincronização com pasta local; plugins para Revit/AutoCAD |
 | Pastas por estado, com a estrutura geral da coordenação e subpastas livres das equipes; liberação de acesso por pasta | Listas por local da obra ou outro critério, reunindo documentos de várias disciplinas |
 | Estados WIP, Compartilhado, Publicado e Arquivado, com aprovação e publicação com ressalvas | Aprovação por líder de equipe ou em várias etapas |
@@ -41,7 +41,7 @@ O acesso depende de **papel + equipe**, sempre dentro de um projeto.
 
 | Papel | Descrição | Pode visualizar | Pode executar |
 | :--- | :--- | :--- | :--- |
-| `COORDENADOR` | Coordenação do projeto; não projeta | Tudo, inclusive o WIP de todas as equipes, a auditoria e o painel | Configurar projeto, equipes, membros, nomenclatura e estrutura de pastas; liberar acesso a pastas; aprovar ou devolver; criar e encerrar apontamentos; encaminhar, responder e encerrar RFIs. **Não envia documentos** |
+| `COORDENADOR` | Coordenação do projeto; não projeta | Tudo, inclusive o WIP de todas as equipes, a auditoria e o painel | Configurar projeto, disciplinas, equipes, membros, nomenclatura e estrutura de pastas; liberar acesso a pastas; aprovar ou devolver; criar e encerrar apontamentos; encaminhar, responder e encerrar RFIs. **Não envia documentos** |
 | `PROJETISTA` | Membro de uma equipe (ex.: Arquitetura) | WIP da própria equipe; Compartilhado e Publicado de todas; todos os RFIs | Enviar documentos da própria equipe, organizar suas subpastas, submeter à aprovação, criar e tratar apontamentos, responder RFIs |
 | `OBRA` | Equipe que executa | **Apenas `PUBLICADO` vigente das fases que a obra recebe**; todos os RFIs | Consultar e baixar; abrir e encerrar RFIs |
 | `LEITOR` | Cliente | **Apenas `PUBLICADO` vigente**, em qualquer fase | Consultar e baixar |
@@ -88,6 +88,7 @@ O menu é fixo por papel. O que a pessoa não pode usar não aparece, nem com ca
 | :--- | :--- |
 | **Nome do arquivo** | `OBRA-ARQ-EX-PL-FXXX-RXX`: obra, disciplina, fase, tipo, folha e revisão |
 | **Documento** | O código sem a revisão. Ex.: `OBRA-ARQ-EX-PL-F001` |
+| **Disciplina** | Especialidade do projeto (ex.: `ARQ` Arquitetura), cadastrada pela coordenação. Liga a equipe que envia, o código no nome do arquivo e a pasta. O apontamento segue a disciplina do seu documento |
 | **Fase** | Estudo preliminar, anteprojeto, legal, pré-executivo ou executivo. Faz parte do código; mudar de fase cria outro documento, com contagem a partir de `R00`, e preserva o da fase anterior |
 | **Revisão (RXX)** | Emissão de um documento. Pode reunir um arquivo por formato: o PDF e o DWG da mesma folha formam uma só `R02` |
 | **Versão interna** | Cada reenvio da mesma revisão em WIP (`R01 v1`, `v2`...). Só a equipe autora e a coordenação a veem |
@@ -108,7 +109,7 @@ A **fase** diz quanto o projeto amadureceu e muda poucas vezes, em uma entrega. 
 | Executivo | Pode ser executado | **Sim** |
 
 - **Fases que a obra recebe:** o padrão é só o executivo; a coordenação pode marcar outras.
-- **Mesma prancha em fases diferentes:** é reconhecida pela disciplina, pelo tipo e pela folha, que precisam se manter entre as fases.
+- **Mesma prancha em fases diferentes:** é reconhecida pela disciplina, pelo tipo, pela folha e pelos campos extras do projeto, que precisam se manter entre as fases.
 - **Ao enviar o primeiro arquivo da nova fase**, os apontamentos ainda em aberto na fase anterior seguem para o documento novo. Eles continuam ligados à revisão de origem.
 - Cada disciplina pode estar em uma fase diferente, e o Legal pode correr em paralelo.
 
@@ -200,9 +201,12 @@ A **fase** diz quanto o projeto amadureceu e muda poucas vezes, em uma entrega. 
   - Como convidado, quero criar minha conta e já encontrar meus projetos, para não depender de alguém me cadastrar.
 - **Regras chave:** cadastro, login e recuperação de senha; administrador geral; criação e seleção de projeto; equipes, membros, convites e os quatro papéis; base da auditoria; navegação com o menu de cada papel. Cada disciplina pertence a, no máximo, uma equipe do projeto.
 
-### F01 — Nomenclatura e fases por projeto
-- **História:** Como coordenador, quero definir o padrão de nomes do projeto, para que todos os arquivos sejam identificáveis.
+### F01 — Disciplinas, nomenclatura e fases por projeto
+- **Histórias:**
+  - Como coordenador, quero cadastrar as disciplinas do projeto, para que equipes, nomes de arquivo, pastas e apontamentos usem a mesma lista.
+  - Como coordenador, quero definir o padrão de nomes do projeto, para que todos os arquivos sejam identificáveis.
 - **Regras chave:**
+  - Disciplinas: cadastrar várias de uma vez, alterar, excluir e ligar a uma equipe. O projeto começa com uma lista padrão. Disciplina com documentos não pode ser excluída nem mudar de código.
   - Campos, separador e listas de códigos configuráveis, partindo do modelo `OBRA-ARQ-EX-PL-FXXX-RXX`.
   - Teste de um nome de exemplo na própria tela de configuração.
   - Estrutura geral de pastas: ordem dos níveis, fases de cada disciplina e fases que a obra recebe.
@@ -284,7 +288,7 @@ A **fase** diz quanto o projeto amadureceu e muda poucas vezes, em uma entrega. 
 | Onda | Feature | Depende de | Execução | Blast Radius (1/3/5) |
 | :--- | :--- | :--- | :--- | :--- |
 | **Onda 0** | `F00` Fundação | — | Sequencial | Alto (5) |
-| **Onda 1** | `F01` Nomenclatura e fases | `F00` | Sequencial | Médio (3) |
+| **Onda 1** | `F01` Disciplinas, nomenclatura e fases | `F00` | Sequencial | Alto (5) |
 | **Onda 2** | `F02` Envio em lote e revisões | `F01` | Sequencial | Alto (5) |
 | **Onda 3** | `F03` Fluxo ISO 19650 | `F02` | **Paralela** (worktree A) | Alto (5) |
 | **Onda 3** | `F04` Apontamentos | `F02`; a última etapa depende de `F03` | **Paralela** (worktree B) | Médio (3) |
@@ -318,7 +322,6 @@ O texto acima já adota a coluna do meio. Mudar qualquer uma delas altera a spec
 
 | Questão | Adotado neste documento | Confirmar até |
 | :--- | :--- | :--- |
-| Quais fases a obra recebe por padrão? | Só o executivo; a coordenação pode marcar outras | Spec da F01 |
 | Como os RFIs entram no painel? | Ainda sem regra; no protótipo, somam com os apontamentos. Sugestão: indicador próprio, porque RFI atrasado pode parar a obra | Spec da F08 |
 | Quem encerra o RFI? | A obra e a coordenação | Spec da F08 |
 | Os projetistas veem todos os RFIs? | Sim; só a equipe da disciplina, o responsável e a coordenação respondem | Spec da F08 |

@@ -15,6 +15,7 @@
     "test:integration": "node tests/vitest.mjs run --project integration",
     "test:concorrencia": "node tests/vitest.mjs run --project concorrencia",
     "test:e2e": "playwright test",
+    "revisar:telas": "playwright test --config playwright.revisao.config.ts",
     "db:migrar": "tsx --env-file-if-exists=.env.local src/infra/scripts/migrar.mts",
     "db:semear": "cross-env APP_RUNTIME=local tsx --env-file-if-exists=.env.local src/infra/scripts/semear.mts",
     "admin:conceder": "tsx --env-file-if-exists=.env.local src/infra/scripts/conceder-administrador.mts"

@@ -10,4 +10,5 @@ Este repositório mantém suas instruções centralizadas em [`CLAUDE.md`](./CLA
    - `arch-designer/SKILL.md` — definição de arquitetura, portas, infra e design system.
    - `spec-writer/SKILL.md` — geração de `spec.md`, `plan.md` e `contract.md`.
    - `implement-evaluate/SKILL.md` — execução isolada e auditoria contra o contrato.
+   - `revisar-frontend/SKILL.md` — revisão visual das telas renderizadas.
 4. Antes de abrir PR, valide o checklist completo de `REVIEW.md`.

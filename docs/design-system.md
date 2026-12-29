@@ -120,7 +120,7 @@ Os fundos dos badges são claros demais para barras e linhas. Os gráficos usam 
 | Apontamentos | `/p/[projetoId]/apontamentos` | Cards ou tabela + inspetor | F04 |
 | RFIs (obra) | `/p/[projetoId]/rfis` | A mesma tela, só com RFIs | F08 |
 | Auditoria | `/p/[projetoId]/auditoria` | Tabela com filtros | F03 |
-| Configurações | `/p/[projetoId]/configuracoes/*` | Abas: Projeto, Equipes, Membros, Permissões, Nomenclatura, Pastas | F00, F01 |
+| Configurações | `/p/[projetoId]/configuracoes/*` | Abas: Projeto, Disciplinas, Equipes, Membros, Permissões, Nomenclatura, Pastas | F00, F01 |
 | Verificar arquivo | `/p/[projetoId]/verificar` | Área de soltar + resultado | F06 |
 | Link permanente | `/d/[documentoId]` | Redireciona para o documento | F06 |
 
@@ -150,7 +150,7 @@ O detalhe sempre tem a linha "Quem vê". O formulário segue esta ordem: documen
 
 **Painel.** Filtros de período e disciplina no topo; quatro indicadores; apontamentos por semana e em aberto por disciplina; documentos por estado, pedidos devolvidos e os pedidos mais antigos. Cada cartão diz se mostra "Hoje" ou o período. Referência: `docs/prototipos/painel-coordenacao.html`. Até a F07 existir, a coordenação entra em Documentos.
 
-**Configurações.** Equipes e Membros usam lista + painel lateral. O convite resume em frases o que a pessoa poderá fazer. Depois de criado, o link aparece uma única vez, com o botão de copiar; para vê-lo de novo, gera-se outro. Permissões é só consulta, porque os papéis são fixos. O administrador geral que não é membro só vê, no projeto, as abas Projeto, Equipes e Membros. Pastas tem a ordem dos níveis, a grade disciplina × fase, as fases que a obra recebe e a prévia da árvore.
+**Configurações.** Disciplinas, Equipes e Membros usam lista + painel lateral. Disciplinas permite cadastrar várias de uma vez, com sugestões, e avisa quais estão sem equipe. O convite resume em frases o que a pessoa poderá fazer. Depois de criado, o link aparece uma única vez, com o botão de copiar; para vê-lo de novo, gera-se outro. Permissões é só consulta, porque os papéis são fixos. O administrador geral que não é membro só vê, no projeto, as abas Projeto, Equipes e Membros. Nomenclatura tem os campos em ordem, as listas de códigos, um exemplo e o teste de nome. Pastas tem a ordem dos níveis, a grade disciplina × fase, as fases que a obra recebe e a prévia da árvore.
 
 ### Telas estreitas
 Obra e cliente consultam pelo celular. **Entrar, criar conta e aceitar convite, Meus projetos, Documentos, Página do documento, RFIs, Verificar arquivo e Link permanente** funcionam a partir de 360 px: tabela vira lista, pastas, filtros e inspetor abrem em `Sheet`. Na página do documento, a prancha fica acima do painel e some enquanto se preenche um formulário. No RFI, "Tirar foto" abre a câmera. As demais são projetadas para 1280 px ou mais.

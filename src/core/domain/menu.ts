@@ -1,6 +1,6 @@
 import { naoEncontrado } from "./erros";
 import type { Papel } from "./membro";
-import { podeGerirPessoas, vinculoAtivo, type AcessoAoProjeto } from "./policies";
+import { podeConfigurarPadroes, podeGerirPessoas, vinculoAtivo, type AcessoAoProjeto } from "./policies";
 
 const NOMES = {
   PAINEL: "Painel",
@@ -46,12 +46,19 @@ export function menuExibido(acesso: AcessoAoProjeto): ItemDeMenu[] {
   return [...telas].filter((tela) => TELAS_ENTREGUES.includes(tela)).map((tela) => ({ tela, nome: NOMES[tela] }));
 }
 
-export type AbaDeConfiguracoes = "PROJETO" | "EQUIPES" | "MEMBROS" | "PERMISSOES";
+export type AbaDeConfiguracoes =
+  | "PROJETO"
+  | "DISCIPLINAS"
+  | "EQUIPES"
+  | "MEMBROS"
+  | "PERMISSOES"
+  | "NOMENCLATURA"
+  | "PASTAS";
 
 export function abasDeConfiguracoes(acesso: AcessoAoProjeto): AbaDeConfiguracoes[] {
   if (!podeGerirPessoas(acesso)) return [];
-  const daGestao: AbaDeConfiguracoes[] = ["PROJETO", "EQUIPES", "MEMBROS"];
-  return vinculoAtivo(acesso)?.papel === "COORDENADOR" ? [...daGestao, "PERMISSOES"] : daGestao;
+  if (!podeConfigurarPadroes(acesso)) return ["PROJETO", "EQUIPES", "MEMBROS"];
+  return ["PROJETO", "DISCIPLINAS", "EQUIPES", "MEMBROS", "PERMISSOES", "NOMENCLATURA", "PASTAS"];
 }
 
 /** Barreira das páginas de Configurações: aba fora do alcance é inexistente, e não negada. */

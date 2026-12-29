@@ -1,7 +1,9 @@
 import type { Convite, HashDoToken } from "@/core/domain/convite";
 import type { Disciplina } from "@/core/domain/disciplina";
 import type { Equipe } from "@/core/domain/equipe";
+import type { EstruturaPastas } from "@/core/domain/estrutura-pastas";
 import type { Membro } from "@/core/domain/membro";
+import type { PadraoNomenclatura } from "@/core/domain/padrao-nomenclatura";
 import type { Projeto } from "@/core/domain/projeto";
 import type { Email } from "@/core/domain/usuario";
 
@@ -18,8 +20,8 @@ export interface MembroComPessoa {
 
 /**
  * - Todo `salvar` insere ou atualiza pelo `id`.
- * - Unicidade violada vira `ErroDeDominio` com `CONFLITO` e o campo: `codigo` (projeto), `nome` (equipe)
- *   ou `email` (membro ativo e convite pendente).
+ * - Unicidade violada vira `ErroDeDominio` com `CONFLITO` e o campo: `codigo` (projeto e disciplina),
+ *   `nome` (equipe) ou `email` (membro ativo e convite pendente).
  * - `id` malformado, vindo de uma URL, é tratado como inexistente.
  * - Métodos `bloquear*` usam `SELECT ... FOR UPDATE` e devolvem a linha como está depois da espera.
  * - Trave sempre o projeto antes dos seus convites. Gravar um membro ou um evento também espera pelo
@@ -27,7 +29,7 @@ export interface MembroComPessoa {
  */
 export interface IProjetoRepository {
   porId(projetoId: string): Promise<Projeto | null>;
-  /** Use antes de alterar equipes, membros ou convites do projeto e antes de contar coordenadores. */
+  /** Use antes de alterar disciplinas, padrão, estrutura, equipes, membros ou convites do projeto e antes de contar coordenadores. */
   bloquear(projetoId: string): Promise<Projeto | null>;
   /** `VINCULADOS`: só onde a pessoa é membro ativo. `TODOS`: também os demais, com `membro` nulo. */
   listar(usuarioId: string, alcance: "VINCULADOS" | "TODOS"): Promise<ProjetoComVinculo[]>;
@@ -35,6 +37,16 @@ export interface IProjetoRepository {
 
   disciplinas(projetoId: string): Promise<Disciplina[]>;
   salvarDisciplinas(disciplinas: readonly Disciplina[]): Promise<void>;
+  /** As fases dela saem junto. */
+  excluirDisciplina(disciplina: Disciplina): Promise<void>;
+
+  /** A versão atual. Todo projeto tem um padrão e uma estrutura desde que nasce. */
+  padrao(projetoId: string): Promise<PadraoNomenclatura>;
+  /** Só acrescenta: gravar uma versão que já existe falha, porque as anteriores nunca mudam. */
+  acrescentarPadrao(padrao: PadraoNomenclatura): Promise<void>;
+  estrutura(projetoId: string): Promise<EstruturaPastas>;
+  /** Substitui a anterior. As disciplinas dela já precisam estar gravadas. */
+  salvarEstrutura(estrutura: EstruturaPastas): Promise<void>;
 
   equipes(projetoId: string): Promise<Equipe[]>;
   salvarEquipe(equipe: Equipe): Promise<void>;

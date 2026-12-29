@@ -42,6 +42,29 @@ export function atribuirDisciplinas(dados: {
     .map((d) => ({ ...d, equipeId: escolhidas.has(d.id) ? equipe.id : null }));
 }
 
+export interface DivisaoDoProjeto {
+  readonly disciplinasDoProjeto: readonly Disciplina[];
+  readonly equipesDoProjeto: readonly Equipe[];
+}
+
+/** Toda equipe tem ao menos uma disciplina, também quando a mudança parte da disciplina. */
+export function motivoParaManterNaEquipe(
+  disciplina: Disciplina,
+  { disciplinasDoProjeto, equipesDoProjeto }: DivisaoDoProjeto,
+): string | null {
+  const equipe = equipesDoProjeto.find(({ id }) => id === disciplina.equipeId);
+  if (!equipe) return null;
+  const haOutra = disciplinasDoProjeto.some(({ id, equipeId }) => id !== disciplina.id && equipeId === equipe.id);
+  return haOutra
+    ? null
+    : `Esta é a única disciplina da equipe ${equipe.nome}. Dê outra à equipe ou exclua a equipe antes.`;
+}
+
+export function conferirSaidaDaEquipe(disciplina: Disciplina, divisao: DivisaoDoProjeto, campo?: string): void {
+  const motivo = motivoParaManterNaEquipe(disciplina, divisao);
+  if (motivo) throw conflito(motivo, campo);
+}
+
 export interface OcupacaoDaEquipe {
   readonly membrosAtivos: number;
   /** Inclui os vencidos: eles ainda podem ganhar um novo link. */

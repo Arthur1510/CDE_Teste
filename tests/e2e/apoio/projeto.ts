@@ -25,6 +25,13 @@ export async function abrirDaLista(page: Page, nome: string): Promise<string> {
 export const itensDoMenu = (page: Page) =>
   page.getByRole("navigation", { name: "Navegação do projeto" }).getByRole("link");
 
+/** Espera a troca: até lá, as linhas da aba anterior ainda estão na tela. */
+export async function irParaAba(page: Page, aba: string) {
+  const link = page.getByRole("navigation", { name: "Configurações" }).getByRole("link", { name: aba, exact: true });
+  await link.click();
+  await expect(link).toHaveAttribute("aria-current", "page");
+}
+
 /** Um navegador sem relação com os outros. Fecha com o teste. */
 export const outraPessoa = async (browser: Browser) => (await browser.newContext()).newPage();
 

@@ -197,20 +197,30 @@ describe("ações bloqueadas no momento", () => {
 });
 
 describe("abas de Configurações", () => {
-  it.each<[string, Vinculo, boolean, string[]]>([
-    ["COORDENADOR", "COORDENADOR", false, ["PROJETO", "EQUIPES", "MEMBROS", "PERMISSOES"]],
+  const TODAS = [
+    "PROJETO",
+    "DISCIPLINAS",
+    "EQUIPES",
+    "MEMBROS",
+    "PERMISSOES",
+    "NOMENCLATURA",
+    "PASTAS",
+  ] as const;
+
+  it.each<[string, Vinculo, boolean, readonly string[]]>([
+    ["COORDENADOR", "COORDENADOR", false, TODAS],
     ["PROJETISTA", "PROJETISTA", false, []],
     ["OBRA", "OBRA", false, []],
     ["LEITOR", "LEITOR", false, []],
     ["não membro", null, false, []],
     ["administrador não membro", null, true, ["PROJETO", "EQUIPES", "MEMBROS"]],
-    ["administrador COORDENADOR", "COORDENADOR", true, ["PROJETO", "EQUIPES", "MEMBROS", "PERMISSOES"]],
+    ["administrador COORDENADOR", "COORDENADOR", true, TODAS],
     ["administrador LEITOR", "LEITOR", true, ["PROJETO", "EQUIPES", "MEMBROS"]],
   ])("%s", (_, vinculo, admin, abas) => {
     const acesso = acessoDe(vinculo, admin);
 
     expect(abasDeConfiguracoes(acesso)).toEqual(abas);
-    for (const aba of ["PROJETO", "EQUIPES", "MEMBROS", "PERMISSOES"] as const) {
+    for (const aba of TODAS) {
       expect(codigoDe(() => exigirAba(acesso, aba))).toBe(abas.includes(aba) ? "OK" : "NAO_ENCONTRADO");
     }
   });

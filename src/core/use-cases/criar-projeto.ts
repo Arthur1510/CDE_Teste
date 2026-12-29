@@ -1,7 +1,9 @@
 import { novoConvite } from "@/core/domain/convite";
 import { disciplinasPadrao } from "@/core/domain/disciplina";
+import { estruturaInicial } from "@/core/domain/estrutura-pastas";
 import { projetoCriado } from "@/core/domain/eventos";
 import { novoMembro } from "@/core/domain/membro";
+import { padraoInicial } from "@/core/domain/padrao-nomenclatura";
 import { exigirCriarProjeto } from "@/core/domain/policies";
 import { novoProjeto, type Projeto } from "@/core/domain/projeto";
 import { lerEmail } from "@/core/domain/usuario";
@@ -36,7 +38,10 @@ export const criarProjeto = (
     const email = lerEmail(dados.emailDoCoordenador);
     const por = { usuarioId: administrador.id, agora };
     await projetos.salvar(projeto);
-    await projetos.salvarDisciplinas(disciplinasPadrao(projeto.id));
+    const disciplinas = disciplinasPadrao(projeto.id);
+    await projetos.salvarDisciplinas(disciplinas);
+    await projetos.acrescentarPadrao(padraoInicial(projeto.id));
+    await projetos.salvarEstrutura(estruturaInicial(projeto.id, disciplinas));
 
     const indicado = await usuarios.porEmail(email);
     if (indicado && (indicado.id === administrador.id || indicado.emailConfirmadoEm)) {

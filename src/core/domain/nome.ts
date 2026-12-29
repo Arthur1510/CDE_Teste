@@ -19,9 +19,9 @@ function problemaDoNome(nome: string): string | null {
 
 export const nomeValido = (texto: string): boolean => problemaDoNome(limparNome(texto)) === null;
 
-export function lerNome(texto: string): string {
+export function lerNome(texto: string, campo = "nome"): string {
   const nome = limparNome(texto);
   const problema = problemaDoNome(nome);
-  if (problema) throw invalido(problema, "nome");
+  if (problema) throw invalido(problema, campo);
   return nome;
 }

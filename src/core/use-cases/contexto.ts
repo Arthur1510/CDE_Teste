@@ -1,5 +1,5 @@
 import { naoAutenticado, naoEncontrado } from "@/core/domain/erros";
-import { exigirGerirPessoas, type AcessoAoProjeto } from "@/core/domain/policies";
+import { exigirConfigurarPadroes, exigirGerirPessoas, type AcessoAoProjeto } from "@/core/domain/policies";
 import type { Projeto } from "@/core/domain/projeto";
 import type { Usuario } from "@/core/domain/usuario";
 import type { IUnitOfWork, Repositorios } from "@/core/ports/unit-of-work";
@@ -40,12 +40,16 @@ export const acessarProjeto = async (repositorios: Repositorios, contexto: Conte
   resolverAcesso(repositorios, contexto, await repositorios.projetos.porId(projetoId));
 
 /** Trava antes de conferir a permissão: quem acabou de perder o papel não conclui a ação. */
-export async function gerirProjeto(
-  repositorios: Repositorios,
-  contexto: Contexto,
-  projetoId: string,
-): Promise<ProjetoAcessado> {
-  const acessado = await resolverAcesso(repositorios, contexto, await repositorios.projetos.bloquear(projetoId));
-  exigirGerirPessoas(acessado.acesso);
-  return acessado;
-}
+const travarProjeto =
+  (exigir: (acesso: AcessoAoProjeto) => void) =>
+  async (repositorios: Repositorios, contexto: Contexto, projetoId: string): Promise<ProjetoAcessado> => {
+    const acessado = await resolverAcesso(repositorios, contexto, await repositorios.projetos.bloquear(projetoId));
+    exigir(acessado.acesso);
+    return acessado;
+  };
+
+/** Para mudar o projeto, equipes, membros e convites. */
+export const gerirProjeto = travarProjeto(exigirGerirPessoas);
+
+/** Para mudar disciplinas, padrão de nomes e pastas. */
+export const configurarProjeto = travarProjeto(exigirConfigurarPadroes);

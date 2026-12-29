@@ -5,6 +5,7 @@ const VIOLACAO_DE_UNICIDADE = "23505";
 
 const CONFLITOS: Readonly<Record<string, () => ErroDeDominio>> = {
   projeto_codigo_unico: () => conflito("Já existe um projeto com este código.", "codigo"),
+  disciplina_codigo_unico: () => conflito("Já existe uma disciplina com este código no projeto.", "codigo"),
   equipe_nome_unico: () => conflito("Já existe uma equipe com este nome no projeto.", "nome"),
   membro_ativo_unico: () => conflito("Esta pessoa já é membro do projeto.", "email"),
   convite_pendente_unico: () =>

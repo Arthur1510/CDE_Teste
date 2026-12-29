@@ -1,8 +1,11 @@
-import { and, asc, eq, inArray, isNull, sql, type InferSelectModel } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, or, sql, type InferSelectModel } from "drizzle-orm";
 import type { Convite, HashDoToken } from "@/core/domain/convite";
 import type { Disciplina } from "@/core/domain/disciplina";
 import type { Equipe } from "@/core/domain/equipe";
+import type { EstruturaPastas } from "@/core/domain/estrutura-pastas";
+import { FASES, type Fase } from "@/core/domain/fase";
 import type { Funcao, Membro } from "@/core/domain/membro";
+import type { PadraoNomenclatura } from "@/core/domain/padrao-nomenclatura";
 import type { Projeto } from "@/core/domain/projeto";
 import type { Email } from "@/core/domain/usuario";
 import type { IProjetoRepository, MembroComPessoa, ProjetoComVinculo } from "@/core/ports/projeto-repository";
@@ -15,6 +18,11 @@ import {
   projeto as tabelaDeProjetos,
   usuario as tabelaDeUsuarios,
 } from "../schema/f00-fundacao";
+import {
+  disciplinaFase as tabelaDeFases,
+  estruturaPastas as tabelaDeEstruturas,
+  padraoNomenclatura as tabelaDePadroes,
+} from "../schema/f01-nomenclatura";
 
 /** O PostgreSQL falharia ao comparar um `uuid` com um texto qualquer, vindo de uma URL. */
 const idValido = (id: string) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id);
@@ -31,6 +39,9 @@ const COLUNAS_DA_EQUIPE = {
   projetoId: tabelaDeEquipes.projetoId,
   nome: tabelaDeEquipes.nome,
 };
+
+/** O banco devolve as fases em qualquer ordem. */
+const emOrdem = (fases: readonly Fase[]) => FASES.filter((fase) => fases.includes(fase));
 
 export class ProjetoRepository implements IProjetoRepository {
   constructor(private readonly banco: Banco) {}
@@ -98,6 +109,65 @@ export class ProjetoRepository implements IProjetoRepository {
           equipeId: sql`excluded.equipe_id`,
         },
       });
+  }
+
+  async excluirDisciplina({ id }: Disciplina): Promise<void> {
+    await this.banco.delete(tabelaDeDisciplinas).where(eq(tabelaDeDisciplinas.id, id));
+  }
+
+  async padrao(projetoId: string): Promise<PadraoNomenclatura> {
+    const [padrao] = await this.banco
+      .select()
+      .from(tabelaDePadroes)
+      .where(eq(tabelaDePadroes.projetoId, projetoId))
+      .orderBy(desc(tabelaDePadroes.versao))
+      .limit(1);
+    if (!padrao) throw new Error(`O projeto ${projetoId} não tem padrão de nomes.`);
+    return padrao;
+  }
+
+  async acrescentarPadrao(padrao: PadraoNomenclatura): Promise<void> {
+    await this.banco.insert(tabelaDePadroes).values(padrao);
+  }
+
+  async estrutura(projetoId: string): Promise<EstruturaPastas> {
+    const [estrutura] = await this.banco
+      .select()
+      .from(tabelaDeEstruturas)
+      .where(eq(tabelaDeEstruturas.projetoId, projetoId));
+    if (!estrutura) throw new Error(`O projeto ${projetoId} não tem estrutura de pastas.`);
+
+    const linhas = await this.banco.select().from(tabelaDeFases).where(eq(tabelaDeFases.projetoId, projetoId));
+    const porDisciplina = Map.groupBy(linhas, ({ disciplinaId }) => disciplinaId);
+    return {
+      ...estrutura,
+      fasesDaObra: emOrdem(estrutura.fasesDaObra),
+      fasesPorDisciplina: Object.fromEntries(
+        [...porDisciplina].map(([disciplinaId, doPar]) => [disciplinaId, emOrdem(doPar.map(({ fase }) => fase))]),
+      ),
+    };
+  }
+
+  async salvarEstrutura({ fasesPorDisciplina, ...estrutura }: EstruturaPastas): Promise<void> {
+    const { projetoId, versao, ordem } = estrutura;
+    const fasesDaObra = [...estrutura.fasesDaObra];
+    await this.banco
+      .insert(tabelaDeEstruturas)
+      .values({ projetoId, versao, ordem, fasesDaObra })
+      .onConflictDoUpdate({ target: tabelaDeEstruturas.projetoId, set: { versao, ordem, fasesDaObra } });
+
+    // Só o que mudou: na F02, um documento apontará para a linha da sua fase.
+    const gravadas = await this.banco.select().from(tabelaDeFases).where(eq(tabelaDeFases.projetoId, projetoId));
+    const desmarcadas = gravadas.filter(({ disciplinaId, fase }) => !fasesPorDisciplina[disciplinaId]?.includes(fase));
+    if (desmarcadas.length > 0) {
+      const linha = ({ disciplinaId, fase }: (typeof desmarcadas)[number]) =>
+        and(eq(tabelaDeFases.disciplinaId, disciplinaId), eq(tabelaDeFases.fase, fase));
+      await this.banco.delete(tabelaDeFases).where(or(...desmarcadas.map(linha)));
+    }
+    const marcadas = Object.entries(fasesPorDisciplina).flatMap(([disciplinaId, fases]) =>
+      fases.map((fase) => ({ projetoId, disciplinaId, fase })),
+    );
+    if (marcadas.length > 0) await this.banco.insert(tabelaDeFases).values(marcadas).onConflictDoNothing();
   }
 
   equipes(projetoId: string): Promise<Equipe[]> {

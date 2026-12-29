@@ -182,7 +182,7 @@ export function GrupoDeCampos({ nome, rotulo, ajuda, children }: PropriedadesDoC
     <fieldset
       name={nome}
       tabIndex={-1}
-      className="grid gap-1.5 rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring"
+      className="grid min-w-0 grid-cols-1 gap-1.5 rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring"
       {...atributos}
     >
       <legend className="mb-1.5 leading-none font-medium">{rotulo}</legend>

@@ -11,6 +11,7 @@ import { Campo, Formulario, GrupoDeCampos } from "@/components/domain/Formulario
 import { InspectorPanel } from "@/components/domain/InspectorPanel";
 import { ListaComPainel } from "@/components/domain/ListaComPainel";
 import type { AcaoDaEquipe, AllowedActions, EstadoDaAcao } from "@/core/domain/policies";
+import { LinkDeTexto } from "../../../../../(conta)/partes";
 import { alterarEquipe, criarEquipe, excluirEquipe } from "../actions";
 
 interface DisciplinaNaTela {
@@ -33,11 +34,14 @@ const NOVA = "nova";
 export function Equipes({
   projetoId,
   criar,
+  cadastroDeDisciplinas,
   disciplinas,
   equipes,
 }: {
   projetoId: string;
   criar: EstadoDaAcao;
+  /** Ausente para quem não tem a aba Disciplinas. */
+  cadastroDeDisciplinas?: string;
   disciplinas: readonly DisciplinaNaTela[];
   equipes: readonly EquipeNaTela[];
 }) {
@@ -84,9 +88,14 @@ export function Equipes({
   return (
     <ListaComPainel
       acoes={
-        <ActionBar
-          acoes={[{ rotulo: "Nova equipe", estado: criar, tipo: "PRINCIPAL", aoAcionar: () => setAberta(NOVA) }]}
-        />
+        <>
+          <ActionBar
+            acoes={[{ rotulo: "Nova equipe", estado: criar, tipo: "PRINCIPAL", aoAcionar: () => setAberta(NOVA) }]}
+          />
+          {cadastroDeDisciplinas && (
+            <LinkDeTexto href={cadastroDeDisciplinas}>Falta uma disciplina? Cadastre em Disciplinas</LinkDeTexto>
+          )}
+        </>
       }
       painel={
         (escolhida || aberta === NOVA) && (

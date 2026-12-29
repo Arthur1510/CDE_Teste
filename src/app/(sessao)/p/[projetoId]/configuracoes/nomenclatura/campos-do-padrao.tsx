@@ -1,0 +1,285 @@
+"use client";
+
+import { ArrowDown, ArrowUp, Trash2 } from "lucide-react";
+import { useRef, type ReactNode } from "react";
+import { Campo, CampoDeSelecao, GrupoDeCampos } from "@/components/domain/Formulario";
+import { Button } from "@/components/ui/button";
+import { NativeSelectOption } from "@/components/ui/native-select";
+import { OPCOES_DE_FASE } from "@/core/domain/fase";
+import {
+  DIGITOS_DA_FOLHA,
+  LIMITE_DE_CAMPOS_EXTRAS,
+  NOMES_DOS_CAMPOS,
+  SEPARADORES,
+} from "@/core/domain/padrao-nomenclatura";
+import { nomeNaLinha } from "../linhas";
+import { proximaChave, type CampoNaTela, type Rascunho, type TipoNaTela } from "./rascunho";
+
+const NOMES_DOS_SEPARADORES = { "-": "Hífen (-)", _: "Sublinhado (_)" } as const;
+
+type AoMudar = (mudanca: Partial<Rascunho>) => void;
+
+export function CamposDoPadrao({ rascunho, aoMudar }: { rascunho: Rascunho; aoMudar: AoMudar }) {
+  const { separador, fases, folha } = rascunho;
+  return (
+    <div className="grid min-w-0 grid-cols-1 gap-8">
+      <OrdemDosCampos campos={rascunho.campos} aoMudar={(campos) => aoMudar({ campos })} />
+
+      <GrupoDeCampos nome="separador" rotulo="Separador">
+        <div className="flex flex-wrap gap-x-6">
+          {SEPARADORES.map((opcao) => (
+            <label key={opcao} className="flex min-h-11 items-center gap-2 md:min-h-7">
+              <input
+                type="radio"
+                name="opcao-de-separador"
+                checked={separador === opcao}
+                onChange={() => aoMudar({ separador: opcao })}
+                className="accent-primary"
+              />
+              {NOMES_DOS_SEPARADORES[opcao]}
+            </label>
+          ))}
+        </div>
+      </GrupoDeCampos>
+
+      <GrupoDeCampos nome="fases" rotulo="Código de cada fase" ajuda="De 1 a 6 letras maiúsculas ou números.">
+        <div className="grid grid-cols-2 items-start gap-3 md:grid-cols-5">
+          {OPCOES_DE_FASE.map(({ valor, nome }) => (
+            <Campo
+              key={valor}
+              nome={`fases.${valor}`}
+              rotulo={nome}
+              autoComplete="off"
+              maxLength={6}
+              value={fases[valor]}
+              onChange={({ target }) => aoMudar({ fases: { ...fases, [valor]: target.value } })}
+            />
+          ))}
+        </div>
+      </GrupoDeCampos>
+
+      <GrupoDeCampos nome="folha" rotulo="Folha">
+        <div className="grid max-w-100 grid-cols-2 items-start gap-3">
+          <Campo
+            nome="folha.prefixo"
+            rotulo="Letras antes do número"
+            ajuda="Até 2, ou em branco."
+            autoComplete="off"
+            maxLength={2}
+            value={folha.prefixo}
+            onChange={({ target }) => aoMudar({ folha: { ...folha, prefixo: target.value } })}
+          />
+          <CampoDeSelecao
+            nome="folha.digitos"
+            rotulo="Quantidade de dígitos"
+            value={folha.digitos}
+            onChange={({ target }) => aoMudar({ folha: { ...folha, digitos: Number(target.value) } })}
+          >
+            {DIGITOS_DA_FOLHA.map((digitos) => (
+              <NativeSelectOption key={digitos} value={digitos}>
+                {digitos}
+              </NativeSelectOption>
+            ))}
+          </CampoDeSelecao>
+        </div>
+      </GrupoDeCampos>
+
+      <TiposDeDocumento tipos={rascunho.tipos} aoMudar={(tipos) => aoMudar({ tipos })} />
+    </div>
+  );
+}
+
+function OrdemDosCampos({
+  campos,
+  aoMudar,
+}: {
+  campos: readonly CampoNaTela[];
+  aoMudar: (campos: readonly CampoNaTela[]) => void;
+}) {
+  const adicionar = useRef<HTMLButtonElement>(null);
+  const cheio = campos.filter(({ tipo }) => tipo === "EXTRA").length >= LIMITE_DE_CAMPOS_EXTRAS;
+  const mudar = (chave: number, mudanca: Partial<CampoNaTela>) =>
+    aoMudar(campos.map((campo) => (campo.chave === chave ? { ...campo, ...mudanca } : campo)));
+  const trocar = (indice: number, outro: number) => {
+    const novos = [...campos];
+    [novos[indice], novos[outro]] = [novos[outro], novos[indice]];
+    aoMudar(novos);
+  };
+
+  return (
+    <GrupoDeCampos
+      nome="campos"
+      rotulo="Ordem dos campos"
+      ajuda="A obra é o código do projeto, e a revisão é sempre R com dois dígitos."
+    >
+      <ol className="divide-y rounded-md border">
+        {campos.map((campo, indice) => {
+          const extra = campo.tipo === "EXTRA";
+          const nome = campo.tipo === "EXTRA" ? campo.nome.trim() || "Campo extra" : NOMES_DOS_CAMPOS[campo.tipo];
+          return (
+            <li key={campo.chave} className="grid gap-2 px-3 py-1.5">
+              <div className="flex items-center gap-1">
+                <span className="w-5 text-xs text-muted-foreground">{indice + 1}</span>
+                <span className="min-w-0 flex-1 wrap-anywhere">{nome}</span>
+                <BotaoDaLinha rotulo={`Subir ${nome}`} desabilitado={indice === 0} aoAcionar={() => trocar(indice, indice - 1)}>
+                  <ArrowUp />
+                </BotaoDaLinha>
+                <BotaoDaLinha
+                  rotulo={`Descer ${nome}`}
+                  desabilitado={indice === campos.length - 1}
+                  aoAcionar={() => trocar(indice, indice + 1)}
+                >
+                  <ArrowDown />
+                </BotaoDaLinha>
+                {extra && (
+                  <BotaoDaLinha
+                    rotulo={`Remover ${nome}`}
+                    aoAcionar={() => {
+                      aoMudar(campos.filter(({ chave }) => chave !== campo.chave));
+                      // O botão some junto com a linha, e o foco se perderia com ele.
+                      adicionar.current?.focus();
+                    }}
+                  >
+                    <Trash2 />
+                  </BotaoDaLinha>
+                )}
+              </div>
+              {extra && (
+                <div className="grid items-start gap-3 pb-2 pl-6 md:grid-cols-2">
+                  <Campo
+                    nome={nomeNaLinha("campos", campo.chave, "nome")}
+                    rotulo="Nome do campo"
+                    ajuda="Por exemplo, Bloco."
+                    autoComplete="off"
+                    // Só o recém-acrescentado está em branco ao aparecer.
+                    autoFocus={campo.nome === ""}
+                    value={campo.nome}
+                    onChange={({ target }) => mudar(campo.chave, { nome: target.value })}
+                  />
+                  <Campo
+                    nome={nomeNaLinha("campos", campo.chave, "codigos")}
+                    rotulo="Códigos aceitos"
+                    ajuda="Separados por vírgula, como A, B."
+                    autoComplete="off"
+                    value={campo.codigos}
+                    onChange={({ target }) => mudar(campo.chave, { codigos: target.value })}
+                  />
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+      <BotaoDeAcrescentar
+        ref={adicionar}
+        desabilitado={cheio}
+        aoAcionar={() => aoMudar([...campos, { chave: proximaChave(campos), tipo: "EXTRA", nome: "", codigos: "" }])}
+      >
+        Adicionar campo extra
+      </BotaoDeAcrescentar>
+      {cheio && <p className="text-xs text-muted-foreground">Limite de {LIMITE_DE_CAMPOS_EXTRAS} campos extras.</p>}
+    </GrupoDeCampos>
+  );
+}
+
+function TiposDeDocumento({
+  tipos,
+  aoMudar,
+}: {
+  tipos: readonly TipoNaTela[];
+  aoMudar: (tipos: readonly TipoNaTela[]) => void;
+}) {
+  const adicionar = useRef<HTMLButtonElement>(null);
+  const mudar = (chave: number, mudanca: Partial<TipoNaTela>) =>
+    aoMudar(tipos.map((tipo) => (tipo.chave === chave ? { ...tipo, ...mudanca } : tipo)));
+
+  return (
+    <GrupoDeCampos nome="tipos" rotulo="Tipos de documento" ajuda="Códigos de 1 a 6 letras maiúsculas ou números.">
+      <ul className="grid gap-2">
+        {tipos.map(({ chave, codigo, nome }, indice) => (
+          <li key={chave} className="grid max-w-130 grid-cols-[6rem_1fr_auto] items-start gap-2">
+            <Campo
+              nome={nomeNaLinha("tipos", chave, "codigo")}
+              rotulo={`Código ${indice + 1}`}
+              autoComplete="off"
+              maxLength={6}
+              value={codigo}
+              onChange={({ target }) => mudar(chave, { codigo: target.value })}
+            />
+            <Campo
+              nome={nomeNaLinha("tipos", chave, "nome")}
+              rotulo={`Tipo ${indice + 1}`}
+              autoComplete="off"
+              value={nome}
+              onChange={({ target }) => mudar(chave, { nome: target.value })}
+            />
+            <div className="pt-5">
+              <BotaoDaLinha
+                rotulo={`Remover o tipo ${nome.trim() || indice + 1}`}
+                aoAcionar={() => {
+                  aoMudar(tipos.filter((tipo) => tipo.chave !== chave));
+                  adicionar.current?.focus();
+                }}
+              >
+                <Trash2 />
+              </BotaoDaLinha>
+            </div>
+          </li>
+        ))}
+      </ul>
+      <BotaoDeAcrescentar
+        ref={adicionar}
+        aoAcionar={() => aoMudar([...tipos, { chave: proximaChave(tipos), codigo: "", nome: "" }])}
+      >
+        Adicionar tipo
+      </BotaoDeAcrescentar>
+    </GrupoDeCampos>
+  );
+}
+
+const BotaoDaLinha = ({
+  rotulo,
+  desabilitado,
+  aoAcionar,
+  children,
+}: {
+  rotulo: string;
+  desabilitado?: boolean;
+  aoAcionar: () => void;
+  children: ReactNode;
+}) => (
+  <Button
+    variant="ghost"
+    size="icon"
+    aria-label={rotulo}
+    disabled={desabilitado}
+    focusableWhenDisabled
+    onClick={aoAcionar}
+    className="size-11 data-disabled:opacity-50 md:size-8"
+  >
+    {children}
+  </Button>
+);
+
+const BotaoDeAcrescentar = ({
+  ref,
+  desabilitado,
+  aoAcionar,
+  children,
+}: {
+  ref: React.Ref<HTMLButtonElement>;
+  desabilitado?: boolean;
+  aoAcionar: () => void;
+  children: ReactNode;
+}) => (
+  <Button
+    ref={ref}
+    variant="outline"
+    disabled={desabilitado}
+    focusableWhenDisabled
+    onClick={aoAcionar}
+    className="h-11 justify-self-start data-disabled:opacity-50 md:h-8"
+  >
+    {children}
+  </Button>
+);

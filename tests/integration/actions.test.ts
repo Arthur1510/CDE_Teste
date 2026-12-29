@@ -6,6 +6,7 @@ import { z } from "zod";
 import { actionAutenticada } from "@/app/_servidor/criar-action";
 import type { ResultadoDaAction } from "@/core/domain/erros";
 import { abrirProjeto, listarPessoas } from "@/core/use-cases/abrir-projeto";
+import { PADRAO_INICIAL } from "@/core/domain/padrao-nomenclatura";
 import { concederAdministrador } from "@/core/use-cases/conceder-administrador";
 import { listarMeusProjetos } from "@/core/use-cases/listar-meus-projetos";
 import type { IUnitOfWork } from "@/core/ports/unit-of-work";
@@ -48,6 +49,8 @@ interface Alvo {
   readonly equipeVaziaId: string;
   readonly disciplinaDaEquipe: string;
   readonly disciplinaLivre: string;
+  /** Todas as do projeto. */
+  readonly disciplinas: readonly string[];
   readonly membroId: string;
   readonly conviteId: string;
 }
@@ -82,6 +85,35 @@ const DE_PROJETO: Record<string, (alvo: Alvo) => unknown> = {
   [`${CONFIGURACOES}#cancelarConvite`]: ({ id, conviteId }) => ({ projetoId: id, conviteId }),
   [`${CONFIGURACOES}#alterarMembro`]: ({ id, membroId }) => ({ projetoId: id, membroId, papel: "OBRA" }),
   [`${CONFIGURACOES}#removerMembro`]: ({ id, membroId }) => ({ projetoId: id, membroId }),
+  [`${CONFIGURACOES}#definirPadrao`]: ({ id }) => ({
+    projetoId: id,
+    versaoBase: 1,
+    definicao: { ...PADRAO_INICIAL, separador: "_" },
+  }),
+  [`${CONFIGURACOES}#definirEstruturaPastas`]: ({ id, disciplinas }) => ({
+    projetoId: id,
+    versaoBase: 1,
+    ordem: "FASE_DISCIPLINA",
+    fasesDaObra: ["EXECUTIVO"],
+    fasesPorDisciplina: disciplinas.map((disciplinaId) => ({ disciplinaId, fases: ["EXECUTIVO"] })),
+  }),
+  [`${CONFIGURACOES}#cadastrarDisciplinas`]: ({ id, equipeId }) => ({
+    projetoId: id,
+    disciplinas: [{ codigo: "GAS", nome: "Gás", equipeId }],
+  }),
+  [`${CONFIGURACOES}#alterarDisciplina`]: ({ id, disciplinaDaEquipe, equipeId }) => ({
+    projetoId: id,
+    disciplinaId: disciplinaDaEquipe,
+    codigo: "CAL",
+    nome: "Cálculo",
+    equipeId,
+  }),
+  // A equipe continua com a que foi cadastrada acima.
+  [`${CONFIGURACOES}#excluirDisciplina`]: ({ id, disciplinaDaEquipe }) => ({
+    projetoId: id,
+    disciplinaId: disciplinaDaEquipe,
+  }),
+  [`${CONFIGURACOES}#testarNome`]: ({ id }) => ({ projetoId: id, nome: "planta.pdf" }),
 };
 
 let provedor: Awaited<ReturnType<typeof provedorLocal>>;
@@ -173,6 +205,7 @@ const alvoInexistente = (id: string): Alvo => ({
   equipeVaziaId: randomUUID(),
   disciplinaDaEquipe: randomUUID(),
   disciplinaLivre: randomUUID(),
+  disciplinas: [randomUUID()],
   membroId: randomUUID(),
   conviteId: randomUUID(),
 });
@@ -191,6 +224,7 @@ async function montarAlvo(codigo: string): Promise<{ alvo: Alvo; projeto: Montag
       equipeVaziaId: vazia.id,
       disciplinaDaEquipe: projeto.disciplinas.EST,
       disciplinaLivre: projeto.disciplinas.PAI,
+      disciplinas: Object.values(projeto.disciplinas),
       membroId,
       conviteId: convite.id,
     },
@@ -235,7 +269,8 @@ describe("actions de projeto por papel (C40)", () => {
       link: expect.stringMatching(/^http:\/\/localhost:3000\/convite\/[\w-]{43}$/),
       validadeEmDias: 7,
     };
-    expect(links).toEqual([{ email: "convite-por-action@exemplo.com", link }, link]);
+    const nomeTestado = { camposEsperados: 6, camposEncontrados: 1, campos: [], documento: null, avisos: [] };
+    expect(links).toEqual([{ email: "convite-por-action@exemplo.com", link }, link, nomeTestado]);
   });
 
   it("quem não é administrador recebe NEGADO ao criar projeto, e ele não é criado", async () => {

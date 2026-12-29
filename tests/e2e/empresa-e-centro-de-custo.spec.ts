@@ -1,9 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
+import { abrirCampo, adicionarCampo, botaoAdicionar, campoDoNome, exemplo, opcaoDoMenu, camposDoNome, tirarDoNome } from "./apoio/nomenclatura";
 import { projetoComCoordenador } from "./apoio/projeto";
 import { sobraNaLargura } from "./apoio/tela";
 
-const exemplo = (page: Page) => page.getByRole("status", { name: "Exemplo" });
-const campos = (page: Page) => page.getByRole("group", { name: "Ordem dos campos" }).getByRole("listitem");
 const empresa = (page: Page) => page.getByLabel("Código da empresa");
 const centro = (page: Page) => page.getByLabel("Número do centro de custo");
 const botao = (page: Page, nome: string) => page.getByRole("button", { name: nome, exact: true });
@@ -19,21 +18,31 @@ test("empresa e centro de custo entram antes da obra, são conferidos no nome e 
   const semOsDois = `${codigo}-ARQ-EX-PL-F001-R00`;
   await expect(exemplo(page)).toHaveText(semOsDois);
 
-  await botao(page, "Adicionar empresa").click();
+  await adicionarCampo(page, "Empresa");
   await expect(empresa(page)).toBeFocused();
   await page.keyboard.type("ABC");
-  await botao(page, "Adicionar centro de custo").click();
+  await adicionarCampo(page, "Centro de custo");
   await expect(centro(page)).toBeFocused();
   await page.keyboard.type("12A");
-  await expect(botao(page, "Adicionar empresa")).toBeDisabled();
-  await expect(botao(page, "Adicionar centro de custo")).toBeDisabled();
+  await botaoAdicionar(page).click();
+  await expect(opcaoDoMenu(page, "Descrição")).toBeVisible();
+  await expect(opcaoDoMenu(page, "Empresa")).toHaveCount(0);
+  await expect(opcaoDoMenu(page, "Centro de custo")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  // O erro está em um campo fechado: ele precisa abrir sozinho.
+  await abrirCampo(page, "Obra");
+  await expect(centro(page)).toBeHidden();
 
   await botao(page, "Salvar padrão").click();
   await expect(centro(page)).toHaveAccessibleDescription(/Use só números, até 12/);
   await expect(centro(page)).toBeFocused();
   await expect(empresa(page)).toHaveValue("ABC");
+  await abrirCampo(page, "Obra");
+  await expect(campoDoNome(page, "Centro de custo")).toHaveAccessibleName(/com erro/);
+  await abrirCampo(page, "Centro de custo");
 
   await centro(page).fill("");
+  await expect(campoDoNome(page, "Centro de custo")).not.toHaveAccessibleName(/com erro/);
   await page.keyboard.insertText("1234567890123");
   await expect(centro(page)).toHaveValue("1234567890123");
   await botao(page, "Salvar padrão").click();
@@ -57,13 +66,14 @@ test("empresa e centro de custo entram antes da obra, são conferidos no nome e 
   expect(await sobraNaLargura(page)).toBe(0);
   await page.setViewportSize({ width: 1280, height: 720 });
 
-  await botao(page, "Remover Empresa").click();
-  await expect(botao(page, "Adicionar empresa")).toBeFocused();
-  await botao(page, "Remover Centro de custo").click();
-  await expect(botao(page, "Adicionar centro de custo")).toBeFocused();
+  await abrirCampo(page, "Empresa");
+  await tirarDoNome(page);
+  await expect(botaoAdicionar(page)).toBeFocused();
+  await abrirCampo(page, "Centro de custo");
+  await tirarDoNome(page);
   await botao(page, "Salvar padrão").click();
   await expect(page.getByText("Versão 3 do padrão.")).toBeVisible();
   await page.reload();
-  await expect(campos(page)).toHaveCount(6);
+  await expect(camposDoNome(page)).toHaveCount(6);
   await expect(exemplo(page)).toHaveText(semOsDois);
 });

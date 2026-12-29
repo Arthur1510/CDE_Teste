@@ -5,11 +5,20 @@ import { CircleCheck, CircleX, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { TituloDoCartao } from "@/components/domain/Cartao";
 import { Campo, Formulario } from "@/components/domain/Formulario";
+import type { ResultadoDaAction } from "@/core/domain/erros";
 import type { DefinicaoAIdentificar, DocumentoLido } from "@/core/domain/padrao-nomenclatura";
 import type { NomeTestado } from "@/core/use-cases/testar-nome";
 import { testarNome } from "../actions";
 
-export function TesteDeNome({ projetoId, definicao }: { projetoId: string; definicao: DefinicaoAIdentificar }) {
+export function TesteDeNome({
+  projetoId,
+  definicao,
+  aoRecusarPadrao,
+}: {
+  projetoId: string;
+  definicao: DefinicaoAIdentificar;
+  aoRecusarPadrao: (resultado: ResultadoDaAction<NomeTestado>) => void;
+}) {
   const [teste, setTeste] = useState<{ padrao: string; leitura: NomeTestado } | null>(null);
   // Sem o `id`, que salvar acrescenta aos campos novos sem mudar a leitura dos nomes.
   const padrao = JSON.stringify(definicao, (chave, valor: unknown) => (chave === "id" ? undefined : valor));
@@ -26,6 +35,7 @@ export function TesteDeNome({ projetoId, definicao }: { projetoId: string; defin
           const resultado = await testarNome({ projetoId, nome, definicao });
           if (resultado.ok || !resultado.erro.campo) return resultado;
           // O campo recusado é do padrão, no outro formulário.
+          aoRecusarPadrao(resultado);
           const mensagem = `Corrija o padrão antes de testar. ${resultado.erro.mensagem}`;
           return { ok: false, erro: { ...resultado.erro, mensagem, campo: undefined } };
         }}

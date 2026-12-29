@@ -1,6 +1,6 @@
 # Contrato de Aceitação — F01: Disciplinas, nomenclatura e fases
 
-- **Status:** aprovado em 2026-12-28; em 2026-12-29, C39 a C49 criados, com o campo Descrição e as pendências do PR #6, e C50 a C54, com Empresa e Centro de custo; C04 revisto e C55 a C57 criados, com o Tipo opcional
+- **Status:** aprovado em 2026-12-28; em 2026-12-29, C39 a C49 criados, com o campo Descrição e as pendências do PR #6, e C50 a C54, com Empresa e Centro de custo; C04 revisto e C55 a C57 criados, com o Tipo opcional; C58 a C60, com a tela em campos clicáveis
 
 > Todo critério precisa de cobertura correspondente e é verificado pelo Avaliador, em contexto isolado, antes do merge.
 > Tipos: `static`, `unit`, `integration` (PGlite), `concorrencia` (PostgreSQL no CI) e `e2e` (modo local). Códigos de erro: os da F00.
@@ -77,5 +77,10 @@
 - [ ] **C56** `[unit]`: sem o tipo, a chave da prancha usa disciplina, folha e campos extras. Se ele voltar, a chave volta a ser a de antes.
 - [ ] **C57** `[e2e]`: o coordenador remove o tipo, e a lista de tipos sai da tela; salva, recarrega, testa um nome sem ele e o traz de volta, depois da fase, com a lista que tinha.
 
-## 9. Critérios Não-Funcionais
+## 9. Tela em campos clicáveis (2026-12-29)
+- [ ] **C58** `[e2e]`: o nome aparece em campos, na ordem e com um valor de exemplo. Escolher um mostra só os ajustes dele, também em 360 px, e os obrigatórios não podem sair do nome. Um erro, ao salvar ou ao testar um nome, abre o campo em que está, que fica marcado até ser editado.
+- [ ] **C59** `[e2e]`: arrastar um campo ou usar os botões de ordem muda a ordem e o exemplo. Pelos botões, funciona só com o teclado. A tela avisa enquanto houver mudança não salva.
+- [ ] **C60** `[e2e]`: um só botão adiciona campos. O menu lista apenas os que ainda não estão no nome, explica o limite de campos extras e, ao fechar, leva o foco ao que falta preencher.
+
+## 10. Critérios Não-Funcionais
 - [ ] **C38** `[static]`: `typecheck`, `lint`, `test:unit`, `test:integration`, `test:e2e` e `build` terminam sem erros. Dos testes da F00, só muda a lista de abas do coordenador.

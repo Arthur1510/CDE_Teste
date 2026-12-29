@@ -530,8 +530,10 @@ export const chaveDaPrancha = ({ disciplina, tipo, folha, extras }: DocumentoLid
   ]);
 
 /** Um nome aceito pelo padrão, com o primeiro código de cada lista. */
-export function exemploDeNome(definicao: DefinicaoAIdentificar, projeto: { obra: string; disciplina: string }): string {
-  const { campos, fases, tipos, folha, separador } = definicao;
+export function exemploPorCampo(
+  { campos, fases, tipos, folha }: DefinicaoAIdentificar,
+  projeto: { obra: string; disciplina: string },
+): readonly string[] {
   const valores: Record<CampoSemConfiguracao, string> = {
     OBRA: projeto.obra,
     DISCIPLINA: projeto.disciplina,
@@ -545,5 +547,8 @@ export function exemploDeNome(definicao: DefinicaoAIdentificar, projeto: { obra:
     if (campo.tipo === "EXTRA") return campo.codigos[0] ?? "";
     return "codigo" in campo ? campo.codigo : valores[campo.tipo];
   };
-  return campos.map(valorDe).join(separador);
+  return campos.map(valorDe);
 }
+
+export const exemploDeNome = (definicao: DefinicaoAIdentificar, projeto: { obra: string; disciplina: string }): string =>
+  exemploPorCampo(definicao, projeto).join(definicao.separador);

@@ -1,4 +1,9 @@
-import type { CampoDoPadrao, DefinicaoAIdentificar, DefinicaoDoPadrao } from "@/core/domain/padrao-nomenclatura";
+import {
+  NOMES_DOS_CAMPOS,
+  type CampoDoPadrao,
+  type DefinicaoAIdentificar,
+  type DefinicaoDoPadrao,
+} from "@/core/domain/padrao-nomenclatura";
 import type { LinhaDaTela } from "../linhas";
 
 export interface CampoNaTela extends LinhaDaTela {
@@ -21,6 +26,18 @@ export interface TipoNaTela extends LinhaDaTela {
 export interface Rascunho extends Pick<DefinicaoDoPadrao, "separador" | "fases" | "folha"> {
   readonly campos: readonly CampoNaTela[];
   readonly tipos: readonly TipoNaTela[];
+}
+
+export const nomeDoCampo = ({ tipo, nome }: CampoNaTela) =>
+  tipo === "EXTRA" ? nome.trim() || "Campo extra" : NOMES_DOS_CAMPOS[tipo];
+
+const CAMPO_DA_LISTA: Readonly<Record<string, CampoDoPadrao["tipo"]>> = { fases: "FASE", folha: "FOLHA", tipos: "TIPO" };
+
+/** A chave do campo do nome em que está o controle com erro, para abri-lo: os outros ficam fechados. */
+export function campoDoControle(controle: string | undefined, campos: readonly CampoNaTela[]): number | undefined {
+  const [lista, chave] = controle?.split(".") ?? [];
+  return campos.find((campo) => (lista === "campos" ? String(campo.chave) === chave : campo.tipo === CAMPO_DA_LISTA[lista]))
+    ?.chave;
 }
 
 const campoNaTela = (campo: CampoDoPadrao, chave: number): CampoNaTela => {

@@ -1,10 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
+import { abrirCampo, adicionarCampo, botaoAdicionar, exemplo, opcaoDoMenu, campoDoNome, camposDoNome, tirarDoNome } from "./apoio/nomenclatura";
 import { projetoComCoordenador } from "./apoio/projeto";
 import { sobraNaLargura } from "./apoio/tela";
 
-const exemplo = (page: Page) => page.getByRole("status", { name: "Exemplo" });
-const campos = (page: Page) => page.getByRole("group", { name: "Ordem dos campos" }).getByRole("listitem");
-const adicionarDescricao = (page: Page) => page.getByRole("button", { name: "Adicionar descrição" });
 const botaoSalvar = (page: Page) => page.getByRole("button", { name: "Salvar padrão" });
 const versao = (page: Page, numero: number) => page.getByText(`Versão ${numero} do padrão.`);
 
@@ -35,17 +33,23 @@ test("a descrição entra no padrão, muda sem mudar o documento e pode sair (C4
   const semDescricao = `${codigo}-ARQ-EX-PL-F001-R00`;
   const documento = `${codigo}-ARQ-EX-PL-F001`;
   await expect(exemplo(page)).toHaveText(semDescricao);
-  await expect(campos(page)).toHaveCount(6);
+  await expect(camposDoNome(page)).toHaveCount(6);
 
-  await adicionarDescricao(page).click();
-  await expect(campos(page)).toHaveCount(7);
-  await expect(campos(page).last()).toContainText("Texto livre e opcional. Não identifica o documento");
-  await expect(adicionarDescricao(page)).toBeDisabled();
+  await adicionarCampo(page, "Descrição");
+  await expect(camposDoNome(page)).toHaveCount(7);
+  await expect(camposDoNome(page).last()).toContainText("Descrição");
+  await expect(campoDoNome(page, "Descrição")).toBeFocused();
+  await expect(page.getByRole("region", { name: "Descrição" })).toContainText("Texto livre e opcional. Não identifica o documento");
+  await botaoAdicionar(page).click();
+  await expect(opcaoDoMenu(page, "Empresa")).toBeVisible();
+  await expect(opcaoDoMenu(page, "Descrição")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(botaoAdicionar(page)).toBeFocused();
   await expect(exemplo(page)).toHaveText(`${semDescricao}-Planta baixa`);
 
-  await page.getByRole("button", { name: "Subir Descrição" }).click();
+  await page.getByRole("button", { name: "Mover Descrição para antes" }).click();
   await expect(exemplo(page)).toHaveText(`${documento}-Planta baixa-R00`);
-  await page.getByRole("button", { name: "Descer Descrição" }).click();
+  await page.getByRole("button", { name: "Mover Descrição para depois" }).click();
   await botaoSalvar(page).click();
   await expect(versao(page, 2)).toBeVisible();
   await page.reload();
@@ -69,12 +73,13 @@ test("a descrição entra no padrão, muda sem mudar o documento e pode sair (C4
   expect(await sobraNaLargura(page)).toBe(0);
   await page.setViewportSize({ width: 1280, height: 720 });
 
-  await page.getByRole("button", { name: "Remover Descrição" }).click();
-  await expect(adicionarDescricao(page)).toBeFocused();
+  await abrirCampo(page, "Descrição");
+  await tirarDoNome(page);
+  await expect(botaoAdicionar(page)).toBeFocused();
   await botaoSalvar(page).click();
   await expect(versao(page, 3)).toBeVisible();
   await page.reload();
-  await expect(campos(page)).toHaveCount(6);
+  await expect(camposDoNome(page)).toHaveCount(6);
   await expect(exemplo(page)).toHaveText(semDescricao);
   await testarNome(page, `${semDescricao}-Planta baixa`);
   await expect(page.getByText("O padrão tem 6 campos, e este nome tem 7.")).toBeVisible();
@@ -85,7 +90,7 @@ test("o que se edita durante o salvamento continua na tela e é salvo em seguida
 }) => {
   const { coordenador: page, codigo, em } = await projetoComCoordenador(browser);
   await page.goto(em("configuracoes/nomenclatura"));
-  await page.getByRole("button", { name: "Adicionar campo extra" }).click();
+  await adicionarCampo(page, "Campo extra");
   await page.getByLabel("Nome do campo").fill("Bloco");
   await page.getByLabel("Códigos aceitos").fill("A,B");
 
@@ -93,8 +98,9 @@ test("o que se edita durante o salvamento continua na tela e é salvo em seguida
   await botaoSalvar(page).click();
   await gravado;
   await page.getByLabel("Nome do campo").fill("Torre");
+  await abrirCampo(page, "Fase");
   await page.getByLabel("Executivo", { exact: true }).fill("XE");
-  await adicionarDescricao(page).click();
+  await adicionarCampo(page, "Descrição");
   liberar();
   await expect(versao(page, 2)).toBeVisible();
   await expect(botaoSalvar(page)).toBeEnabled();

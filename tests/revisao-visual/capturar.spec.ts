@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { abrirCampo, adicionarCampo, tirarDoNome } from "../e2e/apoio/nomenclatura";
 import { abrirDaLista, entrarComo, PROJETO_SEMEADO } from "../e2e/apoio/projeto";
 
 const PASTA = ".local/revisao-visual";
@@ -42,22 +43,25 @@ const DO_PROJETO: readonly TelaCapturada[] = [
   {
     nome: "nomenclatura-sem-tipo",
     caminho: "configuracoes/nomenclatura",
-    preparar: (page) => page.getByRole("button", { name: "Remover Tipo", exact: true }).click(),
+    preparar: async (page) => {
+      await abrirCampo(page, "Tipo");
+      await tirarDoNome(page);
+    },
   },
   {
     nome: "nomenclatura-empresa",
     caminho: "configuracoes/nomenclatura",
     preparar: async (page) => {
-      await page.getByRole("button", { name: "Adicionar empresa" }).click();
+      await adicionarCampo(page, "Empresa");
       await page.getByLabel("Código da empresa").fill("ABC");
-      await page.getByRole("button", { name: "Adicionar centro de custo" }).click();
+      await adicionarCampo(page, "Centro de custo");
       await page.getByLabel("Número do centro de custo").fill("10234");
     },
   },
   {
     nome: "nomenclatura-descricao",
     caminho: "configuracoes/nomenclatura",
-    preparar: (page) => page.getByRole("button", { name: "Adicionar descrição" }).click(),
+    preparar: (page) => adicionarCampo(page, "Descrição"),
   },
   { nome: "pastas", caminho: "configuracoes/pastas", comMenuAberto: true },
 ];
@@ -188,17 +192,23 @@ test.describe("situações, em 1440 px", () => {
       pessoa: "Coordenador",
       caminho: "configuracoes/nomenclatura",
       preparar: async (page) => {
-        await page.getByRole("button", { name: "Adicionar descrição" }).click();
+        await adicionarCampo(page, "Descrição");
         await page.getByLabel("Nome do arquivo").fill("RIA-ARQ-EX-PL-F001-R01-Planta baixa do térreo - setor A.pdf");
         await enviar(page, "Testar nome");
         await expect(page.getByText("Nome aceito")).toBeVisible();
       },
     },
     {
-      nome: "nomenclatura-fim",
+      nome: "nomenclatura-tipos",
       pessoa: "Coordenador",
       caminho: "configuracoes/nomenclatura",
-      preparar: (page) => page.getByRole("button", { name: /^Remover o tipo/ }).last().focus(),
+      preparar: (page) => abrirCampo(page, "Tipo"),
+    },
+    {
+      nome: "nomenclatura-menu",
+      pessoa: "Coordenador",
+      caminho: "configuracoes/nomenclatura",
+      preparar: (page) => page.getByRole("button", { name: "Adicionar campo" }).click(),
     },
   ];
 

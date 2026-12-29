@@ -91,6 +91,7 @@ Disciplina (ARQ) ───┼─▶ Nome do arquivo  RIA-ARQ-EX-PL-F001-R00 (F01
 - **Padrão inicial:** `OBRA-ARQ-EX-PL-FXXX-RXX`; fases `EP`, `AP`, `LG`, `PE`, `EX`; tipos `PL` Planta, `CT` Corte, `FA` Fachada, `DT` Detalhe, `MD` Memorial descritivo, `LM` Lista de materiais e `MO` Modelo.
 - **Leitura:** ignora a extensão (letras e números depois do último ponto, com ao menos uma letra) e não diferencia maiúsculas, salvo na descrição, que é guardada como foi escrita. Os campos antes da descrição são lidos do início do nome, e os seguintes, do fim; o que sobra é a descrição. Se a quantidade de campos não bater, diz quantos eram esperados e quantos vieram. Senão, avalia **todos** os campos e devolve um resultado para cada um.
 - **Limites:** até 100 tipos e 100 códigos por campo extra.
+- **Na tela, cada campo do nome é um bloco clicável,** com um valor de exemplo. Escolher um abre só os ajustes dele: ordem, códigos e, se for opcional, tirá-lo do nome. A ordem muda arrastando ou pelos botões, e um só menu acrescenta os campos que ainda não estão no nome.
 - **Teste de nome:** usa o que está na tela, mesmo antes de salvar. Avisa também se a fase não está prevista para a disciplina ou se a disciplina está sem equipe. Não grava nada.
 - **Versões:** salvar uma mudança cria a versão seguinte; as anteriores nunca mudam. Salvar sem mudança não cria versão.
 
@@ -151,6 +152,7 @@ Cadastrar ou excluir disciplina também avança a `versao` da estrutura, para qu
 11. **Conflito em Disciplinas e Equipes pelos valores de origem** (2026-12-29). O painel envia o que mostrava ao abrir; se o banco já tem outra coisa, a resposta é `CONFLITO`. *Descartado:* coluna de versão, que exigiria migração para o mesmo efeito.
 12. **Empresa e centro de custo como campos próprios** (2026-12-29). Um campo extra com um só código faria quase o mesmo, mas entraria na chave da prancha: incluí-lo ou corrigi-lo desligaria as folhas já enviadas. Também gastaria duas das três vagas e limitaria o número a 6 dígitos.
 13. **Tipo opcional** (2026-12-29). Deixou de ser obrigatório a pedido do usuário. *Trade-off:* ele participa da chave da prancha, então tirá-lo ou trazê-lo de volta com documentos enviados desligaria as folhas; ver o compromisso da F02.
+14. **Campos clicáveis, no lugar da lista de campos** (2026-12-29). Com os campos opcionais, a lista chegou a cinco botões de adicionar e até três por linha, e os códigos ficavam longe do campo. *Descartado:* uma biblioteca de arrastar; o recurso do navegador basta, e os botões de ordem atendem teclado e toque.
 
 ### O que fica combinado para as próximas features
 

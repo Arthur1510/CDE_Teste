@@ -48,3 +48,7 @@
 ## Estágio 9 — Tipo opcional (mesma branch)
 - [x] Domínio, tela e teste de nome sem o tipo.
 - [x] **Checkpoint:** C55 a C57, com avaliador isolado.
+
+## Estágio 10 — Tela em campos clicáveis (mesma branch)
+- [x] Campos do nome, ajustes do campo aberto e menu de adicionar.
+- [x] **Checkpoint:** C58 a C60, com revisão visual e avaliador isolado.

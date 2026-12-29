@@ -160,7 +160,7 @@ Ao abrir uma pasta, as subpastas vêm primeiro, com a contagem de documentos por
 
 **Acesso à pasta.** Painel lateral aberto pela coordenação em uma disciplina, fase ou subpasta. Mostra, nesta ordem: o que cada papel já vê, quem recebeu liberação (o que vê a mais e até quando) e o formulário de nova liberação. Ao mover um documento, o retorno diz quem ganha e quem perde acesso.
 
-**Página do documento.** Cabeçalho com voltar para a pasta, código, título, seletor de revisão, estado, vigência e ações; abaixo dele, as outras fases da mesma prancha. A prancha ocupa a esquerda, com zoom; o painel de 420 px à direita tem as abas Apontamentos (RFIs, para a obra; ausente para o leitor), Revisões e Histórico. Ressalvas, o alerta de apontamentos em aberto (para quem decide) e o que mudou na revisão ficam acima das abas. Formulários abrem no próprio painel, sem cobrir a prancha.
+**Página do documento.** Cabeçalho com voltar para a pasta, código, título, seletor de revisão, estado, vigência e ações; abaixo dele, as outras fases da mesma prancha. A prancha ocupa a esquerda, com zoom; o painel de 420 px à direita tem as abas Apontamentos (RFIs, para a obra; ausente para o leitor), Revisões e Histórico. Ressalvas, o alerta de apontamentos em aberto (para quem decide) e o que mudou na revisão ficam acima das abas. Formulários abrem no próprio painel, sem cobrir a prancha. Na F04, os apontamentos com ponto marcado aparecem sobre ela; marca e item da aba Apontamentos se destacam juntos. Marcar é opcional: pavimento e local em texto bastam, também para quem usa só o teclado.
 
 **Compartilhar uma revisão.** Formulário no painel: o que mudou (opcional) e um bloco por apontamento em aberto, com título, quem vê e o destino. Ao escolher "Levar para as equipes", aparece "Quem deve resolver". O texto diz que nada ali impede compartilhar e que levar para as equipes não tem volta.
 
@@ -205,7 +205,7 @@ Obra e cliente consultam pelo celular. **Entrar, criar conta e aceitar convite, 
 | `FileDropzone` | Área de soltar, usada em Enviar e Verificar arquivo |
 | `IndicadorCard`, `GraficoCard` | Cartões do Painel; o segundo traz título, período, legenda e "Ver em tabela" |
 | `HistoricoRevisoes` | Linha do tempo de revisões e versões internas |
-| `PranchaViewer` | PDF com zoom; sem PDF, mostra os dados do arquivo e o botão de baixar |
+| `PranchaViewer` | PDF com zoom e, na F04, as marcas dos apontamentos; sem PDF, mostra os dados do arquivo e o botão de baixar |
 | `FasesDaPrancha` | Atalhos para a mesma prancha em outras fases visíveis |
 | `ApontamentoCard`, `ApontamentoDetalhe`, `ApontamentoForm` | Servem a apontamentos e RFIs; o tipo define os campos |
 | `AcessoPastaPanel` | Quem vê a pasta e novas liberações |

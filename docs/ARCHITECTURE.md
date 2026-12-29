@@ -64,7 +64,7 @@ Termos do domínio em português sem acento, como no PRD (`Revisao`, `COMPARTILH
 | `Arquivo` | Entidade imutável | Formato, tamanho, SHA-256, chave no storage e versão interna |
 | `Envio` | Entidade | Reserva de upload: `AGUARDANDO`, `CONFIRMADO`, `RECUSADO` ou `EXPIRADO` |
 | `Submissao` | Entidade | Pedido de `COMPARTILHAMENTO` ou `PUBLICACAO`: `PENDENTE`, `APROVADA`, `DEVOLVIDA` ou `CANCELADA`. Guarda quem decidiu e, só em publicação aprovada, as ressalvas |
-| `Apontamento` | Entidade, union por `tipo`: `PROJETO` ou `RFI` (ADR-010) | Comum: revisão de origem, responsável, prazo, prioridade, pavimento, local, status, comentários e imagens. `PROJETO`: visibilidade (`INTERNO` ou `EQUIPES`), documentos relacionados, documento da fase seguinte e revisão em que foi resolvido. `RFI`: número no projeto e serviço parado. As imagens usam o upload em 2 fases e só são vistas por quem vê o apontamento |
+| `Apontamento` | Entidade, union por `tipo`: `PROJETO` ou `RFI` (ADR-010) | Comum: revisão de origem, responsável, prazo, prioridade, pavimento, local, posição opcional em um arquivo (ADR-012), status, comentários e imagens. `PROJETO`: visibilidade (`INTERNO` ou `EQUIPES`), documentos relacionados, documento da fase seguinte e revisão em que foi resolvido. `RFI`: número no projeto e serviço parado. As imagens usam o upload em 2 fases e só são vistas por quem vê o apontamento |
 | `EventoDeDominio` | Union type | Fatos que alimentam auditoria e notificações (ADR-005) |
 | `policies.ts` | Políticas puras | Permissões, transições, visibilidade e `allowedActions` |
 
@@ -247,6 +247,17 @@ Conferido na documentação oficial em 2026-12-26. Os limites usados pelo sistem
 - **Decisão:** `adminGeral` é uma marca do `Usuario`, não um valor de `papel`. Ela só entra nas políticas de criar projeto e de gerir nome, equipes, membros e convites. `escopoDeVisibilidade` não a recebe como argumento, então ela não pode ampliar o que se vê. A marca é concedida por script, com registro na auditoria.
 - **Descartado:** quinto papel `ADMIN`, que obrigaria todas as regras de documento a tratá-lo; administrador como coordenador automático de todos os projetos.
 - **Trade-off aceito:** o administrador pode se tornar coordenador de qualquer projeto e, assim, ver o conteúdo. O sistema não impede, mas registra.
+
+### ADR-012: Posição do apontamento em formato próprio, para PDF e 3D
+- **Contexto:** o apontamento precisa indicar o ponto exato na prancha (F04) e, na v2, no modelo 3D. Gravar o que a biblioteca de visualização produz prenderia os dados a ela.
+- **Decisão:** a posição é opcional, um value object de `core/domain/`, em *discriminated union* por `tipo`:
+  - `PRANCHA` (F04): arquivo, página e `x`, `y` como fração de 0 a 1 da página visível, já na rotação em que ela é exibida, a partir do canto superior esquerdo. Não depende de zoom, de tela nem de biblioteca.
+  - `MODELO` (v2, só previsto): arquivo IFC, `GlobalId` dos elementos, ponto e câmera, com os conceitos do BCF, o formato aberto da buildingSMART para trocar apontamentos BIM. Os detalhes ficam para a spec do visualizador.
+- **Ligada ao arquivo, não ao documento:** o arquivo é imutável, então a marca nunca sai do lugar. Ele precisa ser da revisão de origem do apontamento.
+- **Visibilidade:** quem não pode ver o arquivo não recebe a posição, nem a indicação de que ela existe. É o caso da marca feita em uma versão interna, em um apontamento depois levado para as equipes.
+- **Bibliotecas de visualização:** cada uma é importada por um só módulo de `src/components/`, que converte entre as coordenadas dela e as nossas. Não há porta: desenhar é apresentação, e nenhum caso de uso depende disso.
+- **Descartado:** gravar a marca dentro do PDF, que alteraria um arquivo imutável; coordenadas em pixels ou no formato da biblioteca; criar já as colunas do 3D, sem um visualizador que as teste.
+- **Trade-off aceito:** a marca não acompanha a nova revisão. No 3D isso poderá mudar, se o `GlobalId` se mantiver entre as exportações.
 
 ---
 

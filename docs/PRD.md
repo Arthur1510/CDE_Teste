@@ -1,6 +1,6 @@
 # PRD — CDE (Ambiente Comum de Dados) / MVP
 
-- **Versão:** 0.5 (MVP)
+- **Versão:** 0.6 (MVP)
 - **Status:** Aprovado
 - **Data:** 2026-12-29
 - **Referência navegável:** `docs/prototipos/cde-navegavel.html` (botão "Passo a passo")
@@ -26,8 +26,8 @@
 | Envio em lote, com correção de nomes na própria tela | Sincronização com pasta local; plugins para Revit/AutoCAD |
 | Pastas por estado, com a estrutura geral da coordenação e subpastas livres das equipes; liberação de acesso por pasta | Listas por local da obra ou outro critério, reunindo documentos de várias disciplinas |
 | Estados WIP, Compartilhado, Publicado e Arquivado, com aprovação e publicação com ressalvas | Aprovação por líder de equipe ou em várias etapas |
-| Página do documento, com o PDF, os apontamentos, as revisões e o histórico | Marcação sobre PDF; visualizador IFC; *clash detection* |
-| Apontamentos internos ou para todas as equipes, com imagens; avisam na aprovação, sem travá-la | Apontamento que impede a publicação; marcar como "aguardando outra equipe" |
+| Página do documento, com o PDF, os apontamentos, as revisões e o histórico | Visualizador IFC, com apontamentos marcados no modelo 3D; desenho livre sobre o PDF (nuvem, seta, cota); *clash detection* |
+| Apontamentos internos ou para todas as equipes, com imagens e um ponto marcado no PDF; avisam na aprovação, sem travá-la | Apontamento que impede a publicação; marcar como "aguardando outra equipe" |
 | RFIs: perguntas da obra sobre as pranchas publicadas | RFI aberto pelo cliente; modelo de RFI configurável |
 | Notificações no sistema e resumo por e-mail | App móvel; integração com mensageiros |
 | Selo de vigência, link permanente e "Verificar arquivo" | QR code no carimbo |
@@ -239,6 +239,7 @@ A **fase** diz quanto o projeto amadureceu e muda poucas vezes, em uma entrega. 
   - Status (`ABERTO`, `EM_ANDAMENTO`, `RESOLVIDO`, `ENCERRADO`) e comentários.
   - "Criar e adicionar outro" mantém documento, pavimento e responsável.
   - **Localização:** pavimento escolhido em uma lista ou digitado e local em texto livre (ex.: "Shaft da cozinha").
+  - **Ponto na prancha (opcional):** ao criar ou depois, a pessoa marca no PDF onde está o problema. Escolher a marca abre o apontamento, e o apontamento leva à marca. Ela pertence ao arquivo em que foi feita e não passa para a nova revisão, em que o desenho pode ter mudado. Só aparece para quem pode ver o apontamento **e** aquele arquivo.
   - **Prioridade:** `BAIXA`, `MEDIA` (padrão) ou `ALTA`.
   - **Imagens:** várias por apontamento, coladas com Ctrl+V ou escolhidas no computador, na criação ou depois.
   - A lista alterna entre cards (padrão) e tabela, com os mesmos filtros; abrir um item mostra suas imagens ao lado.
@@ -325,5 +326,6 @@ O texto acima já adota a coluna do meio. Mudar qualquer uma delas altera a spec
 | Questão | Adotado neste documento | Confirmar até |
 | :--- | :--- | :--- |
 | Como os RFIs entram no painel? | Ainda sem regra; no protótipo, somam com os apontamentos. Sugestão: indicador próprio, porque RFI atrasado pode parar a obra | Spec da F08 |
+| A obra também pode marcar o ponto na prancha ao abrir um RFI? | Ainda sem regra. Sugestão: sim, porque o RFI já nasce de uma prancha e usa a mesma base do apontamento | Spec da F08 |
 | Quem encerra o RFI? | A obra e a coordenação | Spec da F08 |
 | Os projetistas veem todos os RFIs? | Sim; só a equipe da disciplina, o responsável e a coordenação respondem | Spec da F08 |

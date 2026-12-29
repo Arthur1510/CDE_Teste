@@ -54,13 +54,13 @@ Termos do domínio em português sem acento, como no PRD (`Revisao`, `COMPARTILH
 | `Equipe` | Entidade | Tem uma ou mais disciplinas, que definem o que ela pode enviar |
 | `Membro` | Entidade | Liga pessoa e projeto, com um papel. `PROJETISTA` tem equipe; `COORDENADOR`, `OBRA` e `LEITOR` não têm. O último `COORDENADOR` não pode sair nem mudar de papel |
 | `Convite` | Entidade | E-mail, papel e equipe fixos, uso único, com validade; guarda só o hash do token. Um pendente por e-mail em cada projeto (ADR-006) |
-| `PadraoNomenclatura` | Entidade versionada | Campos, separador e códigos. Cada documento registra a versão usada, por isso mudanças não o invalidam |
+| `PadraoNomenclatura` | Entidade versionada | Campos, separador e códigos. A descrição, opcional, é só metadado; os campos extras têm identificador fixo, e o nome deles é um rótulo. Cada documento registra a versão usada, por isso mudanças não o invalidam |
 | `EstruturaPastas` | Value object do projeto | Ordem dos níveis (disciplina e fase), fases previstas por disciplina e fases que a obra recebe |
 | `Pasta` | Entidade | Subpasta de um par disciplina + fase, com pasta-mãe opcional do mesmo par. Os níveis gerais não são gravados: estado deriva da revisão; disciplina e fase, do código |
 | `LiberacaoPasta` | Entidade | Disciplina, fase e subpasta (as duas últimas opcionais), equipe **ou** membro, estados a mais (`WIP`, `COMPARTILHADO`), validade opcional e quem liberou. Remover encerra a liberação, sem apagar o registro (ADR-009) |
 | `CodigoDocumento`, `CodigoRevisao` | Value objects | Leitura e montagem do nome; ordem e próximo `RXX` |
-| `Documento` | Raiz de agregado | Código sem revisão, equipe autora e subpasta opcional. Calcula o `RXX` esperado e a chave que o reconhece em outras fases (disciplina, tipo, folha e campos extras) |
-| `Revisao` | Entidade do agregado | Estado, versão interna atual, arquivos e o texto opcional do que mudou, congelado na submissão |
+| `Documento` | Raiz de agregado | Código sem revisão, equipe autora e subpasta opcional. Calcula o `RXX` esperado e a chave que o reconhece em outras fases (disciplina, tipo, folha e campos extras), nunca com a descrição |
+| `Revisao` | Entidade do agregado | Estado, versão interna atual, descrição lida do nome, arquivos e o texto opcional do que mudou, congelado na submissão |
 | `Arquivo` | Entidade imutável | Formato, tamanho, SHA-256, chave no storage e versão interna |
 | `Envio` | Entidade | Reserva de upload: `AGUARDANDO`, `CONFIRMADO`, `RECUSADO` ou `EXPIRADO` |
 | `Submissao` | Entidade | Pedido de `COMPARTILHAMENTO` ou `PUBLICACAO`: `PENDENTE`, `APROVADA`, `DEVOLVIDA` ou `CANCELADA`. Guarda quem decidiu e, só em publicação aprovada, as ressalvas |

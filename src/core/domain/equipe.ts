@@ -42,6 +42,26 @@ export function atribuirDisciplinas(dados: {
     .map((d) => ({ ...d, equipeId: escolhidas.has(d.id) ? equipe.id : null }));
 }
 
+/** O que o painel mostrava ao abrir. */
+export interface OrigemDaEquipe {
+  readonly nome: string;
+  /** O `id` de cada disciplina da equipe, em qualquer ordem. */
+  readonly disciplinas: readonly string[];
+}
+
+/** `atual` e `disciplinasDoProjeto` precisam ter sido lidas depois de `IProjetoRepository.bloquear`. */
+export function conferirOrigemDaEquipe(
+  atual: Equipe,
+  disciplinasDoProjeto: readonly Disciplina[],
+  origem: OrigemDaEquipe,
+): void {
+  const daOrigem = new Set(origem.disciplinas);
+  const daEquipe = new Set(disciplinasDoProjeto.filter(({ equipeId }) => equipeId === atual.id).map(({ id }) => id));
+  if (atual.nome !== origem.nome || daEquipe.symmetricDifference(daOrigem).size > 0) {
+    throw conflito("Outra pessoa mudou esta equipe ou as disciplinas dela. Recarregue a página para ver a versão atual.");
+  }
+}
+
 export interface DivisaoDoProjeto {
   readonly disciplinasDoProjeto: readonly Disciplina[];
   readonly equipesDoProjeto: readonly Equipe[];

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  conferirOrigemDaDisciplina,
   DISCIPLINAS_PADRAO,
   editarDisciplina,
   lerCodigoDaDisciplina,
@@ -103,4 +104,22 @@ describe("a última disciplina de uma equipe (C03)", () => {
     expect(editar(ARQ, "eq-arq")).toEqual({ ...ARQ, nome: "Novo nome" });
     expect(() => editar(ELE, "eq-de-outro-projeto")).toThrow(erro("NAO_ENCONTRADO"));
   });
+});
+
+describe("edição a partir de um painel desatualizado (C46)", () => {
+  const origem = { codigo: "ARQ", nome: "ARQ", equipeId: "eq-arq" };
+
+  it("aceita se código, nome e equipe ainda são os que o painel mostrava", () => {
+    expect(() => conferirOrigemDaDisciplina(ARQ, origem)).not.toThrow();
+    expect(() => conferirOrigemDaDisciplina(ELE, { codigo: "ELE", nome: "ELE", equipeId: null })).not.toThrow();
+  });
+
+  it.each([{ codigo: "ARN" }, { nome: "Outro nome" }, { equipeId: "eq-est" }, { equipeId: null }])(
+    "é CONFLITO, sem campo, se o painel mostrava %j",
+    (mudanca) => {
+      expect(() => conferirOrigemDaDisciplina(ARQ, { ...origem, ...mudanca })).toThrow(
+        erro("CONFLITO", undefined, /Outra pessoa mudou esta disciplina/),
+      );
+    },
+  );
 });

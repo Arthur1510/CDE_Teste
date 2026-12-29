@@ -139,9 +139,13 @@ function PainelDaEquipe({
 }) {
   const router = useRouter();
   const [excluindo, setExcluindo] = useState(false);
-  const [escolhidas, setEscolhidas] = useState<readonly string[]>(() =>
-    equipe ? disciplinas.filter((d) => d.equipe?.id === equipe.id).map(({ id }) => id) : [],
-  );
+  // O painel fica com o que mostrava ao abrir: se acompanhasse as props, salvar desfaria sem aviso a mudança de outra pessoa.
+  const [origem] = useState(() => ({
+    nome: equipe?.nome ?? "",
+    disciplinas: equipe ? disciplinas.filter((d) => d.equipe?.id === equipe.id).map(({ id }) => id) : [],
+  }));
+  const [escolhidas, setEscolhidas] = useState<readonly string[]>(origem.disciplinas);
+  const [recemDesmarcada, setRecemDesmarcada] = useState<string | null>(null);
   const concluir = (aviso: string) => {
     toast.success(aviso);
     router.refresh();
@@ -153,25 +157,43 @@ function PainelDaEquipe({
       {(!equipe || equipe.acoes.alterar.permitida) && (
         <Formulario
           rotulo={equipe ? "Salvar" : "Criar equipe"}
-          enviar={({ nome }) => {
-            const dados = { projetoId, nome, disciplinas: [...escolhidas] };
-            return equipe ? alterarEquipe({ ...dados, equipeId: equipe.id }) : criarEquipe(dados);
+          enviar={async ({ nome }) => {
+            // A que outra pessoa excluiu já não tem caixa para desmarcar.
+            const existentes = escolhidas.filter((id) => disciplinas.some((d) => d.id === id));
+            const dados = { projetoId, nome, disciplinas: existentes };
+            const resultado = await (equipe
+              ? alterarEquipe({ ...dados, equipeId: equipe.id, origem })
+              : criarEquipe(dados));
+            // Para que a lista e o painel mostrem o que a outra pessoa salvou. Em uma equipe existente, "não encontrado"
+            // pode ser ela mesma: atualizar fecharia o painel sem que o erro fosse lido.
+            const atualizar = equipe ? ["CONFLITO"] : ["CONFLITO", "NAO_ENCONTRADO"];
+            if (!resultado.ok && atualizar.includes(resultado.erro.codigo)) router.refresh();
+            return resultado;
           }}
           aoConcluir={() => concluir(equipe ? "Equipe salva" : "Equipe criada")}
         >
-          <Campo nome="nome" rotulo="Nome" autoComplete="off" defaultValue={equipe?.nome} required />
+          <Campo nome="nome" rotulo="Nome" autoComplete="off" defaultValue={origem.nome} required />
           <GrupoDeCampos nome="disciplinas" rotulo="Disciplinas" ajuda="Cada disciplina pertence a uma só equipe.">
             {disciplinas.map(({ id, codigo, nome, equipe: dona }) => {
               const deOutra = dona !== null && dona.id !== equipe?.id;
+              const marcada = escolhidas.includes(id);
+              // A marcada que outra equipe recebeu depois ainda precisa poder ser desmarcada.
+              const bloqueada = deOutra && !marcada;
+              // `disabled` tiraria o foco de quem acabou de desmarcá-la: até o foco sair, só `aria-disabled`.
+              const manterFoco = id === recemDesmarcada;
               return (
                 <label key={id} className="flex min-h-11 items-center gap-2 md:min-h-8">
                   <input
                     type="checkbox"
-                    disabled={deOutra}
-                    checked={escolhidas.includes(id)}
-                    onChange={({ target }) =>
-                      setEscolhidas((atuais) => (target.checked ? [...atuais, id] : atuais.filter((d) => d !== id)))
-                    }
+                    disabled={bloqueada && !manterFoco}
+                    aria-disabled={bloqueada}
+                    checked={marcada}
+                    onChange={() => {
+                      if (bloqueada) return;
+                      setEscolhidas((atuais) => (marcada ? atuais.filter((d) => d !== id) : [...atuais, id]));
+                      setRecemDesmarcada(marcada ? id : null);
+                    }}
+                    onBlur={() => setRecemDesmarcada(null)}
                     className="size-4.5 shrink-0 accent-primary"
                   />
                   <span className="font-mono text-xs">{codigo}</span>

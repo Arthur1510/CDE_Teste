@@ -1,5 +1,12 @@
 import type { Disciplina } from "@/core/domain/disciplina";
-import { atribuirDisciplinas, conferirExclusaoDaEquipe, novaEquipe, type Equipe } from "@/core/domain/equipe";
+import {
+  atribuirDisciplinas,
+  conferirExclusaoDaEquipe,
+  conferirOrigemDaEquipe,
+  novaEquipe,
+  type Equipe,
+  type OrigemDaEquipe,
+} from "@/core/domain/equipe";
 import { naoEncontrado } from "@/core/domain/erros";
 import { equipeAlterada, equipeCriada, equipeExcluida } from "@/core/domain/eventos";
 import { lerNome } from "@/core/domain/nome";
@@ -51,13 +58,20 @@ export const criarEquipe = (
 /** Nome e disciplinas juntos: `disciplinas` é a lista completa, e as que saírem dela ficam livres. */
 export const alterarEquipe = (
   contexto: Contexto,
-  dados: { projetoId: string; equipeId: string; nome: string; disciplinas: readonly string[] },
+  dados: {
+    projetoId: string;
+    equipeId: string;
+    nome: string;
+    disciplinas: readonly string[];
+    origem: OrigemDaEquipe;
+  },
 ): Promise<Equipe> =>
   contexto.unitOfWork.run(async (repositorios) => {
     const { projeto, usuario } = await gerirProjeto(repositorios, contexto, dados.projetoId);
     const antes = await exigirEquipe(repositorios, projeto.id, dados.equipeId);
-    const equipe = { ...antes, nome: lerNome(dados.nome) };
     const disciplinasDeAntes = await repositorios.projetos.disciplinas(projeto.id);
+    conferirOrigemDaEquipe(antes, disciplinasDeAntes, dados.origem);
+    const equipe = { ...antes, nome: lerNome(dados.nome) };
     const { mudou, disciplinasDoProjeto } = await salvarComDisciplinas(
       repositorios,
       equipe,

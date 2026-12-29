@@ -13,17 +13,25 @@ import {
   SEPARADORES,
 } from "@/core/domain/padrao-nomenclatura";
 import { nomeNaLinha } from "../linhas";
-import { proximaChave, type CampoNaTela, type Rascunho, type TipoNaTela } from "./rascunho";
+import { novaChave, type CampoNaTela, type Rascunho, type TipoNaTela } from "./rascunho";
 
 const NOMES_DOS_SEPARADORES = { "-": "Hífen (-)", _: "Sublinhado (_)" } as const;
 
-type AoMudar = (mudanca: Partial<Rascunho>) => void;
+/** Recebe o rascunho atual: partir do que foi desenhado desfaria o `id` que um salvamento acabou de trazer. */
+type AoMudar<T, Mudanca = T> = (mudar: (atual: T) => Mudanca) => void;
 
-export function CamposDoPadrao({ rascunho, aoMudar }: { rascunho: Rascunho; aoMudar: AoMudar }) {
+export function CamposDoPadrao({
+  rascunho,
+  aoMudar: mudarRascunho,
+}: {
+  rascunho: Rascunho;
+  aoMudar: AoMudar<Rascunho, Partial<Rascunho>>;
+}) {
+  const aoMudar = (mudanca: Partial<Rascunho>) => mudarRascunho(() => mudanca);
   const { separador, fases, folha } = rascunho;
   return (
     <div className="grid min-w-0 grid-cols-1 gap-4">
-      <OrdemDosCampos campos={rascunho.campos} aoMudar={(campos) => aoMudar({ campos })} />
+      <OrdemDosCampos campos={rascunho.campos} aoMudar={(mudar) => mudarRascunho(({ campos }) => ({ campos: mudar(campos) }))} />
 
       <GrupoDeCampos emCartao nome="separador" rotulo="Separador">
         <div className="flex flex-wrap gap-x-6">
@@ -94,16 +102,19 @@ function OrdemDosCampos({
   aoMudar,
 }: {
   campos: readonly CampoNaTela[];
-  aoMudar: (campos: readonly CampoNaTela[]) => void;
+  aoMudar: AoMudar<readonly CampoNaTela[]>;
 }) {
-  const adicionar = useRef<HTMLButtonElement>(null);
+  const adicionarExtra = useRef<HTMLButtonElement>(null);
+  const adicionarDescricao = useRef<HTMLButtonElement>(null);
+  const comDescricao = campos.some(({ tipo }) => tipo === "DESCRICAO");
   const cheio = campos.filter(({ tipo }) => tipo === "EXTRA").length >= LIMITE_DE_CAMPOS_EXTRAS;
   const mudar = (chave: number, mudanca: Partial<CampoNaTela>) =>
-    aoMudar(campos.map((campo) => (campo.chave === chave ? { ...campo, ...mudanca } : campo)));
-  const trocar = (indice: number, outro: number) => {
-    const novos = [...campos];
-    [novos[indice], novos[outro]] = [novos[outro], novos[indice]];
-    aoMudar(novos);
+    aoMudar((atuais) => atuais.map((campo) => (campo.chave === chave ? { ...campo, ...mudanca } : campo)));
+  const trocar = (indice: number, outro: number) =>
+    aoMudar((atuais) => atuais.with(indice, atuais[outro]).with(outro, atuais[indice]));
+  const acrescentar = (tipo: "EXTRA" | "DESCRICAO") => {
+    const novo = { chave: novaChave(), tipo, nome: "", codigos: "" };
+    aoMudar((atuais) => [...atuais, novo]);
   };
 
   return (
@@ -116,6 +127,7 @@ function OrdemDosCampos({
       <ol className="divide-y divide-divider border-y border-divider">
         {campos.map((campo, indice) => {
           const extra = campo.tipo === "EXTRA";
+          const descricao = campo.tipo === "DESCRICAO";
           const nome = campo.tipo === "EXTRA" ? campo.nome.trim() || "Campo extra" : NOMES_DOS_CAMPOS[campo.tipo];
           return (
             <li key={campo.chave} className="grid gap-2 px-1 py-0.5 md:px-3">
@@ -132,19 +144,24 @@ function OrdemDosCampos({
                 >
                   <ArrowDown />
                 </BotaoDaLinha>
-                {extra && (
+                {(extra || descricao) && (
                   <BotaoDaLinha
                     rotulo={`Remover ${nome}`}
                     aoAcionar={() => {
-                      aoMudar(campos.filter(({ chave }) => chave !== campo.chave));
+                      aoMudar((atuais) => atuais.filter(({ chave }) => chave !== campo.chave));
                       // O botão some junto com a linha, e o foco se perderia com ele.
-                      adicionar.current?.focus();
+                      (descricao ? adicionarDescricao : adicionarExtra).current?.focus();
                     }}
                   >
                     <Trash2 />
                   </BotaoDaLinha>
                 )}
               </div>
+              {descricao && (
+                <p className="pb-2 pl-7 text-xs text-muted-foreground">
+                  Texto livre e opcional. Não identifica o documento e pode mudar de uma revisão para outra.
+                </p>
+              )}
               {extra && (
                 <div className="grid items-start gap-3 pb-2 pl-6 md:grid-cols-2">
                   <Campo
@@ -171,14 +188,20 @@ function OrdemDosCampos({
           );
         })}
       </ol>
-      <BotaoDeAcrescentar
-        ref={adicionar}
-        desabilitado={cheio}
-        aoAcionar={() => aoMudar([...campos, { chave: proximaChave(campos), tipo: "EXTRA", nome: "", codigos: "" }])}
-      >
-        Adicionar campo extra
-      </BotaoDeAcrescentar>
+      <div className="flex flex-wrap gap-x-2 gap-y-1">
+        <BotaoDeAcrescentar ref={adicionarExtra} desabilitado={cheio} aoAcionar={() => acrescentar("EXTRA")}>
+          Adicionar campo extra
+        </BotaoDeAcrescentar>
+        <BotaoDeAcrescentar
+          ref={adicionarDescricao}
+          desabilitado={comDescricao}
+          aoAcionar={() => acrescentar("DESCRICAO")}
+        >
+          Adicionar descrição
+        </BotaoDeAcrescentar>
+      </div>
       {cheio && <p className="text-xs text-muted-foreground">Limite de {LIMITE_DE_CAMPOS_EXTRAS} campos extras.</p>}
+      {comDescricao && <p className="text-xs text-muted-foreground">O padrão aceita uma só descrição, e ela já está na lista.</p>}
     </GrupoDeCampos>
   );
 }
@@ -230,7 +253,7 @@ function TiposDeDocumento({
       </ul>
       <BotaoDeAcrescentar
         ref={adicionar}
-        aoAcionar={() => aoMudar([...tipos, { chave: proximaChave(tipos), codigo: "", nome: "" }])}
+        aoAcionar={() => aoMudar([...tipos, { chave: novaChave(), codigo: "", nome: "" }])}
       >
         Adicionar tipo
       </BotaoDeAcrescentar>

@@ -1,8 +1,8 @@
 # PRD — CDE (Ambiente Comum de Dados) / MVP
 
-- **Versão:** 0.4 (MVP)
+- **Versão:** 0.5 (MVP)
 - **Status:** Aprovado
-- **Data:** 2026-12-28
+- **Data:** 2026-12-29
 - **Referência navegável:** `docs/prototipos/cde-navegavel.html` (botão "Passo a passo")
 
 ---
@@ -88,6 +88,7 @@ O menu é fixo por papel. O que a pessoa não pode usar não aparece, nem com ca
 | :--- | :--- |
 | **Nome do arquivo** | `OBRA-ARQ-EX-PL-FXXX-RXX`: obra, disciplina, fase, tipo, folha e revisão |
 | **Documento** | O código sem a revisão. Ex.: `OBRA-ARQ-EX-PL-F001` |
+| **Descrição** | Texto livre no nome do arquivo, se a coordenação o incluir no padrão. É só informação: pode faltar ou mudar entre revisões sem criar outro documento |
 | **Disciplina** | Especialidade do projeto (ex.: `ARQ` Arquitetura), cadastrada pela coordenação. Liga a equipe que envia, o código no nome do arquivo e a pasta. O apontamento segue a disciplina do seu documento |
 | **Fase** | Estudo preliminar, anteprojeto, legal, pré-executivo ou executivo. Faz parte do código; mudar de fase cria outro documento, com contagem a partir de `R00`, e preserva o da fase anterior |
 | **Revisão (RXX)** | Emissão de um documento. Pode reunir um arquivo por formato: o PDF e o DWG da mesma folha formam uma só `R02` |
@@ -207,7 +208,7 @@ A **fase** diz quanto o projeto amadureceu e muda poucas vezes, em uma entrega. 
   - Como coordenador, quero definir o padrão de nomes do projeto, para que todos os arquivos sejam identificáveis.
 - **Regras chave:**
   - Disciplinas: cadastrar várias de uma vez, alterar, excluir e ligar a uma equipe. O projeto começa com uma lista padrão. Disciplina com documentos não pode ser excluída nem mudar de código.
-  - Campos, separador e listas de códigos configuráveis, partindo do modelo `OBRA-ARQ-EX-PL-FXXX-RXX`.
+  - Campos, separador e listas de códigos configuráveis, partindo do modelo `OBRA-ARQ-EX-PL-FXXX-RXX`. A coordenação pode acrescentar uma descrição livre, que não identifica o documento.
   - Teste de um nome de exemplo na própria tela de configuração.
   - Estrutura geral de pastas: ordem dos níveis, fases de cada disciplina e fases que a obra recebe.
   - Mudanças no padrão valem para novos envios e não invalidam documentos existentes.

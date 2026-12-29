@@ -1,8 +1,10 @@
-import type { DefinicaoDoPadrao } from "@/core/domain/padrao-nomenclatura";
+import type { DefinicaoAIdentificar, DefinicaoDoPadrao } from "@/core/domain/padrao-nomenclatura";
 import type { LinhaDaTela } from "../linhas";
 
 export interface CampoNaTela extends LinhaDaTela {
   readonly tipo: DefinicaoDoPadrao["campos"][number]["tipo"];
+  /** Só nos campos extras já salvos: quem o atribui é o servidor. */
+  readonly id?: string;
   /** Só nos campos extras. */
   readonly nome: string;
   /** Como foi digitado: separar a cada tecla impediria digitar a vírgula. */
@@ -22,7 +24,7 @@ export interface Rascunho extends Pick<DefinicaoDoPadrao, "separador" | "fases" 
 export const rascunhar = ({ campos, tipos, separador, fases, folha }: DefinicaoDoPadrao): Rascunho => ({
   campos: campos.map((campo, chave) =>
     campo.tipo === "EXTRA"
-      ? { chave, tipo: campo.tipo, nome: campo.nome, codigos: campo.codigos.join(", ") }
+      ? { chave, tipo: campo.tipo, id: campo.id, nome: campo.nome, codigos: campo.codigos.join(", ") }
       : { chave, tipo: campo.tipo, nome: "", codigos: "" },
   ),
   tipos: tipos.map(({ codigo, nome }, chave) => ({ chave, codigo, nome })),
@@ -32,9 +34,9 @@ export const rascunhar = ({ campos, tipos, separador, fases, folha }: DefinicaoD
 });
 
 /** Ainda sem conferir: quem valida é o servidor. */
-export const definicaoDoRascunho = ({ campos, tipos, separador, fases, folha }: Rascunho): DefinicaoDoPadrao => ({
-  campos: campos.map(({ tipo, nome, codigos }) =>
-    tipo === "EXTRA" ? { tipo, nome, codigos: codigos.split(/[\s,;]+/).filter(Boolean) } : { tipo },
+export const definicaoDoRascunho = ({ campos, tipos, separador, fases, folha }: Rascunho): DefinicaoAIdentificar => ({
+  campos: campos.map(({ tipo, id, nome, codigos }) =>
+    tipo === "EXTRA" ? { tipo, id, nome, codigos: codigos.split(/[\s,;]+/).filter(Boolean) } : { tipo },
   ),
   tipos: tipos.map(({ codigo, nome }) => ({ codigo, nome })),
   separador,
@@ -42,5 +44,20 @@ export const definicaoDoRascunho = ({ campos, tipos, separador, fases, folha }: 
   folha,
 });
 
-export const proximaChave = (linhas: readonly LinhaDaTela[]) =>
-  Math.max(-1, ...linhas.map(({ chave }) => chave)) + 1;
+/**
+ * Depois de salvar, os campos extras novos recebem o `id` que o servidor lhes deu, para que renomeá-los não os troque
+ * por outros. O resto do rascunho fica como está, porque pode ter mudado durante o salvamento.
+ */
+export function unirIds(
+  rascunho: Rascunho,
+  { enviados, salva }: { enviados: readonly CampoNaTela[]; salva: DefinicaoDoPadrao },
+): Rascunho {
+  const ids = new Map(
+    salva.campos.flatMap((campo, indice) => (campo.tipo === "EXTRA" ? [[enviados[indice].chave, campo.id]] : [])),
+  );
+  return { ...rascunho, campos: rascunho.campos.map((campo) => ({ ...campo, id: ids.get(campo.chave) ?? campo.id })) };
+}
+
+let ultimaChaveNova = 0;
+/** Negativa, porque as linhas salvas usam a posição. Nunca repete a de uma linha removida, que daria a ela o `id` da outra. */
+export const novaChave = () => (ultimaChaveNova -= 1);

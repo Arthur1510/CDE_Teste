@@ -35,3 +35,8 @@
 - [ ] Avaliador em contexto limpo: suíte completa, `contract.md` e `REVIEW.md`.
 - [ ] Registrar os itens de Back-Propagation.
 - [ ] **Checkpoint:** C38.
+
+## Estágio 7 — Descrição e pendências (branch `fix/pendencias-f01`)
+- [x] Campo Descrição, identificador dos campos extras, limites e extensão.
+- [x] Conflito em Disciplinas e Equipes; rascunho mantido em Nomenclatura e Pastas.
+- [x] **Checkpoint:** C39 a C49, com avaliador isolado.

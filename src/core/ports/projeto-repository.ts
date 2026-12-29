@@ -42,6 +42,8 @@ export interface IProjetoRepository {
 
   /** A versão atual. Todo projeto tem um padrão e uma estrutura desde que nasce. */
   padrao(projetoId: string): Promise<PadraoNomenclatura>;
+  /** As versões antes desta, da mais antiga à mais nova. */
+  padroesAnteriores(padrao: PadraoNomenclatura): Promise<PadraoNomenclatura[]>;
   /** Só acrescenta: gravar uma versão que já existe falha, porque as anteriores nunca mudam. */
   acrescentarPadrao(padrao: PadraoNomenclatura): Promise<void>;
   estrutura(projetoId: string): Promise<EstruturaPastas>;

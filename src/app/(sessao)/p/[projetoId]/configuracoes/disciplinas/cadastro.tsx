@@ -4,12 +4,12 @@ import { Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
-import { Campo, CampoDeSelecao, Formulario } from "@/components/domain/Formulario";
+import { Campo, Formulario } from "@/components/domain/Formulario";
 import { InspectorPanel } from "@/components/domain/InspectorPanel";
 import { Button } from "@/components/ui/button";
-import { NativeSelectOption } from "@/components/ui/native-select";
 import { cadastrarDisciplinas } from "../actions";
 import { localizarErro, nomeNaLinha, type LinhaDaTela } from "../linhas";
+import { CampoDeEquipe, type EquipeDaLista } from "./campo-de-equipe";
 
 interface Sugestao {
   readonly codigo: string;
@@ -18,7 +18,7 @@ interface Sugestao {
 
 export interface OpcoesDoCadastro {
   readonly projetoId: string;
-  readonly equipes: readonly { readonly id: string; readonly nome: string }[];
+  readonly equipes: readonly EquipeDaLista[];
   readonly sugestoes: readonly Sugestao[];
   /** Linhas por envio. */
   readonly limite: number;
@@ -87,7 +87,10 @@ export function PainelDeCadastro({
         rotulo={linhas.length === 1 ? "Cadastrar disciplina" : `Cadastrar ${linhas.length} disciplinas`}
         enviar={async () => {
           const disciplinas = linhas.map(({ codigo, nome, equipeId }) => ({ codigo, nome, equipeId }));
-          return localizarErro(await cadastrarDisciplinas({ projetoId, disciplinas }), { disciplinas: linhas });
+          const resultado = await cadastrarDisciplinas({ projetoId, disciplinas });
+          // Uma equipe escolhida foi excluída por outra pessoa: com a lista atual, a linha mostra qual.
+          if (!resultado.ok && resultado.erro.codigo === "NAO_ENCONTRADO") router.refresh();
+          return localizarErro(resultado, { disciplinas: linhas });
         }}
         aoConcluir={() => {
           toast.success(linhas.length === 1 ? "Disciplina cadastrada" : `${linhas.length} disciplinas cadastradas`);
@@ -117,19 +120,13 @@ export function PainelDeCadastro({
               />
             </div>
             <div className="grid grid-cols-[1fr_auto] items-end gap-2">
-              <CampoDeSelecao
+              <CampoDeEquipe
                 nome={campoDaLinha(linha, "equipeId")}
                 rotulo="Equipe (opcional)"
-                value={linha.equipeId}
-                onChange={({ target }) => mudar(linha.chave, { equipeId: target.value })}
-              >
-                <NativeSelectOption value="">Sem equipe</NativeSelectOption>
-                {equipes.map(({ id, nome }) => (
-                  <NativeSelectOption key={id} value={id}>
-                    {nome}
-                  </NativeSelectOption>
-                ))}
-              </CampoDeSelecao>
+                equipes={equipes}
+                equipeId={linha.equipeId}
+                aoMudar={(equipeId) => mudar(linha.chave, { equipeId })}
+              />
               {linhas.length > 1 && (
                 <Button
                   variant="ghost"

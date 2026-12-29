@@ -1,6 +1,6 @@
 # Contrato de Aceitação — F01: Disciplinas, nomenclatura e fases
 
-- **Status:** aprovado em 2026-12-28
+- **Status:** aprovado em 2026-12-28; em 2026-12-29, C39 a C49 criados, com o campo Descrição e as pendências do PR #6
 
 > Todo critério precisa de cobertura correspCondente e é verificado pelo Avaliador, em contexto isolado, antes do merge.
 > Tipos: `static`, `unit`, `integration` (PGlite), `concorrencia` (PostgreSQL no CI) e `e2e` (modo local). Códigos de erro: os da F00.
@@ -52,5 +52,18 @@
 - [ ] **C36** `[e2e]`: marcar Pré-executivo entre as fases que a obra recebe persiste, e a tela avisa que alcança o que já foi publicado. Desmarcar todas mostra o erro.
 - [ ] **C37** `[e2e]`: o coordenador vê as sete abas; os demais papéis e o administrador geral não membro recebem `404` nas três novas. Tudo é operável por teclado, com foco visível.
 
-## 6. Critérios Não-Funcionais
+## 6. Descrição e pendências da F01 (2026-12-29)
+- [ ] **C39** `[unit]`: o padrão aceita no máximo um campo Descrição, em qualquer posição, sem lista de códigos. O padrão inicial não o tem, e continua sendo possível removê-lo.
+- [ ] **C40** `[unit]`: a descrição pode conter o separador, mantém maiúsculas e acentos como escritos e pode faltar. Acima de 120 caracteres ou com caractere de controle, o problema aparece no campo dela; tabulação e quebra de linha contam como espaço. Vale no fim, no início e no meio do nome.
+- [ ] **C41** `[unit]`: nomes que só diferem na descrição, ou em tê-la, resultam no mesmo código de documento, na mesma revisão e na mesma chave de prancha.
+- [ ] **C42** `[unit]`: renomear um campo extra não muda a chave da prancha. Um campo novo nunca recebe o identificador de outro do mesmo padrão. Removido e recriado com o nome que tinha ao sair, no mesmo salvamento ou em versões seguintes, volta a ter o mesmo, ainda que tenha sido renomeado antes. Com outro nome, recebe um identificador que o projeto nunca usou.
+- [ ] **C43** `[integration]`: padrão gravado sem identificadores continua legível, e renomear um campo extra dele mantém a chave das pranchas. Identificador desconhecido enviado pelo navegador é ignorado.
+- [ ] **C44** `[unit]`: mais de 100 tipos, ou de 100 códigos em um campo extra, é `INVALIDO`, recusado antes de percorrer a lista. Nomes de campos que só diferem por caractere invisível ou forma de acentuação são repetidos.
+- [ ] **C45** `[unit]`: só conta como extensão o que vem depois do último ponto e tem apenas letras e números, com ao menos uma letra. `R00.2` e `R00.rev 2` são recusados no campo Revisão.
+- [ ] **C46** `[integration]`: salvar disciplina ou equipe a partir de um painel desatualizado devolve `CONFLITO`, sem gravar nem registrar evento. Vale para mudança feita na mesma aba ou na outra.
+- [ ] **C47** `[e2e]`: no conflito da C46, o aviso aparece no painel, e a mudança da outra pessoa permanece após recarregar. Em Equipes, a disciplina que passou a ser de outra equipe pode ser desmarcada, e o resto do que foi preenchido permanece.
+- [ ] **C48** `[e2e]`: em Nomenclatura e Pastas, o que se edita enquanto o salvamento está em andamento continua na tela, e salvar de novo funciona sem conflito. A versão de outra pessoa continua substituindo a tela.
+- [ ] **C49** `[e2e]`: o coordenador acrescenta a Descrição, salva e recarrega. O teste de dois nomes com descrições diferentes mostra o mesmo documento e a mesma revisão. Removê-la e salvar volta ao padrão anterior.
+
+## 7. Critérios Não-Funcionais
 - [ ] **C38** `[static]`: `typecheck`, `lint`, `test:unit`, `test:integration`, `test:e2e` e `build` terminam sem erros. Dos testes da F00, só muda a lista de abas do coordenador.

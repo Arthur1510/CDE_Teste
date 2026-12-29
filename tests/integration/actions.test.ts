@@ -73,6 +73,7 @@ const DE_PROJETO: Record<string, (alvo: Alvo) => unknown> = {
     equipeId,
     nome: "Equipe renomeada",
     disciplinas: [disciplinaDaEquipe],
+    origem: { nome: "Estrutura", disciplinas: [disciplinaDaEquipe] },
   }),
   [`${CONFIGURACOES}#excluirEquipe`]: ({ id, equipeVaziaId }) => ({ projetoId: id, equipeId: equipeVaziaId }),
   [`${CONFIGURACOES}#convidarMembro`]: ({ id, equipeId }) => ({
@@ -107,6 +108,7 @@ const DE_PROJETO: Record<string, (alvo: Alvo) => unknown> = {
     codigo: "CAL",
     nome: "Cálculo",
     equipeId,
+    origem: { codigo: "EST", nome: "Estrutura", equipeId },
   }),
   // A equipe continua com a que foi cadastrada acima.
   [`${CONFIGURACOES}#excluirDisciplina`]: ({ id, disciplinaDaEquipe }) => ({
@@ -270,7 +272,15 @@ describe("actions de projeto por papel (C40)", () => {
       validadeEmDias: 7,
     };
     const nomeTestado = { camposEsperados: 6, camposEncontrados: 1, campos: [], documento: null, avisos: [] };
-    expect(links).toEqual([{ email: "convite-por-action@exemplo.com", link }, link, nomeTestado]);
+    const padraoSalvo = { versao: 2, definicao: { ...PADRAO_INICIAL, separador: "_" } };
+    const versaoDasPastas = 2;
+    expect(links).toEqual([
+      { email: "convite-por-action@exemplo.com", link },
+      link,
+      padraoSalvo,
+      versaoDasPastas,
+      nomeTestado,
+    ]);
   });
 
   it("quem não é administrador recebe NEGADO ao criar projeto, e ele não é criado", async () => {

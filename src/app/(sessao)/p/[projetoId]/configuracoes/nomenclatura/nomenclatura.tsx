@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useOptimistic, useState } from "react";
 import { toast } from "sonner";
 import { TituloDoCartao } from "@/components/domain/Cartao";
 import { Formulario } from "@/components/domain/Formulario";
@@ -11,7 +11,7 @@ import { definirPadrao } from "../actions";
 import { DuasColunas } from "../duas-colunas";
 import { localizarErro } from "../linhas";
 import { CamposDoPadrao } from "./campos-do-padrao";
-import { definicaoDoRascunho, rascunhar } from "./rascunho";
+import { definicaoDoRascunho, rascunhar, unirIds } from "./rascunho";
 import { TesteDeNome } from "./teste-de-nome";
 
 export function Nomenclatura({
@@ -30,8 +30,10 @@ export function Nomenclatura({
   const router = useRouter();
   const [rascunho, setRascunho] = useState(() => rascunhar(definicao));
   const [versaoNaTela, setVersaoNaTela] = useState(versao);
-  // Uma versão nova traz o seu conteúdo: salvar o rascunho antigo com o número dela apagaria a mudança de outra pessoa.
-  if (versao !== versaoNaTela) {
+  const [salvando, marcarSalvando] = useOptimistic(false);
+  // Uma versão mais nova que a da tela é de outra pessoa e traz o seu conteúdo: salvar o rascunho antigo com o número
+  // dela apagaria a mudança. Durante o salvamento, ainda não se sabe se ela é a que está sendo salva.
+  if (!salvando && versao > versaoNaTela) {
     setVersaoNaTela(versao);
     setRascunho(rascunhar(definicao));
   }
@@ -47,7 +49,7 @@ export function Nomenclatura({
             <output aria-labelledby="exemplo" className="rounded-lg bg-selected px-3.5 py-3 font-mono text-primary-strong wrap-anywhere">
               {exemploDeNome(naTela, codigosDoExemplo)}
             </output>
-            <p className="text-xs text-muted-foreground">Versão {versao} do padrão.</p>
+            <p className="text-xs text-muted-foreground">Versão {versaoNaTela} do padrão.</p>
           </section>
           <TesteDeNome projetoId={projetoId} definicao={naTela} />
         </>
@@ -57,18 +59,20 @@ export function Nomenclatura({
         <Formulario
           rotulo="Salvar padrão"
           acaoSempreVisivel
-          enviar={async () =>
-            localizarErro(await definirPadrao({ projetoId, versaoBase: versao, definicao: naTela }), {
-              campos: rascunho.campos,
-              tipos: rascunho.tipos,
-            })
-          }
-          aoConcluir={() => {
+          enviar={async () => {
+            marcarSalvando(true);
+            const resultado = await definirPadrao({ projetoId, versaoBase: versaoNaTela, definicao: naTela });
+            return localizarErro(resultado, { campos: rascunho.campos, tipos: rascunho.tipos });
+          }}
+          aoConcluir={(salvo) => {
+            setVersaoNaTela(salvo.versao);
+            // `rascunho` é o que foi enviado; `atual`, o que está na tela agora.
+            setRascunho((atual) => unirIds(atual, { enviados: rascunho.campos, salva: salvo.definicao }));
             toast.success("Padrão salvo");
             router.refresh();
           }}
         >
-          <CamposDoPadrao rascunho={rascunho} aoMudar={(mudanca) => setRascunho((atual) => ({ ...atual, ...mudanca }))} />
+          <CamposDoPadrao rascunho={rascunho} aoMudar={(mudar) => setRascunho((atual) => ({ ...atual, ...mudar(atual) }))} />
         </Formulario>
       )}
     </DuasColunas>

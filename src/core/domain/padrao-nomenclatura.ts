@@ -1,25 +1,31 @@
 import type { Disciplina } from "./disciplina";
 import { conflito, invalido } from "./erros";
 import { descreverFase, FASES, type Fase } from "./fase";
-import { lerNome } from "./nome";
+import { falhaDoTexto, formaComparavel, lerNome, limparNome, TAMANHO_MAXIMO_DO_NOME } from "./nome";
 
 /** As regras do CDE dependem destes: podem mudar de ordem, mas não sair do padrão. */
 const CAMPOS_OBRIGATORIOS = ["OBRA", "DISCIPLINA", "FASE", "TIPO", "FOLHA", "REVISAO"] as const;
 type CampoObrigatorio = (typeof CAMPOS_OBRIGATORIOS)[number];
+/** Texto livre e opcional: não identifica o documento. */
+const CAMPO_DE_DESCRICAO = "DESCRICAO" as const;
+type CampoSemConfiguracao = CampoObrigatorio | typeof CAMPO_DE_DESCRICAO;
 
-export const NOMES_DOS_CAMPOS: Readonly<Record<CampoObrigatorio, string>> = {
+export const NOMES_DOS_CAMPOS: Readonly<Record<CampoSemConfiguracao, string>> = {
   OBRA: "Obra",
   DISCIPLINA: "Disciplina",
   FASE: "Fase",
   TIPO: "Tipo",
   FOLHA: "Folha",
   REVISAO: "Revisão",
+  DESCRICAO: "Descrição",
 };
 
 export const SEPARADORES = ["-", "_"] as const;
 type Separador = (typeof SEPARADORES)[number];
 
 export const LIMITE_DE_CAMPOS_EXTRAS = 3;
+/** Em cada lista: a de tipos e a de cada campo extra. */
+export const LIMITE_DE_CODIGOS = 100;
 export const DIGITOS_DA_FOLHA: readonly number[] = [2, 3, 4];
 
 export interface CodigoComNome {
@@ -29,11 +35,13 @@ export interface CodigoComNome {
 
 export interface CampoExtra {
   readonly tipo: "EXTRA";
+  /** Vem do primeiro nome do campo e continua o mesmo quando ele é renomeado: é o que liga as pranchas. */
+  readonly id: string;
   readonly nome: string;
   readonly codigos: readonly string[];
 }
 
-export type CampoDoPadrao = { readonly tipo: CampoObrigatorio } | CampoExtra;
+export type CampoDoPadrao = { readonly tipo: CampoSemConfiguracao } | CampoExtra;
 
 export interface DefinicaoDoPadrao {
   readonly campos: readonly CampoDoPadrao[];
@@ -43,9 +51,23 @@ export interface DefinicaoDoPadrao {
   readonly folha: { readonly prefixo: string; readonly digitos: number };
 }
 
+type CampoAIdentificar =
+  | { readonly tipo: CampoSemConfiguracao }
+  | (Omit<CampoExtra, "id"> & { readonly id?: string });
+
+/** Os campos extras podem estar sem `id`: na tela, antes de salvar, e nos padrões gravados antes de ele existir. */
+export interface DefinicaoAIdentificar extends Omit<DefinicaoDoPadrao, "campos"> {
+  readonly campos: readonly CampoAIdentificar[];
+}
+
 /** Os valores crus de um formulário. */
 export interface DefinicaoInformada {
-  readonly campos: readonly { readonly tipo: string; readonly nome?: string; readonly codigos?: readonly string[] }[];
+  readonly campos: readonly {
+    readonly tipo: string;
+    readonly id?: string;
+    readonly nome?: string;
+    readonly codigos?: readonly string[];
+  }[];
   readonly separador: string;
   readonly fases: Readonly<Partial<Record<Fase, string>>>;
   readonly tipos: readonly CodigoComNome[];
@@ -91,10 +113,62 @@ function lerCodigo(codigo: string, anteriores: readonly string[], campo: string)
   return codigo;
 }
 
+/** Antes de ler a lista: a busca por repetidos cresce com o quadrado do tamanho dela. */
+function exigirLimiteDeCodigos(lista: readonly unknown[], oQue: string, campo: string): void {
+  if (lista.length > LIMITE_DE_CODIGOS) throw invalido(`Use até ${LIMITE_DE_CODIGOS} ${oQue}.`, campo);
+}
+
 const lerCodigos = (codigos: readonly string[], campoDe: (indice: number) => string): string[] =>
   codigos.map((codigo, indice) => lerCodigo(codigo, codigos.slice(0, indice), campoDe(indice)));
 
-function lerCampos(informados: DefinicaoInformada["campos"]): CampoDoPadrao[] {
+const extrasDe = ({ campos }: DefinicaoDoPadrao) => campos.filter((campo) => campo.tipo === "EXTRA");
+
+/**
+ * Quem já tem `id` o mantém. Depois, um campo com o nome que outro tinha por último é o mesmo que voltou, e retoma o
+ * `id` dele. Os demais são novos: não tomam nenhum já usado, ou herdariam as pranchas de um campo renomeado.
+ * `historico` vai da versão mais antiga à atual.
+ */
+function identificarCampos(
+  campos: readonly CampoAIdentificar[],
+  historico: readonly DefinicaoDoPadrao[],
+): CampoDoPadrao[] {
+  const doHistorico = historico.flatMap(extrasDe);
+  const jaUsados = new Set(doHistorico.map(({ id }) => id));
+  const ultimosNomes = new Map(doHistorico.map(({ id, nome }) => [id, formaComparavel(nome)]));
+
+  const usados = new Set<string>();
+  const mantidos = campos.map((campo) => {
+    if (campo.tipo !== "EXTRA" || campo.id === undefined || usados.has(campo.id)) return null;
+    usados.add(campo.id);
+    return campo.id;
+  });
+  const atribuir = (nome: string) => {
+    const base = formaComparavel(nome);
+    let id = doHistorico.findLast((extra) => ultimosNomes.get(extra.id) === base && !usados.has(extra.id))?.id;
+    for (let numero = 1; id === undefined; numero += 1) {
+      const candidato = numero === 1 ? base : `${base}-${numero}`;
+      if (!usados.has(candidato) && !jaUsados.has(candidato)) id = candidato;
+    }
+    usados.add(id);
+    return id;
+  };
+  return campos.map((campo, indice) => {
+    if (campo.tipo !== "EXTRA") return campo;
+    const { tipo, nome, codigos } = campo;
+    return { tipo, id: mantidos[indice] ?? atribuir(nome), nome, codigos };
+  });
+}
+
+/** Para o que vem do banco: as versões gravadas são imutáveis, e as primeiras não têm `id` nos campos extras. */
+export const identificarDefinicao = (gravada: DefinicaoAIdentificar): DefinicaoDoPadrao => ({
+  ...gravada,
+  campos: identificarCampos(gravada.campos, []),
+});
+
+function lerCampos(
+  informados: DefinicaoInformada["campos"],
+  historico: readonly DefinicaoDoPadrao[],
+): CampoDoPadrao[] {
   for (const obrigatorio of CAMPOS_OBRIGATORIOS) {
     if (informados.filter(({ tipo }) => tipo === obrigatorio).length !== 1) {
       throw invalido(`O campo ${NOMES_DOS_CAMPOS[obrigatorio]} precisa aparecer uma vez no padrão.`, "campos");
@@ -103,24 +177,38 @@ function lerCampos(informados: DefinicaoInformada["campos"]): CampoDoPadrao[] {
   if (informados.filter(({ tipo }) => tipo === "EXTRA").length > LIMITE_DE_CAMPOS_EXTRAS) {
     throw invalido(`Use até ${LIMITE_DE_CAMPOS_EXTRAS} campos extras.`, "campos");
   }
+  if (informados.filter(({ tipo }) => tipo === CAMPO_DE_DESCRICAO).length > 1) {
+    throw invalido("Use só um campo Descrição.", "campos");
+  }
 
-  const nomesUsados: string[] = Object.values(NOMES_DOS_CAMPOS).map((nome) => nome.toLowerCase());
-  return informados.map((informado, indice) => {
-    const obrigatorio = CAMPOS_OBRIGATORIOS.find((tipo) => tipo === informado.tipo);
-    if (obrigatorio) return { tipo: obrigatorio };
+  const atual = historico.at(-1);
+  const idsAtuais = atual ? extrasDe(atual).map(({ id }) => id) : [];
+  const nomesReservados = Object.values(NOMES_DOS_CAMPOS).map(formaComparavel);
+  const nomesUsados: string[] = [];
+  const campos = informados.map((informado, indice): CampoAIdentificar => {
+    const semConfiguracao = [...CAMPOS_OBRIGATORIOS, CAMPO_DE_DESCRICAO].find((tipo) => tipo === informado.tipo);
+    if (semConfiguracao) return { tipo: semConfiguracao };
     if (informado.tipo !== "EXTRA") throw invalido("Escolha os campos da lista.", "campos");
 
     const nome = lerNome(informado.nome ?? "", `campos.${indice}.nome`);
-    if (nomesUsados.includes(nome.toLowerCase())) {
+    if (nomesReservados.includes(formaComparavel(nome))) {
+      throw invalido(`${nome} é um nome reservado do padrão. Dê outro nome a este campo.`, `campos.${indice}.nome`);
+    }
+    if (nomesUsados.includes(formaComparavel(nome))) {
       throw invalido(`Já existe um campo com o nome ${nome}.`, `campos.${indice}.nome`);
     }
-    nomesUsados.push(nome.toLowerCase());
+    nomesUsados.push(formaComparavel(nome));
 
     const campoDosCodigos = `campos.${indice}.codigos`;
-    const codigos = lerCodigos(informado.codigos ?? [], () => campoDosCodigos);
+    const informadosDoCampo = informado.codigos ?? [];
+    exigirLimiteDeCodigos(informadosDoCampo, "códigos em cada campo extra", campoDosCodigos);
+    const codigos = lerCodigos(informadosDoCampo, () => campoDosCodigos);
     if (codigos.length === 0) throw invalido(`Informe ao menos um código para ${nome}.`, campoDosCodigos);
-    return { tipo: "EXTRA", nome, codigos };
+    // Um `id` desconhecido só pode ter sido escrito à mão: ligaria o campo a pranchas que não são dele.
+    const id = idsAtuais.find((atual) => atual === informado.id);
+    return { tipo: "EXTRA", id, nome, codigos };
   });
+  return identificarCampos(campos, historico);
 }
 
 function lerFasesDoPadrao(informadas: DefinicaoInformada["fases"]): Record<Fase, string> {
@@ -133,6 +221,7 @@ function lerFasesDoPadrao(informadas: DefinicaoInformada["fases"]): Record<Fase,
 
 function lerTipos(informados: DefinicaoInformada["tipos"]): CodigoComNome[] {
   if (informados.length === 0) throw invalido("Informe ao menos um tipo de documento.", "tipos");
+  exigirLimiteDeCodigos(informados, "tipos de documento", "tipos");
   const codigos = lerCodigos(
     informados.map(({ codigo }) => codigo),
     (indice) => `tipos.${indice}.codigo`,
@@ -153,11 +242,15 @@ function lerFolha({ prefixo, digitos }: DefinicaoInformada["folha"]): DefinicaoD
   return { prefixo, digitos };
 }
 
-export function lerDefinicao(informada: DefinicaoInformada): DefinicaoDoPadrao {
+/** `historico`: as definições do projeto, da mais antiga à atual. Sem ele, todo campo extra é novo. */
+export function lerDefinicao(
+  informada: DefinicaoInformada,
+  historico: readonly DefinicaoDoPadrao[] = [],
+): DefinicaoDoPadrao {
   const separador = SEPARADORES.find((opcao) => opcao === informada.separador);
   if (!separador) throw invalido("Use hífen (-) ou sublinhado (_) como separador.", "separador");
   return {
-    campos: lerCampos(informada.campos),
+    campos: lerCampos(informada.campos, historico),
     separador,
     fases: lerFasesDoPadrao(informada.fases),
     tipos: lerTipos(informada.tipos),
@@ -168,7 +261,7 @@ export function lerDefinicao(informada: DefinicaoInformada): DefinicaoDoPadrao {
 /** Só valores, em posições fixas: o `jsonb` não preserva a ordem das chaves. */
 const conteudo = ({ campos, separador, fases, tipos, folha }: DefinicaoDoPadrao): string =>
   JSON.stringify([
-    campos.map((campo) => (campo.tipo === "EXTRA" ? [campo.tipo, campo.nome, campo.codigos] : [campo.tipo])),
+    campos.map((campo) => (campo.tipo === "EXTRA" ? [campo.tipo, campo.id, campo.nome, campo.codigos] : [campo.tipo])),
     separador,
     FASES.map((fase) => fases[fase]),
     tipos.map(({ codigo, nome }) => [codigo, nome]),
@@ -178,16 +271,23 @@ const conteudo = ({ campos, separador, fases, tipos, folha }: DefinicaoDoPadrao)
 export const mesmaDefinicao = (uma: DefinicaoDoPadrao, outra: DefinicaoDoPadrao): boolean =>
   conteudo(uma) === conteudo(outra);
 
-/** Nulo se nada mudou. `atual` precisa ter sido lido depois de `IProjetoRepository.bloquear`. */
+/**
+ * Nulo se nada mudou. `atual` precisa ter sido lido depois de `IProjetoRepository.bloquear`. `anteriores` são todas as
+ * versões antes dela, em ordem: sem elas, um campo recriado perderia a ligação com as suas pranchas.
+ */
 export function proximaVersao(
   atual: PadraoNomenclatura,
   informada: DefinicaoInformada,
   versaoBase: number,
+  anteriores: readonly PadraoNomenclatura[],
 ): PadraoNomenclatura | null {
   if (versaoBase !== atual.versao) {
     throw conflito("Outra pessoa mudou o padrão de nomes. Recarregue a página para ver a versão atual.");
   }
-  const definicao = lerDefinicao(informada);
+  const definicao = lerDefinicao(
+    informada,
+    [...anteriores, atual].map((padrao) => padrao.definicao),
+  );
   if (mesmaDefinicao(atual.definicao, definicao)) return null;
   return { projetoId: atual.projetoId, versao: atual.versao + 1, definicao };
 }
@@ -202,17 +302,20 @@ export interface CampoLido {
 }
 
 export interface DocumentoLido {
-  /** Sem a revisão. */
+  /** Sem a revisão nem a descrição: é o que identifica o documento. */
   readonly codigo: string;
   readonly revisao: string;
   readonly disciplina: string;
   readonly fase: Fase;
   readonly tipo: string;
   readonly folha: string;
-  readonly extras: readonly { readonly nome: string; readonly codigo: string }[];
+  readonly extras: readonly { readonly id: string; readonly nome: string; readonly codigo: string }[];
+  /** Pode mudar de uma revisão para outra. Nula se o padrão não a tem ou se ela falta no nome. */
+  readonly descricao: string | null;
 }
 
 export interface LeituraDoNome {
+  /** Sem contar a descrição, que pode faltar. */
   readonly camposEsperados: number;
   readonly camposEncontrados: number;
   /** Vazio se a quantidade não bater: não há como saber qual campo falta ou sobra. */
@@ -230,7 +333,8 @@ export interface ContextoDaLeitura {
 /** `toUpperCase` trocaria também letras de fora do ASCII: `ı` viraria `I`, e `ß`, `SS`. */
 const emMaiusculas = (texto: string) => texto.replace(/[a-z]/g, (letra) => letra.toUpperCase());
 
-const semExtensao = (nome: string) => nome.trim().replace(/\.[^.]*$/, "");
+/** Só letras e números, com ao menos uma letra: em `R00.2`, o final é parte do nome. */
+const semExtensao = (nome: string) => nome.trim().replace(/\.(?=[0-9]*[A-Za-z])[A-Za-z0-9]+$/, "");
 
 const enumerar = (itens: readonly string[]) =>
   itens.length < 2 ? itens.join("") : `${itens.slice(0, -1).join(", ")} ou ${itens.at(-1)}`;
@@ -249,6 +353,17 @@ function conferirNumero(valor: string, rotulo: string, prefixo: string, digitos:
   const formato = `${prefixo && `${prefixo} e `}${digitos} dígitos`;
   const situacao = valor ? "está fora do formato" : "em branco";
   return comProblema(`${rotulo} ${situacao}. Use ${formato}, como ${numerar(prefixo, digitos, exemplo)}.`);
+}
+
+function conferirDescricao(valor: string): Conferencia {
+  switch (falhaDoTexto(valor)) {
+    case "PROIBIDO":
+      return comProblema("Descrição com caracteres invisíveis que não podem ser usados. Digite-a de novo.");
+    case "LONGO":
+      return comProblema(`Descrição com ${valor.length} caracteres. Use até ${TAMANHO_MAXIMO_DO_NOME}.`);
+    default:
+      return valido();
+  }
 }
 
 function conferirCampo(
@@ -289,6 +404,8 @@ function conferirCampo(
       return conferirNumero(valor, rotulo, definicao.folha.prefixo, definicao.folha.digitos, 1);
     case "REVISAO":
       return conferirNumero(valor, rotulo, "R", DIGITOS_DA_REVISAO, 0);
+    case "DESCRICAO":
+      return conferirDescricao(valor);
   }
 }
 
@@ -299,12 +416,12 @@ export const faseDoCodigo = ({ fases }: DefinicaoDoPadrao, codigo: string): Fase
   FASES.find((fase) => fases[fase] === codigo) ?? null;
 
 function montarDocumento(definicao: DefinicaoDoPadrao, campos: readonly CampoLido[]): DocumentoLido | null {
-  const valorDe = (tipo: CampoObrigatorio) => campos.find((campo) => campo.tipo === tipo)!.valor;
+  const valorDe = (tipo: CampoSemConfiguracao) => campos.find((campo) => campo.tipo === tipo)?.valor ?? "";
   const fase = faseDoCodigo(definicao, valorDe("FASE"));
   if (!fase || campos.some(({ problema }) => problema)) return null;
   return {
     codigo: campos
-      .filter(({ tipo }) => tipo !== "REVISAO")
+      .filter(({ tipo }) => tipo !== "REVISAO" && tipo !== CAMPO_DE_DESCRICAO)
       .map(({ valor }) => valor)
       .join(definicao.separador),
     revisao: valorDe("REVISAO"),
@@ -312,24 +429,46 @@ function montarDocumento(definicao: DefinicaoDoPadrao, campos: readonly CampoLid
     fase,
     tipo: valorDe("TIPO"),
     folha: valorDe("FOLHA"),
-    extras: campos.filter(({ tipo }) => tipo === "EXTRA").map(({ nome, valor }) => ({ nome, codigo: valor })),
+    extras: definicao.campos.flatMap((campo, indice) =>
+      campo.tipo === "EXTRA" ? [{ id: campo.id, nome: campo.nome, codigo: campos[indice].valor }] : [],
+    ),
+    descricao: valorDe(CAMPO_DE_DESCRICAO) || null,
   };
 }
 
-/** Ignora a extensão e não diferencia maiúsculas. Avalia todos os campos, para mostrar os erros de uma vez. */
+/** Um valor por campo, na ordem do padrão. A descrição é o que sobra entre os campos antes e depois dela. */
+function distribuir(partes: readonly string[], { campos, separador }: DefinicaoDoPadrao): readonly string[] {
+  const posicao = campos.findIndex(({ tipo }) => tipo === CAMPO_DE_DESCRICAO);
+  if (posicao === -1) return partes;
+  const fim = partes.length - (campos.length - posicao - 1);
+  return [...partes.slice(0, posicao), partes.slice(posicao, fim).join(separador), ...partes.slice(fim)];
+}
+
+/** Em NFC: o macOS envia os acentos decompostos, e a mesma descrição pareceria outra. */
+function lerDescricao(valor: string): string {
+  const descricao = limparNome(valor).normalize("NFC");
+  return falhaDoTexto(descricao) === "EM_BRANCO" ? "" : descricao;
+}
+
+/**
+ * Ignora a extensão e não diferencia maiúsculas, salvo na descrição, que fica como foi escrita.
+ * Avalia todos os campos, para mostrar os erros de uma vez.
+ */
 export function lerNomeDeArquivo(nome: string, contexto: ContextoDaLeitura): LeituraDoNome {
   const { definicao } = contexto;
-  const base = emMaiusculas(semExtensao(nome));
-  const valores = base === "" ? [] : base.split(definicao.separador);
-  const contagem = { camposEsperados: definicao.campos.length, camposEncontrados: valores.length };
-  if (contagem.camposEsperados !== contagem.camposEncontrados) return { ...contagem, campos: [], documento: null };
+  const base = semExtensao(nome);
+  const partes = base === "" ? [] : base.split(definicao.separador);
+  const camposEsperados = definicao.campos.filter(({ tipo }) => tipo !== CAMPO_DE_DESCRICAO).length;
+  const contagem = { camposEsperados, camposEncontrados: partes.length };
+  const temDescricao = camposEsperados < definicao.campos.length;
+  const quantidadeAceita = temDescricao ? partes.length >= camposEsperados : partes.length === camposEsperados;
+  if (!quantidadeAceita) return { ...contagem, campos: [], documento: null };
 
-  const campos = definicao.campos.map((campo, indice) => ({
-    tipo: campo.tipo,
-    nome: nomeDoCampo(campo),
-    valor: valores[indice],
-    ...conferirCampo(campo, valores[indice], contexto),
-  }));
+  const valores = distribuir(partes, definicao);
+  const campos = definicao.campos.map((campo, indice) => {
+    const valor = campo.tipo === CAMPO_DE_DESCRICAO ? lerDescricao(valores[indice]) : emMaiusculas(valores[indice]);
+    return { tipo: campo.tipo, nome: nomeDoCampo(campo), valor, ...conferirCampo(campo, valor, contexto) };
+  });
   return { ...contagem, campos, documento: montarDocumento(definicao, campos) };
 }
 
@@ -339,19 +478,20 @@ export const chaveDaPrancha = ({ disciplina, tipo, folha, extras }: DocumentoLid
     disciplina,
     tipo,
     folha,
-    extras.map(({ nome, codigo }) => [nome.toLowerCase(), codigo]).sort(([um], [outro]) => (um < outro ? -1 : 1)),
+    extras.map(({ id, codigo }) => [id, codigo]).sort(([um], [outro]) => (um < outro ? -1 : 1)),
   ]);
 
 /** Um nome aceito pelo padrão, com o primeiro código de cada lista. */
-export function exemploDeNome(definicao: DefinicaoDoPadrao, projeto: { obra: string; disciplina: string }): string {
+export function exemploDeNome(definicao: DefinicaoAIdentificar, projeto: { obra: string; disciplina: string }): string {
   const { campos, fases, tipos, folha, separador } = definicao;
-  const valores: Record<CampoObrigatorio, string> = {
+  const valores: Record<CampoSemConfiguracao, string> = {
     OBRA: projeto.obra,
     DISCIPLINA: projeto.disciplina,
     FASE: fases.EXECUTIVO,
     TIPO: tipos[0]?.codigo ?? "",
     FOLHA: numerar(folha.prefixo, folha.digitos, 1),
     REVISAO: numerar("R", DIGITOS_DA_REVISAO, 0),
+    DESCRICAO: "Planta baixa",
   };
   return campos.map((campo) => (campo.tipo === "EXTRA" ? (campo.codigos[0] ?? "") : valores[campo.tipo])).join(separador);
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   chaveDaPrancha,
+  identificarDefinicao,
   exemploDeNome,
   lerDefinicao,
   lerNomeDeArquivo,
@@ -24,7 +25,7 @@ const ler = (nome: string, definicao: DefinicaoDoPadrao = PADRAO_INICIAL) =>
 const problemas = (nome: string, definicao?: DefinicaoDoPadrao) =>
   Object.fromEntries(ler(nome, definicao).campos.flatMap(({ nome: campo, problema }) => (problema ? [[campo, problema]] : [])));
 
-const BLOCO: CampoDoPadrao = { tipo: "EXTRA", nome: "Bloco", codigos: ["A", "B"] };
+const BLOCO: CampoDoPadrao = { tipo: "EXTRA", id: "bloco", nome: "Bloco", codigos: ["A", "B"] };
 const COM_BLOCO: DefinicaoDoPadrao = {
   ...PADRAO_INICIAL,
   campos: [PADRAO_INICIAL.campos[0], BLOCO, ...PADRAO_INICIAL.campos.slice(1)],
@@ -46,6 +47,7 @@ describe("leitura de um nome no padrão inicial (C05)", () => {
       tipo: "PL",
       folha: "F001",
       extras: [],
+      descricao: null,
     });
     expect(campos.map(({ nome: campo, valor, significado }) => [campo, valor, significado])).toEqual([
       ["Obra", "RIA", null],
@@ -113,7 +115,8 @@ describe("padrão alterado (C07)", () => {
       fase: "EXECUTIVO",
       tipo: "PLT",
       folha: "0012",
-      extras: [{ nome: "Bloco", codigo: "B" }],
+      extras: [{ id: "bloco", nome: "Bloco", codigo: "B" }],
+      descricao: null,
     });
     expect(problemas("EX_R07_C_RIA_F012_EST_PL", definicao)).toEqual({
       Fase: "Fase “EX” não existe no padrão. Use EP, AP, LG, PE ou PEX.",
@@ -149,7 +152,7 @@ describe("a mesma prancha entre fases (C08)", () => {
   });
 
   it("não depende da ordem dos campos", () => {
-    const zona: CampoDoPadrao = { tipo: "EXTRA", nome: "Zona", codigos: ["A", "B"] };
+    const zona: CampoDoPadrao = { tipo: "EXTRA", id: "zona", nome: "Zona", codigos: ["A", "B"] };
     const blocoEZona = { ...PADRAO_INICIAL, campos: [BLOCO, zona, ...PADRAO_INICIAL.campos] };
     const zonaEBloco = { ...PADRAO_INICIAL, campos: [zona, BLOCO, ...PADRAO_INICIAL.campos] };
     expect(chave("A-B-RIA-ARQ-EX-PL-F001-R00", blocoEZona)).toBe(chave("B-A-RIA-ARQ-EX-PL-F001-R00", zonaEBloco));
@@ -221,13 +224,309 @@ describe("regras do padrão (C04)", () => {
   });
 });
 
+/** O padrão inicial com a descrição na posição indicada: 6 é o fim. */
+const comDescricao = (posicao = 6, separador: DefinicaoDoPadrao["separador"] = "-"): DefinicaoDoPadrao => ({
+  ...PADRAO_INICIAL,
+  separador,
+  campos: PADRAO_INICIAL.campos.toSpliced(posicao, 0, { tipo: "DESCRICAO" }),
+});
+/** Um nome no padrão de `comDescricao`. Sem `descricao`, o campo falta. */
+const nomeCom = (descricao: string | null, posicao = 6, separador = "-", revisao = "R00") => {
+  const codigos = ["RIA", "ARQ", "EX", "PL", "F001", revisao];
+  return (descricao === null ? codigos : codigos.toSpliced(posicao, 0, descricao)).join(separador);
+};
+const POSICOES = [0, 1, 3, 5, 6];
+
+describe("campo Descrição no padrão (C39)", () => {
+  const campos = (...tipos: string[]) => ({ ...PADRAO_INICIAL, campos: tipos.map((tipo) => ({ tipo })) });
+  const obrigatorios = PADRAO_INICIAL.campos.map(({ tipo }) => tipo);
+
+  it("não vem no padrão inicial, entra em qualquer posição e pode sair", () => {
+    expect(obrigatorios).not.toContain("DESCRICAO");
+    for (const posicao of POSICOES) {
+      const definicao = comDescricao(posicao);
+      expect(lerDefinicao(definicao)).toEqual(definicao);
+      expect(mesmaDefinicao(definicao, PADRAO_INICIAL)).toBe(false);
+    }
+    const atual = { projetoId: "p1", versao: 2, definicao: comDescricao() };
+    expect(proximaVersao(atual, PADRAO_INICIAL, 2, [])?.definicao).toEqual(PADRAO_INICIAL);
+  });
+
+  it("aparece no máximo uma vez, e nada além do tipo é guardado", () => {
+    expect(() => lerDefinicao(campos(...obrigatorios, "DESCRICAO", "DESCRICAO"))).toThrow(
+      expect.objectContaining({ codigo: "INVALIDO", campo: "campos" }),
+    );
+    const enviado = { tipo: "DESCRICAO", id: "x", nome: "Título", codigos: ["A"] };
+    expect(lerDefinicao({ ...PADRAO_INICIAL, campos: [...PADRAO_INICIAL.campos, enviado] })).toEqual(comDescricao());
+  });
+
+  it("o nome Descrição é reservado, qualquer que seja a forma de escrevê-lo", () => {
+    for (const nome of ["Descrição", "DESCRIÇÃO", "descric\u0327a\u0303o"]) {
+      const extra = { tipo: "EXTRA", nome, codigos: ["A"] };
+      expect(() => lerDefinicao({ ...PADRAO_INICIAL, campos: [...PADRAO_INICIAL.campos, extra] }), nome).toThrow(
+        expect.objectContaining({
+          codigo: "INVALIDO",
+          campo: "campos.6.nome",
+          message: `${nome} é um nome reservado do padrão. Dê outro nome a este campo.`,
+        }),
+      );
+    }
+  });
+
+  it("o exemplo a inclui e continua sendo um nome válido", () => {
+    for (const posicao of POSICOES) {
+      for (const separador of ["-", "_"] as const) {
+        const definicao = comDescricao(posicao, separador);
+        const exemplo = exemploDeNome(definicao, { obra: "RIA", disciplina: "ARQ" });
+        expect(ler(exemplo, definicao).documento, exemplo).toMatchObject({ descricao: expect.stringMatching(/\S/) });
+      }
+    }
+  });
+});
+
+describe("leitura da descrição (C40)", () => {
+  const descricaoDe = (nome: string, definicao: DefinicaoDoPadrao) => ler(nome, definicao).documento?.descricao;
+
+  it.each(POSICOES)("na posição %i, fica como foi escrita, com o separador dentro, e pode faltar", (posicao) => {
+    for (const separador of ["-", "_"] as const) {
+      const definicao = comDescricao(posicao, separador);
+      for (const descricao of ["Planta baixa térreo", `Área${separador}técnica${separador}${separador}Nível 2`, "A.1", "PL"]) {
+        const nome = nomeCom(descricao, posicao, separador);
+        expect(descricaoDe(`${nome}.pdf`, definicao), nome).toBe(descricao);
+      }
+      expect(descricaoDe(nomeCom(null, posicao, separador), definicao)).toBeNull();
+    }
+  });
+
+  it("os demais campos continuam sem diferenciar maiúsculas", () => {
+    expect(ler("ria-arq-ex-pl-f001-r02-Corte aa.PDF", comDescricao()).documento).toMatchObject({
+      codigo: "RIA-ARQ-EX-PL-F001",
+      revisao: "R02",
+      descricao: "Corte aa",
+    });
+  });
+
+  it.each(["", "   ", "\u200b", "\u3164 \u00a0"])("em branco (%j) equivale a ausente", (branco) => {
+    for (const posicao of POSICOES) {
+      const lido = ler(nomeCom(branco, posicao), comDescricao(posicao));
+      expect(lido.documento).toMatchObject({ codigo: "RIA-ARQ-EX-PL-F001", descricao: null });
+    }
+  });
+
+  it("espaços são limpos, e os acentos ficam em uma só forma", () => {
+    expect(descricaoDe(nomeCom("  Planta \t te\u0301rreo "), comDescricao())).toBe("Planta t\u00e9rreo");
+  });
+
+  it("longa demais ou com caractere proibido, o problema é dela, e os outros campos seguem válidos", () => {
+    for (const posicao of POSICOES) {
+      const definicao = comDescricao(posicao);
+      expect(descricaoDe(nomeCom("x".repeat(120), posicao), definicao)).toBe("x".repeat(120));
+      expect(problemas(nomeCom("x".repeat(121), posicao), definicao)).toEqual({
+        Descrição: "Descrição com 121 caracteres. Use até 120.",
+      });
+      for (const proibido of ["Planta\u0000", "\u0000", "Planta\u001b[31m", "Planta\ud83d"]) {
+        const nome = nomeCom(proibido, posicao);
+        expect(ler(nome, definicao).documento).toBeNull();
+        expect(Object.keys(problemas(nome, definicao))).toEqual(["Descrição"]);
+      }
+    }
+  });
+
+  it("com campos de menos, informa o mínimo, sem contar a descrição", () => {
+    expect(ler("RIA-ARQ-EX-PL-F001.pdf", comDescricao())).toEqual({
+      camposEsperados: 6,
+      camposEncontrados: 5,
+      campos: [],
+      documento: null,
+    });
+    expect(ler("", comDescricao())).toMatchObject({ camposEsperados: 6, camposEncontrados: 0, campos: [] });
+  });
+
+  it("um campo esquecido não é tomado pela descrição", () => {
+    expect(Object.keys(problemas("RIA-ARQ-EX-PL-F001-Planta baixa", comDescricao()))).toEqual(["Revisão"]);
+  });
+});
+
+describe("a descrição não identifica nada (C41)", () => {
+  it.each(POSICOES)("na posição %i, mudar ou tirar a descrição mantém documento, revisão e prancha", (posicao) => {
+    const definicao = comDescricao(posicao);
+    const identidade = (descricao: string | null, revisao = "R00") => {
+      const documento = ler(nomeCom(descricao, posicao, "-", revisao), definicao).documento!;
+      return [documento.codigo, documento.revisao, chaveDaPrancha(documento)];
+    };
+    const [codigo, , prancha] = identidade(null);
+    expect(codigo).toBe("RIA-ARQ-EX-PL-F001");
+    for (const descricao of ["Planta baixa", "Planta-baixa-térreo", "PLANTA BAIXA"]) {
+      expect(identidade(descricao)).toEqual([codigo, "R00", prancha]);
+      expect(identidade(descricao, "R01")).toEqual([codigo, "R01", prancha]);
+    }
+  });
+});
+
+describe("identificador dos campos extras (C42)", () => {
+  const extra = (nome: string, id?: string) => ({ tipo: "EXTRA", id, nome, codigos: ["A", "B"] });
+  const comExtras = (...extras: ReturnType<typeof extra>[]): DefinicaoInformada => ({
+    ...PADRAO_INICIAL,
+    campos: [...extras, ...PADRAO_INICIAL.campos],
+  });
+  const idsDe = ({ campos }: DefinicaoDoPadrao) => campos.flatMap((campo) => (campo.tipo === "EXTRA" ? [campo.id] : []));
+  const salvo = lerDefinicao(comExtras(extra("Bloco")));
+
+  it("vem do nome, na forma usada para comparar", () => {
+    expect(idsDe(salvo)).toEqual(["bloco"]);
+    expect(idsDe(lerDefinicao(comExtras(extra(" ÁREA  Te\u0301cnica "))))).toEqual(["área técnica"]);
+  });
+
+  it("renomear mantém o id e a chave da prancha, e conta como mudança", () => {
+    const renomeado = lerDefinicao(comExtras(extra("Torre", "bloco")), [salvo]);
+    expect(idsDe(renomeado)).toEqual(["bloco"]);
+    expect(mesmaDefinicao(salvo, renomeado)).toBe(false);
+    const chave = (definicao: DefinicaoDoPadrao) => chaveDaPrancha(ler("A-RIA-ARQ-EX-PL-F001-R00", definicao).documento!);
+    expect(chave(renomeado)).toBe(chave(salvo));
+    expect(chave(lerDefinicao(comExtras(extra("Torre")), [salvo]))).not.toBe(chave(salvo));
+  });
+
+  it("dois padrões que só diferem no id não são o mesmo", () => {
+    expect(mesmaDefinicao(salvo, { ...salvo, campos: salvo.campos.with(0, { ...BLOCO, id: "torre" }) })).toBe(false);
+  });
+
+  it("um campo novo não recebe o id de um renomeado, em qualquer ordem", () => {
+    expect(idsDe(lerDefinicao(comExtras(extra("Torre", "bloco"), extra("Bloco")), [salvo]))).toEqual(["bloco", "bloco-2"]);
+    expect(idsDe(lerDefinicao(comExtras(extra("Bloco"), extra("Torre", "bloco")), [salvo]))).toEqual(["bloco-2", "bloco"]);
+  });
+
+  it("removido e recriado com o mesmo nome, volta a ter o mesmo id", () => {
+    const sem = lerDefinicao(PADRAO_INICIAL, [salvo]);
+    expect(idsDe(sem)).toEqual([]);
+    expect(lerDefinicao(comExtras(extra("BLOCO")), [salvo, sem])).toMatchObject({ campos: [{ id: "bloco" }, ...PADRAO_INICIAL.campos] });
+    expect(idsDe(lerDefinicao(comExtras(extra("Bloco")), [salvo]))).toEqual(["bloco"]);
+  });
+
+  /** Salva uma versão depois da outra, a partir do padrão inicial, e devolve os ids da última. */
+  const idsDepoisDe = (...versoes: ReturnType<typeof extra>[][]) =>
+    idsDe(
+      versoes.reduce<DefinicaoDoPadrao[]>(
+        (historico, extras) => [...historico, lerDefinicao(comExtras(...extras), historico)],
+        [PADRAO_INICIAL],
+      ).at(-1)!,
+    );
+  const RENOMEADO = [[extra("Bloco")], [extra("Torre", "bloco")]];
+
+  it("renomeado, removido e recriado com o último nome, volta a ter o mesmo id", () => {
+    expect(idsDepoisDe(...RENOMEADO, [], [extra("Torre")])).toEqual(["bloco"]);
+    expect(idsDepoisDe(...RENOMEADO, [], [], [extra("Zona")], [extra("Zona", "zona"), extra("TORRE")])).toEqual(["zona", "bloco"]);
+    expect(idsDepoisDe(...RENOMEADO, [extra("Torre")])).toEqual(["bloco"]);
+  });
+
+  it("dois campos removidos e recriados em um só salvamento não trocam de id", () => {
+    const comOsDois = [...RENOMEADO, [extra("Torre", "bloco"), extra("Bloco")]];
+    expect(idsDepoisDe(...comOsDois)).toEqual(["bloco", "bloco-2"]);
+    expect(idsDepoisDe(...comOsDois, [extra("Bloco"), extra("Torre")])).toEqual(["bloco-2", "bloco"]);
+    expect(idsDepoisDe(...comOsDois, [extra("Bloco")])).toEqual(["bloco-2"]);
+  });
+
+  it("criado com um nome que o outro já não tinha ao sair, é novo", () => {
+    expect(idsDepoisDe(...RENOMEADO, [], [extra("Bloco")])).toEqual(["bloco-2"]);
+    expect(idsDepoisDe(...RENOMEADO, [extra("Bloco")])).toEqual(["bloco-2"]);
+    expect(idsDepoisDe(...RENOMEADO, [extra("Bloco")], [extra("Setor", "bloco-2")], [extra("Bloco")])).toEqual(["bloco-3"]);
+  });
+
+  it("um campo realmente novo recebe um id que nenhuma versão usou", () => {
+    expect(idsDepoisDe(...RENOMEADO, [extra("Torre", "bloco"), extra("Zona")])).toEqual(["bloco", "zona"]);
+    expect(idsDepoisDe([extra("Bloco 2")], [extra("Bloco")])).toEqual(["bloco"]);
+    // O nome de um campo pode coincidir com o identificador gerado para outro.
+    expect(idsDepoisDe(...RENOMEADO, [extra("Bloco")], [extra("Setor", "bloco-2")], [extra("Bloco-2")])).toEqual(["bloco-2-2"]);
+  });
+
+  it("se dois campos saíram com o mesmo nome, volta o que saiu por último", () => {
+    const versoes = [...RENOMEADO, [extra("Setor")], [extra("Torre", "setor")], []];
+    expect(idsDepoisDe(...versoes, [extra("Torre")])).toEqual(["setor"]);
+  });
+
+  it("o id informado tem preferência sobre o nome, e vale só o da versão atual", () => {
+    expect(idsDepoisDe(...RENOMEADO, [extra("Torre"), extra("Setor", "bloco")])).toEqual(["torre", "bloco"]);
+    expect(idsDepoisDe(...RENOMEADO, [], [extra("Zona", "bloco")])).toEqual(["zona"]);
+  });
+
+  it("um id desconhecido ou repetido é ignorado", () => {
+    expect(idsDe(lerDefinicao(comExtras(extra("Bloco", "zona")), [salvo]))).toEqual(["bloco"]);
+    expect(idsDe(lerDefinicao(comExtras(extra("Bloco", "zona"))))).toEqual(["bloco"]);
+    expect(idsDe(lerDefinicao(comExtras(extra("Torre", "bloco"), extra("Zona", "bloco")), [salvo]))).toEqual(["bloco", "zona"]);
+  });
+
+  it("completa uma definição gravada sem id como se ela fosse nova, e não altera a que já tem (C43)", () => {
+    const { campos } = comExtras(extra("Bloco"), extra("Zona"));
+    const gravada = { ...PADRAO_INICIAL, campos } as Parameters<typeof identificarDefinicao>[0];
+    expect(idsDe(identificarDefinicao(gravada))).toEqual(["bloco", "zona"]);
+    const renomeado = lerDefinicao(comExtras(extra("Torre", "bloco"), extra("Bloco")), [salvo]);
+    expect(identificarDefinicao(renomeado)).toEqual(renomeado);
+  });
+});
+
+describe("limites e repetições (C44)", () => {
+  const erroDe = (mudanca: Partial<DefinicaoInformada>) => {
+    try {
+      lerDefinicao({ ...PADRAO_INICIAL, ...mudanca });
+      return null;
+    } catch (erro) {
+      const { codigo, campo } = erro as { codigo?: string; campo?: string };
+      return [codigo, campo];
+    }
+  };
+  const codigos = (quantidade: number) => Array.from({ length: quantidade }, (_, indice) => `C${indice}`);
+  const comCodigos = (lista: readonly string[]) => ({
+    campos: [...PADRAO_INICIAL.campos, { tipo: "EXTRA", nome: "Bloco", codigos: lista }],
+  });
+  /** Falha se alguém ler um item. */
+  const intocavel = (quantidade: number) =>
+    new Proxy(new Array<never>(quantidade), {
+      get: (lista, chave) => {
+        if (chave !== "length") throw new Error("A lista foi percorrida.");
+        return lista.length;
+      },
+    });
+
+  it("aceita 100 tipos e 100 códigos por campo extra, e recusa mais que isso sem percorrer a lista", () => {
+    expect(erroDe({ tipos: codigos(100).map((codigo) => ({ codigo, nome: "Tipo" })) })).toBeNull();
+    expect(erroDe(comCodigos(codigos(100)))).toBeNull();
+    expect(erroDe({ tipos: intocavel(101) })).toEqual(["INVALIDO", "tipos"]);
+    expect(erroDe(comCodigos(intocavel(101)))).toEqual(["INVALIDO", "campos.6.codigos"]);
+  });
+
+  it.each([
+    ["maiúsculas", "Área", "ÁREA"],
+    ["caractere invisível", "Bloco", "Blo\u200bco"],
+    ["forma de acentuação", "Área", "A\u0301rea"],
+    ["letras de largura inteira", "Bloco", "\uff22loco"],
+    ["invisível entre espaços", "Bloco A", "Bloco \u2060 A"],
+  ])("nomes que só diferem por %s são repetidos", (_, um, outro) => {
+    const campos = [um, outro].map((nome) => ({ tipo: "EXTRA", nome, codigos: ["A"] }));
+    expect(erroDe({ campos: [...PADRAO_INICIAL.campos, ...campos] })).toEqual(["INVALIDO", "campos.7.nome"]);
+  });
+});
+
+describe("extensão do arquivo (C45)", () => {
+  it.each(["pdf", "DWG", "7z", "mp3", "p7m"])("ignora .%s", (extensao) => {
+    expect(ler(`RIA-ARQ-EX-PL-F001-R00.${extensao}`).documento).toMatchObject({ revisao: "R00" });
+  });
+
+  it.each(["R00.2", "R00.rev 2", "R00.", "R00.çpdf", "R00.p_f", "R00.pdf.2"])("%s é recusado no campo Revisão", (final) => {
+    expect(Object.keys(problemas(`RIA-ARQ-EX-PL-F001-${final}`))).toEqual(["Revisão"]);
+  });
+
+  it("só a última sai", () => {
+    expect(Object.keys(problemas("RIA-ARQ-EX-PL-F001-R00.dwg.pdf"))).toEqual(["Revisão"]);
+    expect(ler("RIA-ARQ-EX-PL-F001-R00-Planta v1.2.pdf", comDescricao()).documento?.descricao).toBe("Planta v1.2");
+  });
+});
+
 describe("versões do padrão", () => {
   const atual = padraoInicial("p1");
 
   it("mudar cria a versão seguinte, e não mudar não cria nenhuma", () => {
-    const depois = proximaVersao(atual, { ...PADRAO_INICIAL, separador: "_" }, 1);
+    const depois = proximaVersao(atual, { ...PADRAO_INICIAL, separador: "_" }, 1, []);
     expect(depois).toEqual({ projetoId: "p1", versao: 2, definicao: { ...PADRAO_INICIAL, separador: "_" } });
-    expect(proximaVersao(atual, PADRAO_INICIAL, 1)).toBeNull();
+    expect(proximaVersao(atual, PADRAO_INICIAL, 1, [])).toBeNull();
   });
 
   it("a comparação não depende da ordem em que o banco devolve as chaves", () => {
@@ -237,7 +536,7 @@ describe("versões do padrão", () => {
   });
 
   it.each([0, 2])("partir da versão %i, que não é a atual, é CONFLITO", (versaoBase) => {
-    expect(() => proximaVersao(atual, PADRAO_INICIAL, versaoBase)).toThrow(
+    expect(() => proximaVersao(atual, PADRAO_INICIAL, versaoBase, [])).toThrow(
       expect.objectContaining({ codigo: "CONFLITO", message: expect.stringContaining("Outra pessoa mudou") }),
     );
   });

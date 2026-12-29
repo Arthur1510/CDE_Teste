@@ -82,11 +82,13 @@ Disciplina (ARQ) ───┼─▶ Nome do arquivo  RIA-ARQ-EX-PL-F001-R00 (F01
 
 ### Padrão de nomes
 - **Seis campos obrigatórios:** obra, disciplina, fase, tipo, folha e revisão. As regras do CDE dependem deles, por isso não podem ser removidos, só reordenados.
-- **Até 3 campos extras**, com nome e lista de códigos próprios (ex.: Bloco: `A`, `B`).
+- **Até 3 campos extras**, com nome e lista de códigos próprios (ex.: Bloco: `A`, `B`). Eles identificam a prancha. O nome é só um rótulo: por trás dele há um identificador fixo, e renomear o campo não muda a chave das pranchas.
+- **Descrição (opcional):** campo de texto livre que a coordenação pode acrescentar, uma vez e em qualquer posição (ex.: `RIA-ARQ-EX-PL-F001-R01-Planta baixa térreo`). É só metadado: não entra no código do documento, na revisão nem na chave da prancha. Pode faltar no nome, conter o separador e mudar de uma revisão para outra.
 - **Configurável:** ordem dos campos, separador (`-` ou `_`), código de cada fase, lista de tipos e, na folha, letras do prefixo (0 a 2) e quantidade de dígitos (2 a 4). A revisão é sempre `RXX`. A obra é o código do projeto.
 - **Códigos** têm só letras maiúsculas sem acento e números (1 a 6; disciplina, 2 a 6), portanto nunca contêm o separador, e não se repetem na mesma lista.
 - **Padrão inicial:** `OBRA-ARQ-EX-PL-FXXX-RXX`; fases `EP`, `AP`, `LG`, `PE`, `EX`; tipos `PL` Planta, `CT` Corte, `FA` Fachada, `DT` Detalhe, `MD` Memorial descritivo, `LM` Lista de materiais e `MO` Modelo.
-- **Leitura:** ignora a extensão e não diferencia maiúsculas. Se a quantidade de campos não bater, diz quantos eram esperados e quantos vieram. Senão, avalia **todos** os campos e devolve um resultado para cada um.
+- **Leitura:** ignora a extensão (letras e números depois do último ponto, com ao menos uma letra) e não diferencia maiúsculas, salvo na descrição, que é guardada como foi escrita. Os campos antes da descrição são lidos do início do nome, e os seguintes, do fim; o que sobra é a descrição. Se a quantidade de campos não bater, diz quantos eram esperados e quantos vieram. Senão, avalia **todos** os campos e devolve um resultado para cada um.
+- **Limites:** até 100 tipos e 100 códigos por campo extra.
 - **Teste de nome:** usa o que está na tela, mesmo antes de salvar. Avisa também se a fase não está prevista para a disciplina ou se a disciplina está sem equipe. Não grava nada.
 - **Versões:** salvar uma mudança cria a versão seguinte; as anteriores nunca mudam. Salvar sem mudança não cria versão.
 
@@ -142,6 +144,9 @@ Cadastrar ou excluir disciplina também avança a `versao` da estrutura, para qu
 6. **Apontamento não guarda a disciplina.** Ele a herda do documento, então nunca diverge dela.
 7. **Só a coordenação configura estas abas.** O administrador geral que não é membro continua com Projeto, Equipes e Membros (ADR-011).
 8. **Teste de nome no servidor.** A UI não executa regras do `core/`, e a F02 usará a mesma função.
+9. **Descrição como campo próprio, não como campo extra livre** (2026-12-29). Os extras identificam a prancha; um extra que não identifica exigiria marcar o papel de cada campo e abriria a porta para tirar da identidade um código já usado. *Trade-off:* só uma descrição por nome, para que a leitura pelas duas pontas não seja ambígua.
+10. **Identificador do campo extra derivado do primeiro nome dele** (2026-12-29). Os padrões já gravados, que são imutáveis, ganham identificador ao serem lidos, sem migração. Ao salvar, as versões anteriores dizem com que nome cada campo saiu do padrão: criá-lo de novo com esse nome religa as pranchas, e um campo com outro nome nunca as herda.
+11. **Conflito em Disciplinas e Equipes pelos valores de origem** (2026-12-29). O painel envia o que mostrava ao abrir; se o banco já tem outra coisa, a resposta é `CONFLITO`. *Descartado:* coluna de versão, que exigiria migração para o mesmo efeito.
 
 ### O que fica combinado para as próximas features
 
@@ -149,6 +154,8 @@ Cadastrar ou excluir disciplina também avança a `versao` da estrutura, para qu
 | :--- | :--- |
 | F02 | FK do documento para `disciplina_fase`; travar código e exclusão de disciplina com documentos, com o motivo na tela; contagens na grade |
 | F02 | Nova revisão de documento existente é conferida pela versão do padrão com que ele nasceu |
+| F02 | A descrição é gravada em cada revisão, e a lista mostra a da revisão exibida. Arquivos com o mesmo código e revisão ficam juntos mesmo com descrições diferentes |
+| F02 | Ao exibir a descrição, neutralizar caracteres que invertem a direção do texto (como U+202E), que disfarçariam o nome do arquivo |
 | F02 | Definir o que acontece ao trocar a equipe de uma disciplina que já tem documentos (pendência 10 da arquitetura) |
 | F04 | A disciplina do documento define a equipe que pode resolver, os responsáveis sugeridos e o filtro da lista |
 

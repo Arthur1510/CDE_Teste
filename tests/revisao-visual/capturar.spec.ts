@@ -39,6 +39,11 @@ const DO_PROJETO: readonly TelaCapturada[] = [
   },
   { nome: "permissoes", caminho: "configuracoes/permissoes" },
   { nome: "nomenclatura", caminho: "configuracoes/nomenclatura" },
+  {
+    nome: "nomenclatura-descricao",
+    caminho: "configuracoes/nomenclatura",
+    preparar: (page) => page.getByRole("button", { name: "Adicionar descrição" }).click(),
+  },
   { nome: "pastas", caminho: "configuracoes/pastas", comMenuAberto: true },
 ];
 
@@ -161,6 +166,17 @@ test.describe("situações, em 1440 px", () => {
         await page.getByLabel("Nome do arquivo").fill("RIA-ARQ-LG-XX-F1-R00.pdf");
         await enviar(page, "Testar nome");
         await expect(page.getByText("Nome recusado")).toBeVisible();
+      },
+    },
+    {
+      nome: "nomenclatura-aceito",
+      pessoa: "Coordenador",
+      caminho: "configuracoes/nomenclatura",
+      preparar: async (page) => {
+        await page.getByRole("button", { name: "Adicionar descrição" }).click();
+        await page.getByLabel("Nome do arquivo").fill("RIA-ARQ-EX-PL-F001-R01-Planta baixa do térreo - setor A.pdf");
+        await enviar(page, "Testar nome");
+        await expect(page.getByText("Nome aceito")).toBeVisible();
       },
     },
     {

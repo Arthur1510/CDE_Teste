@@ -11,7 +11,8 @@ export const definirPadrao = (
   contexto.unitOfWork.run(async (repositorios) => {
     const { projeto, usuario } = await configurarProjeto(repositorios, contexto, dados.projetoId);
     const atual = await repositorios.projetos.padrao(projeto.id);
-    const proximo = proximaVersao(atual, dados.definicao, dados.versaoBase);
+    const anteriores = await repositorios.projetos.padroesAnteriores(atual);
+    const proximo = proximaVersao(atual, dados.definicao, dados.versaoBase, anteriores);
     if (!proximo) return atual;
 
     await repositorios.projetos.acrescentarPadrao(proximo);

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { lerDefinicao, PADRAO_INICIAL } from "@/core/domain/padrao-nomenclatura";
 import { definicaoDoRascunho, novaChave, rascunhar, unirIds, type CampoNaTela, type Rascunho } from "./rascunho";
 
-const novoExtra = (nome: string): CampoNaTela => ({ chave: novaChave(), tipo: "EXTRA", nome, codigos: "A" });
+const novoExtra = (nome: string): CampoNaTela => ({ chave: novaChave(), tipo: "EXTRA", nome, codigos: "A", codigo: "" });
 const idPeloNome = ({ campos }: Rascunho) =>
   Object.fromEntries(campos.flatMap(({ tipo, id, nome }) => (tipo === "EXTRA" ? [[nome, id]] : [])));
 

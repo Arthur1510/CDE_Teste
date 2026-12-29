@@ -103,6 +103,28 @@ describe("padrão gravado antes dos identificadores (C43)", () => {
   });
 });
 
+describe("empresa e centro de custo (C53)", () => {
+  const comOsDois = (empresa: string, centro: string): DefinicaoInformada => ({
+    ...PADRAO_INICIAL,
+    campos: [{ tipo: "EMPRESA", codigo: empresa }, { tipo: "CENTRO_DE_CUSTO", codigo: centro }, ...PADRAO_INICIAL.campos],
+  });
+
+  it("os códigos são gravados com o padrão, e corrigir um deles cria outra versão", async () => {
+    expect(await salvar(1, comOsDois("ABC", "010234"))).toEqual({ versao: 2, definicao: comOsDois("ABC", "010234") });
+    expect(await definicaoSalva()).toEqual(comOsDois("ABC", "010234"));
+    expect((await salvar(2, comOsDois("ABC", "010234"))).versao).toBe(2);
+    const chave = await chaveDe("ABC-010234");
+    expect((await salvar(2, comOsDois("ABC", "555"))).versao).toBe(3);
+    expect(await chaveDe("ABC-555")).toBe(chave);
+  });
+
+  it("código fora do formato é recusado no campo dele, sem criar versão", async () => {
+    const resultado = await definirPadrao({ projetoId: projeto.id, versaoBase: 1, definicao: comOsDois("ABC", "12A") });
+    expect(resultado).toMatchObject({ ok: false, erro: { codigo: "INVALIDO", campo: "campos.1.codigo" } });
+    expect(await definicaoSalva()).toEqual(PADRAO_INICIAL);
+  });
+});
+
 describe("campo removido e recriado em outra versão (C42)", () => {
   it("com o nome que tinha ao sair, religa as pranchas; com o nome antigo, é outro campo", async () => {
     await salvar(1, comExtras(extra("Bloco")));

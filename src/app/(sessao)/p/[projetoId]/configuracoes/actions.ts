@@ -25,7 +25,15 @@ const disciplina = projeto.extend({ disciplinaId: texto });
 const daDisciplina = { codigo: texto, nome: texto, equipeId: texto.optional() };
 const definicao = z.object({
   campos: z
-    .array(z.object({ tipo: texto, id: texto.optional(), nome: texto.optional(), codigos: textos.optional() }))
+    .array(
+      z.object({
+        tipo: texto,
+        id: texto.optional(),
+        nome: texto.optional(),
+        codigo: texto.optional(),
+        codigos: textos.optional(),
+      }),
+    )
     .readonly(),
   separador: texto,
   fases: z.partialRecord(z.enum(FASES), texto),

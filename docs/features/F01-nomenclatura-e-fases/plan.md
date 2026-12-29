@@ -40,3 +40,7 @@
 - [x] Campo Descrição, identificador dos campos extras, limites e extensão.
 - [x] Conflito em Disciplinas e Equipes; rascunho mantido em Nomenclatura e Pastas.
 - [x] **Checkpoint:** C39 a C49, com avaliador isolado.
+
+## Estágio 8 — Empresa e centro de custo (mesma branch)
+- [x] Campos de código único no domínio, na tela e no teste de nome.
+- [x] **Checkpoint:** C50 a C54, com avaliador isolado.

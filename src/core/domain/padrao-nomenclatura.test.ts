@@ -541,3 +541,76 @@ describe("versões do padrão", () => {
     );
   });
 });
+
+describe("empresa e centro de custo (C50 a C52)", () => {
+  const EMPRESA: CampoDoPadrao = { tipo: "EMPRESA", codigo: "ABC" };
+  const CENTRO: CampoDoPadrao = { tipo: "CENTRO_DE_CUSTO", codigo: "010234" };
+  const com = (...campos: CampoDoPadrao[]): DefinicaoDoPadrao => ({ ...PADRAO_INICIAL, campos });
+  const COM_OS_DOIS = com(EMPRESA, CENTRO, ...PADRAO_INICIAL.campos);
+  const recusa = (campos: DefinicaoInformada["campos"]) => {
+    try {
+      lerDefinicao({ ...PADRAO_INICIAL, campos });
+      return null;
+    } catch (erro) {
+      const { codigo, campo } = erro as { codigo: string; campo?: string };
+      return [codigo, campo];
+    }
+  };
+
+  it("são opcionais, entram uma só vez e em qualquer posição (C50)", () => {
+    expect(PADRAO_INICIAL.campos.map(({ tipo }) => tipo)).not.toContain("EMPRESA");
+    for (const definicao of [COM_OS_DOIS, com(CENTRO, ...PADRAO_INICIAL.campos), com(...PADRAO_INICIAL.campos, EMPRESA)]) {
+      expect(lerDefinicao(definicao)).toEqual(definicao);
+    }
+    for (const campo of [EMPRESA, CENTRO]) {
+      expect(recusa([campo, campo, ...PADRAO_INICIAL.campos])).toEqual(["INVALIDO", "campos"]);
+    }
+  });
+
+  it.each([
+    ["EMPRESA", ["A", "ABCDEFGHIJK", "abc", "A-B", "ÇA", "", "AB\n"]],
+    ["CENTRO_DE_CUSTO", ["1234567890123", "12A", "1-2", "1.2", "", "١٢"]],
+  ])("%s recusa código fora do formato, no campo dele (C50)", (tipo, codigos) => {
+    for (const codigo of [...codigos, undefined]) {
+      expect(recusa([...PADRAO_INICIAL.campos, { tipo, codigo }]), codigo).toEqual(["INVALIDO", "campos.6.codigo"]);
+    }
+  });
+
+  it("mudar o código é uma mudança do padrão, e os nomes são reservados (C50)", () => {
+    expect(mesmaDefinicao(COM_OS_DOIS, com({ ...EMPRESA, codigo: "XYZ" }, CENTRO, ...PADRAO_INICIAL.campos))).toBe(false);
+    for (const nome of ["empresa", "Centro de Custo"]) {
+      expect(recusa([...PADRAO_INICIAL.campos, { tipo: "EXTRA", nome, codigos: ["A"] }])).toEqual(["INVALIDO", "campos.6.nome"]);
+    }
+  });
+
+  it("o nome precisa trazer exatamente os códigos do projeto, com os zeros à esquerda (C51)", () => {
+    expect(ler("abc-010234-ria-arq-ex-pl-f001-r00.pdf", COM_OS_DOIS).documento).toMatchObject({
+      codigo: "ABC-010234-RIA-ARQ-EX-PL-F001",
+      revisao: "R00",
+    });
+    expect(problemas("XYZ-10234-RIA-ARQ-EX-PL-F001-R00", COM_OS_DOIS)).toEqual({
+      Empresa: "Empresa “XYZ” não é a deste projeto. Use ABC.",
+      "Centro de custo": "Centro de custo “10234” não é o deste projeto. Use 010234.",
+    });
+    expect(problemas("--RIA-ARQ-EX-PL-F001-R00", COM_OS_DOIS)).toEqual({
+      Empresa: "Empresa em branco. Use ABC.",
+      "Centro de custo": "Centro de custo em branco. Use 010234.",
+    });
+    expect(ler("RIA-ARQ-EX-PL-F001-R00", COM_OS_DOIS)).toMatchObject({ camposEsperados: 8, camposEncontrados: 6, documento: null });
+  });
+
+  it("convivem com a descrição e com campos extras, e o exemplo é um nome válido (C51)", () => {
+    const definicao = com(EMPRESA, { tipo: "DESCRICAO" }, CENTRO, BLOCO, ...PADRAO_INICIAL.campos);
+    const exemplo = exemploDeNome(definicao, { obra: "RIA", disciplina: "ARQ" });
+    expect(exemplo).toBe("ABC-Planta baixa-010234-A-RIA-ARQ-EX-PL-F001-R00");
+    expect(ler(exemplo, definicao).documento).toMatchObject({ descricao: "Planta baixa", codigo: "ABC-010234-A-RIA-ARQ-EX-PL-F001" });
+  });
+
+  it("incluir, corrigir ou tirar os dois mantém a chave da prancha (C52)", () => {
+    const chave = (nome: string, definicao: DefinicaoDoPadrao) => chaveDaPrancha(ler(nome, definicao).documento!);
+    const sem = chave("RIA-ARQ-EX-PL-F001-R00", PADRAO_INICIAL);
+    expect(chave("ABC-010234-RIA-ARQ-EX-PL-F001-R01", COM_OS_DOIS)).toBe(sem);
+    const corrigido = com(EMPRESA, { ...CENTRO, codigo: "555" }, ...PADRAO_INICIAL.campos);
+    expect(chave("ABC-555-RIA-ARQ-AP-PL-F001-R00", corrigido)).toBe(sem);
+  });
+});

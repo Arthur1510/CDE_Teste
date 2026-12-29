@@ -40,6 +40,16 @@ const DO_PROJETO: readonly TelaCapturada[] = [
   { nome: "permissoes", caminho: "configuracoes/permissoes" },
   { nome: "nomenclatura", caminho: "configuracoes/nomenclatura" },
   {
+    nome: "nomenclatura-empresa",
+    caminho: "configuracoes/nomenclatura",
+    preparar: async (page) => {
+      await page.getByRole("button", { name: "Adicionar empresa" }).click();
+      await page.getByLabel("Código da empresa").fill("ABC");
+      await page.getByRole("button", { name: "Adicionar centro de custo" }).click();
+      await page.getByLabel("Número do centro de custo").fill("10234");
+    },
+  },
+  {
     nome: "nomenclatura-descricao",
     caminho: "configuracoes/nomenclatura",
     preparar: (page) => page.getByRole("button", { name: "Adicionar descrição" }).click(),

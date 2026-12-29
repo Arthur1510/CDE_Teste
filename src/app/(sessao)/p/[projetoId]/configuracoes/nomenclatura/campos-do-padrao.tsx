@@ -97,6 +97,30 @@ export function CamposDoPadrao({
   );
 }
 
+/** Podem sair do padrão e, ao contrário dos campos extras, entram uma só vez. */
+const OPCIONAIS = [
+  {
+    tipo: "EMPRESA",
+    adicionar: "Adicionar empresa",
+    explicacao: "A contratante dos projetos. É a mesma em todos os arquivos.",
+    rotuloDoCodigo: "Código da empresa",
+    ajudaDoCodigo: "De 2 a 10 letras maiúsculas ou números.",
+  },
+  {
+    tipo: "CENTRO_DE_CUSTO",
+    adicionar: "Adicionar centro de custo",
+    explicacao: "O número do empreendimento. É o mesmo em todos os arquivos.",
+    rotuloDoCodigo: "Número do centro de custo",
+    ajudaDoCodigo: "Só números, até 12.",
+  },
+  {
+    tipo: "DESCRICAO",
+    adicionar: "Adicionar descrição",
+    explicacao: "Texto livre e opcional. Não identifica o documento e pode mudar de uma revisão para outra.",
+  },
+] as const;
+type TipoRemovivel = "EXTRA" | (typeof OPCIONAIS)[number]["tipo"];
+
 function OrdemDosCampos({
   campos,
   aoMudar,
@@ -104,17 +128,20 @@ function OrdemDosCampos({
   campos: readonly CampoNaTela[];
   aoMudar: AoMudar<readonly CampoNaTela[]>;
 }) {
-  const adicionarExtra = useRef<HTMLButtonElement>(null);
-  const adicionarDescricao = useRef<HTMLButtonElement>(null);
-  const comDescricao = campos.some(({ tipo }) => tipo === "DESCRICAO");
+  const botoesDeAdicionar = useRef<Partial<Record<TipoRemovivel, HTMLButtonElement | null>>>({});
+  const presente = (opcional: TipoRemovivel) => campos.some(({ tipo }) => tipo === opcional);
   const cheio = campos.filter(({ tipo }) => tipo === "EXTRA").length >= LIMITE_DE_CAMPOS_EXTRAS;
   const mudar = (chave: number, mudanca: Partial<CampoNaTela>) =>
     aoMudar((atuais) => atuais.map((campo) => (campo.chave === chave ? { ...campo, ...mudanca } : campo)));
   const trocar = (indice: number, outro: number) =>
     aoMudar((atuais) => atuais.with(indice, atuais[outro]).with(outro, atuais[indice]));
-  const acrescentar = (tipo: "EXTRA" | "DESCRICAO") => {
-    const novo = { chave: novaChave(), tipo, nome: "", codigos: "" };
-    aoMudar((atuais) => [...atuais, novo]);
+  const acrescentar = (tipo: TipoRemovivel) => {
+    const novo = { chave: novaChave(), tipo, nome: "", codigos: "", codigo: "" };
+    aoMudar((atuais) => {
+      // Empresa e centro de custo costumam abrir o nome.
+      const posicao = tipo === "EXTRA" || tipo === "DESCRICAO" ? atuais.length : atuais.findIndex((campo) => campo.tipo === "OBRA");
+      return atuais.toSpliced(posicao, 0, novo);
+    });
   };
 
   return (
@@ -127,7 +154,8 @@ function OrdemDosCampos({
       <ol className="divide-y divide-divider border-y border-divider">
         {campos.map((campo, indice) => {
           const extra = campo.tipo === "EXTRA";
-          const descricao = campo.tipo === "DESCRICAO";
+          const opcional = OPCIONAIS.find(({ tipo }) => tipo === campo.tipo);
+          const removivel = opcional?.tipo ?? (extra ? "EXTRA" : null);
           const nome = campo.tipo === "EXTRA" ? campo.nome.trim() || "Campo extra" : NOMES_DOS_CAMPOS[campo.tipo];
           return (
             <li key={campo.chave} className="grid gap-2 px-1 py-0.5 md:px-3">
@@ -144,23 +172,34 @@ function OrdemDosCampos({
                 >
                   <ArrowDown />
                 </BotaoDaLinha>
-                {(extra || descricao) && (
+                {removivel && (
                   <BotaoDaLinha
                     rotulo={`Remover ${nome}`}
                     aoAcionar={() => {
                       aoMudar((atuais) => atuais.filter(({ chave }) => chave !== campo.chave));
                       // O botão some junto com a linha, e o foco se perderia com ele.
-                      (descricao ? adicionarDescricao : adicionarExtra).current?.focus();
+                      botoesDeAdicionar.current[removivel]?.focus();
                     }}
                   >
                     <Trash2 />
                   </BotaoDaLinha>
                 )}
               </div>
-              {descricao && (
-                <p className="pb-2 pl-7 text-xs text-muted-foreground">
-                  Texto livre e opcional. Não identifica o documento e pode mudar de uma revisão para outra.
-                </p>
+              {opcional && <p className="pb-2 pl-7 text-xs text-muted-foreground">{opcional.explicacao}</p>}
+              {opcional && "ajudaDoCodigo" in opcional && (
+                <div className="max-w-65 pb-2 pl-7">
+                  <Campo
+                    nome={nomeNaLinha("campos", campo.chave, "codigo")}
+                    rotulo={opcional.rotuloDoCodigo}
+                    ajuda={opcional.ajudaDoCodigo}
+                    autoComplete="off"
+                    autoFocus={campo.codigo === ""}
+                    // Sem `maxLength`: ele cortaria em silêncio um código colado, e o que sobra pareceria válido.
+                    inputMode={opcional.tipo === "CENTRO_DE_CUSTO" ? "numeric" : undefined}
+                    value={campo.codigo}
+                    onChange={({ target }) => mudar(campo.chave, { codigo: target.value })}
+                  />
+                </div>
               )}
               {extra && (
                 <div className="grid items-start gap-3 pb-2 pl-6 md:grid-cols-2">
@@ -189,19 +228,32 @@ function OrdemDosCampos({
         })}
       </ol>
       <div className="flex flex-wrap gap-x-2 gap-y-1">
-        <BotaoDeAcrescentar ref={adicionarExtra} desabilitado={cheio} aoAcionar={() => acrescentar("EXTRA")}>
+        <BotaoDeAcrescentar
+          ref={(botao) => {
+            botoesDeAdicionar.current.EXTRA = botao;
+          }}
+          desabilitado={cheio}
+          aoAcionar={() => acrescentar("EXTRA")}
+        >
           Adicionar campo extra
         </BotaoDeAcrescentar>
-        <BotaoDeAcrescentar
-          ref={adicionarDescricao}
-          desabilitado={comDescricao}
-          aoAcionar={() => acrescentar("DESCRICAO")}
-        >
-          Adicionar descrição
-        </BotaoDeAcrescentar>
+        {OPCIONAIS.map(({ tipo, adicionar }) => (
+          <BotaoDeAcrescentar
+            key={tipo}
+            ref={(botao) => {
+              botoesDeAdicionar.current[tipo] = botao;
+            }}
+            desabilitado={presente(tipo)}
+            aoAcionar={() => acrescentar(tipo)}
+          >
+            {adicionar}
+          </BotaoDeAcrescentar>
+        ))}
       </div>
       {cheio && <p className="text-xs text-muted-foreground">Limite de {LIMITE_DE_CAMPOS_EXTRAS} campos extras.</p>}
-      {comDescricao && <p className="text-xs text-muted-foreground">O padrão aceita uma só descrição, e ela já está na lista.</p>}
+      {OPCIONAIS.some(({ tipo }) => presente(tipo)) && (
+        <p className="text-xs text-muted-foreground">Empresa, centro de custo e descrição entram uma só vez.</p>
+      )}
     </GrupoDeCampos>
   );
 }

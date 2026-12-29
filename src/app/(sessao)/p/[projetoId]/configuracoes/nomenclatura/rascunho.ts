@@ -1,14 +1,16 @@
-import type { DefinicaoAIdentificar, DefinicaoDoPadrao } from "@/core/domain/padrao-nomenclatura";
+import type { CampoDoPadrao, DefinicaoAIdentificar, DefinicaoDoPadrao } from "@/core/domain/padrao-nomenclatura";
 import type { LinhaDaTela } from "../linhas";
 
 export interface CampoNaTela extends LinhaDaTela {
-  readonly tipo: DefinicaoDoPadrao["campos"][number]["tipo"];
+  readonly tipo: CampoDoPadrao["tipo"];
   /** Só nos campos extras já salvos: quem o atribui é o servidor. */
   readonly id?: string;
   /** Só nos campos extras. */
   readonly nome: string;
   /** Como foi digitado: separar a cada tecla impediria digitar a vírgula. */
   readonly codigos: string;
+  /** Só em Empresa e Centro de custo. */
+  readonly codigo: string;
 }
 
 export interface TipoNaTela extends LinhaDaTela {
@@ -21,12 +23,14 @@ export interface Rascunho extends Pick<DefinicaoDoPadrao, "separador" | "fases" 
   readonly tipos: readonly TipoNaTela[];
 }
 
+const campoNaTela = (campo: CampoDoPadrao, chave: number): CampoNaTela => {
+  const vazio = { chave, tipo: campo.tipo, nome: "", codigos: "", codigo: "" };
+  if (campo.tipo === "EXTRA") return { ...vazio, id: campo.id, nome: campo.nome, codigos: campo.codigos.join(", ") };
+  return "codigo" in campo ? { ...vazio, codigo: campo.codigo } : vazio;
+};
+
 export const rascunhar = ({ campos, tipos, separador, fases, folha }: DefinicaoDoPadrao): Rascunho => ({
-  campos: campos.map((campo, chave) =>
-    campo.tipo === "EXTRA"
-      ? { chave, tipo: campo.tipo, id: campo.id, nome: campo.nome, codigos: campo.codigos.join(", ") }
-      : { chave, tipo: campo.tipo, nome: "", codigos: "" },
-  ),
+  campos: campos.map(campoNaTela),
   tipos: tipos.map(({ codigo, nome }, chave) => ({ chave, codigo, nome })),
   separador,
   fases,
@@ -35,9 +39,17 @@ export const rascunhar = ({ campos, tipos, separador, fases, folha }: DefinicaoD
 
 /** Ainda sem conferir: quem valida é o servidor. */
 export const definicaoDoRascunho = ({ campos, tipos, separador, fases, folha }: Rascunho): DefinicaoAIdentificar => ({
-  campos: campos.map(({ tipo, id, nome, codigos }) =>
-    tipo === "EXTRA" ? { tipo, id, nome, codigos: codigos.split(/[\s,;]+/).filter(Boolean) } : { tipo },
-  ),
+  campos: campos.map(({ tipo, id, nome, codigos, codigo }) => {
+    switch (tipo) {
+      case "EXTRA":
+        return { tipo, id, nome, codigos: codigos.split(/[\s,;]+/).filter(Boolean) };
+      case "EMPRESA":
+      case "CENTRO_DE_CUSTO":
+        return { tipo, codigo: codigo.trim() };
+      default:
+        return { tipo };
+    }
+  }),
   tipos: tipos.map(({ codigo, nome }) => ({ codigo, nome })),
   separador,
   fases,

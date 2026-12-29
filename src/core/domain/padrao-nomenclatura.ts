@@ -9,8 +9,11 @@ type CampoObrigatorio = (typeof CAMPOS_OBRIGATORIOS)[number];
 /** Texto livre e opcional: não identifica o documento. */
 const CAMPO_DE_DESCRICAO = "DESCRICAO" as const;
 type CampoSemConfiguracao = CampoObrigatorio | typeof CAMPO_DE_DESCRICAO;
+/** Opcionais, com um só código, igual em todos os arquivos do projeto. */
+const CAMPOS_DE_CODIGO_UNICO = ["EMPRESA", "CENTRO_DE_CUSTO"] as const;
+type TipoDeCodigoUnico = (typeof CAMPOS_DE_CODIGO_UNICO)[number];
 
-export const NOMES_DOS_CAMPOS: Readonly<Record<CampoSemConfiguracao, string>> = {
+export const NOMES_DOS_CAMPOS: Readonly<Record<CampoSemConfiguracao | TipoDeCodigoUnico, string>> = {
   OBRA: "Obra",
   DISCIPLINA: "Disciplina",
   FASE: "Fase",
@@ -18,6 +21,8 @@ export const NOMES_DOS_CAMPOS: Readonly<Record<CampoSemConfiguracao, string>> = 
   FOLHA: "Folha",
   REVISAO: "Revisão",
   DESCRICAO: "Descrição",
+  EMPRESA: "Empresa",
+  CENTRO_DE_CUSTO: "Centro de custo",
 };
 
 export const SEPARADORES = ["-", "_"] as const;
@@ -41,7 +46,12 @@ export interface CampoExtra {
   readonly codigos: readonly string[];
 }
 
-export type CampoDoPadrao = { readonly tipo: CampoSemConfiguracao } | CampoExtra;
+export interface CampoDeCodigoUnico {
+  readonly tipo: TipoDeCodigoUnico;
+  readonly codigo: string;
+}
+
+export type CampoDoPadrao = { readonly tipo: CampoSemConfiguracao } | CampoDeCodigoUnico | CampoExtra;
 
 export interface DefinicaoDoPadrao {
   readonly campos: readonly CampoDoPadrao[];
@@ -52,7 +62,7 @@ export interface DefinicaoDoPadrao {
 }
 
 type CampoAIdentificar =
-  | { readonly tipo: CampoSemConfiguracao }
+  | Exclude<CampoDoPadrao, CampoExtra>
   | (Omit<CampoExtra, "id"> & { readonly id?: string });
 
 /** Os campos extras podem estar sem `id`: na tela, antes de salvar, e nos padrões gravados antes de ele existir. */
@@ -66,6 +76,7 @@ export interface DefinicaoInformada {
     readonly tipo: string;
     readonly id?: string;
     readonly nome?: string;
+    readonly codigo?: string;
     readonly codigos?: readonly string[];
   }[];
   readonly separador: string;
@@ -111,6 +122,17 @@ function lerCodigo(codigo: string, anteriores: readonly string[], campo: string)
   }
   if (anteriores.includes(codigo)) throw invalido(`O código ${codigo} está repetido nesta lista.`, campo);
   return codigo;
+}
+
+const FORMATOS_DE_CODIGO_UNICO: Readonly<Record<TipoDeCodigoUnico, { formato: RegExp; regra: string }>> = {
+  EMPRESA: { formato: /^[A-Z0-9]{2,10}$/, regra: "Use de 2 a 10 letras maiúsculas, sem acento, ou números." },
+  CENTRO_DE_CUSTO: { formato: /^[0-9]{1,12}$/, regra: "Use só números, até 12." },
+};
+
+function lerCodigoUnico(tipo: TipoDeCodigoUnico, codigo: string, campo: string): CampoDeCodigoUnico {
+  const { formato, regra } = FORMATOS_DE_CODIGO_UNICO[tipo];
+  if (!formato.test(codigo)) throw invalido(regra, campo);
+  return { tipo, codigo };
 }
 
 /** Antes de ler a lista: a busca por repetidos cresce com o quadrado do tamanho dela. */
@@ -177,8 +199,10 @@ function lerCampos(
   if (informados.filter(({ tipo }) => tipo === "EXTRA").length > LIMITE_DE_CAMPOS_EXTRAS) {
     throw invalido(`Use até ${LIMITE_DE_CAMPOS_EXTRAS} campos extras.`, "campos");
   }
-  if (informados.filter(({ tipo }) => tipo === CAMPO_DE_DESCRICAO).length > 1) {
-    throw invalido("Use só um campo Descrição.", "campos");
+  for (const opcional of [...CAMPOS_DE_CODIGO_UNICO, CAMPO_DE_DESCRICAO]) {
+    if (informados.filter(({ tipo }) => tipo === opcional).length > 1) {
+      throw invalido(`Use só um campo ${NOMES_DOS_CAMPOS[opcional]}.`, "campos");
+    }
   }
 
   const atual = historico.at(-1);
@@ -188,6 +212,8 @@ function lerCampos(
   const campos = informados.map((informado, indice): CampoAIdentificar => {
     const semConfiguracao = [...CAMPOS_OBRIGATORIOS, CAMPO_DE_DESCRICAO].find((tipo) => tipo === informado.tipo);
     if (semConfiguracao) return { tipo: semConfiguracao };
+    const deCodigoUnico = CAMPOS_DE_CODIGO_UNICO.find((tipo) => tipo === informado.tipo);
+    if (deCodigoUnico) return lerCodigoUnico(deCodigoUnico, informado.codigo ?? "", `campos.${indice}.codigo`);
     if (informado.tipo !== "EXTRA") throw invalido("Escolha os campos da lista.", "campos");
 
     const nome = lerNome(informado.nome ?? "", `campos.${indice}.nome`);
@@ -258,10 +284,15 @@ export function lerDefinicao(
   };
 }
 
+const conteudoDoCampo = (campo: CampoDoPadrao): readonly unknown[] => {
+  if (campo.tipo === "EXTRA") return [campo.tipo, campo.id, campo.nome, campo.codigos];
+  return "codigo" in campo ? [campo.tipo, campo.codigo] : [campo.tipo];
+};
+
 /** Só valores, em posições fixas: o `jsonb` não preserva a ordem das chaves. */
 const conteudo = ({ campos, separador, fases, tipos, folha }: DefinicaoDoPadrao): string =>
   JSON.stringify([
-    campos.map((campo) => (campo.tipo === "EXTRA" ? [campo.tipo, campo.id, campo.nome, campo.codigos] : [campo.tipo])),
+    campos.map(conteudoDoCampo),
     separador,
     FASES.map((fase) => fases[fase]),
     tipos.map(({ codigo, nome }) => [codigo, nome]),
@@ -379,11 +410,16 @@ function conferirCampo(
     const situacao = valor ? "não existe no padrão" : "em branco";
     return comProblema(`${rotulo} ${situacao}. Use ${enumerar(opcoes.map(({ codigo }) => codigo))}.`);
   };
+  const doProjeto = (codigo: string, naoConfere: string): Conferencia =>
+    valor === codigo ? valido() : comProblema(`${rotulo} ${valor ? naoConfere : "em branco"}. Use ${codigo}.`);
 
   switch (campo.tipo) {
     case "OBRA":
-      if (valor === codigoDaObra) return valido();
-      return comProblema(`${rotulo} ${valor ? "não é a deste projeto" : "em branco"}. Use ${codigoDaObra}.`);
+      return doProjeto(codigoDaObra, "não é a deste projeto");
+    case "EMPRESA":
+      return doProjeto(campo.codigo, "não é a deste projeto");
+    case "CENTRO_DE_CUSTO":
+      return doProjeto(campo.codigo, "não é o deste projeto");
     case "DISCIPLINA": {
       const disciplina = disciplinas.find(({ codigo }) => codigo === valor);
       if (disciplina) return valido(disciplina.nome);
@@ -472,7 +508,10 @@ export function lerNomeDeArquivo(nome: string, contexto: ContextoDaLeitura): Lei
   return { ...contagem, campos, documento: montarDocumento(definicao, campos) };
 }
 
-/** Igual para a mesma prancha em fases diferentes, qualquer que seja a ordem dos campos. */
+/**
+ * Igual para a mesma prancha em fases diferentes, qualquer que seja a ordem dos campos. Empresa e centro de custo ficam
+ * de fora: não distinguem pranchas, e corrigir um deles desfaria a ligação entre as já enviadas.
+ */
 export const chaveDaPrancha = ({ disciplina, tipo, folha, extras }: DocumentoLido): string =>
   JSON.stringify([
     disciplina,
@@ -493,5 +532,9 @@ export function exemploDeNome(definicao: DefinicaoAIdentificar, projeto: { obra:
     REVISAO: numerar("R", DIGITOS_DA_REVISAO, 0),
     DESCRICAO: "Planta baixa",
   };
-  return campos.map((campo) => (campo.tipo === "EXTRA" ? (campo.codigos[0] ?? "") : valores[campo.tipo])).join(separador);
+  const valorDe = (campo: (typeof campos)[number]) => {
+    if (campo.tipo === "EXTRA") return campo.codigos[0] ?? "";
+    return "codigo" in campo ? campo.codigo : valores[campo.tipo];
+  };
+  return campos.map(valorDe).join(separador);
 }

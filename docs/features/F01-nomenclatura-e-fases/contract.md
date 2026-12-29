@@ -1,6 +1,6 @@
 # Contrato de Aceitação — F01: Disciplinas, nomenclatura e fases
 
-- **Status:** aprovado em 2026-12-28; em 2026-12-29, C39 a C49 criados, com o campo Descrição e as pendências do PR #6
+- **Status:** aprovado em 2026-12-28; em 2026-12-29, C39 a C49 criados, com o campo Descrição e as pendências do PR #6, e C50 a C54, com Empresa e Centro de custo
 
 > Todo critério precisa de cobertura correspCondente e é verificado pelo Avaliador, em contexto isolado, antes do merge.
 > Tipos: `static`, `unit`, `integration` (PGlite), `concorrencia` (PostgreSQL no CI) e `e2e` (modo local). Códigos de erro: os da F00.
@@ -65,5 +65,12 @@
 - [ ] **C48** `[e2e]`: em Nomenclatura e Pastas, o que se edita enquanto o salvamento está em andamento continua na tela, e salvar de novo funciona sem conflito. A versão de outra pessoa continua substituindo a tela.
 - [ ] **C49** `[e2e]`: o coordenador acrescenta a Descrição, salva e recarrega. O teste de dois nomes com descrições diferentes mostra o mesmo documento e a mesma revisão. Removê-la e salvar volta ao padrão anterior.
 
-## 7. Critérios Não-Funcionais
+## 7. Empresa e centro de custo (2026-12-29)
+- [ ] **C50** `[unit]`: os dois são opcionais, entram no máximo uma vez cada, em qualquer posição, e têm um só código: empresa, de 2 a 10 letras maiúsculas ou números; centro de custo, de 1 a 12 dígitos. O padrão inicial não os tem, e os nomes deles são reservados.
+- [ ] **C51** `[unit]`: o nome do arquivo precisa trazer exatamente os códigos do padrão, com os zeros à esquerda; o erro aparece no campo e diz o código certo. Convivem com a descrição e com os campos extras.
+- [ ] **C52** `[unit]`: incluir, corrigir ou tirar qualquer um deles não muda a chave da prancha.
+- [ ] **C53** `[integration]`: os códigos são gravados com o padrão, corrigir um deles cria a versão seguinte, e código fora do formato é recusado no campo, sem gravar.
+- [ ] **C54** `[e2e]`: o coordenador acrescenta os dois, corrige um código recusado sem perder o que digitou, salva e recarrega. O teste de nome aponta código errado. Removê-los volta ao padrão anterior.
+
+## 8. Critérios Não-Funcionais
 - [ ] **C38** `[static]`: `typecheck`, `lint`, `test:unit`, `test:integration`, `test:e2e` e `build` terminam sem erros. Dos testes da F00, só muda a lista de abas do coordenador.

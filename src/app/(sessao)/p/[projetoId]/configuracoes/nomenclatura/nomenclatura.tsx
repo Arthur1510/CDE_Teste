@@ -11,7 +11,7 @@ import { definirPadrao } from "../actions";
 import { DuasColunas } from "../duas-colunas";
 import { localizarErro } from "../linhas";
 import { CamposDoPadrao } from "./campos-do-padrao";
-import { definicaoDoRascunho, rascunhar, unirIds } from "./rascunho";
+import { conciliarComSalva, definicaoDoRascunho, rascunhar } from "./rascunho";
 import { TesteDeNome } from "./teste-de-nome";
 
 export function Nomenclatura({
@@ -67,7 +67,7 @@ export function Nomenclatura({
           aoConcluir={(salvo) => {
             setVersaoNaTela(salvo.versao);
             // `rascunho` é o que foi enviado; `atual`, o que está na tela agora.
-            setRascunho((atual) => unirIds(atual, { enviados: rascunho.campos, salva: salvo.definicao }));
+            setRascunho((atual) => conciliarComSalva(atual, { enviados: rascunho.campos, salva: salvo.definicao }));
             toast.success("Padrão salvo");
             router.refresh();
           }}

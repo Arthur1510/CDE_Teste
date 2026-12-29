@@ -86,7 +86,7 @@ O menu é fixo por papel. O que a pessoa não pode usar não aparece, nem com ca
 
 | Conceito | Definição |
 | :--- | :--- |
-| **Nome do arquivo** | `OBRA-ARQ-EX-PL-FXXX-RXX`: obra, disciplina, fase, tipo, folha e revisão |
+| **Nome do arquivo** | `OBRA-ARQ-EX-PL-FXXX-RXX`: obra, disciplina, fase, tipo, folha e revisão. O tipo pode ser retirado do padrão pela coordenação |
 | **Documento** | O código sem a revisão. Ex.: `OBRA-ARQ-EX-PL-F001` |
 | **Empresa e centro de custo** | A contratante dos projetos e o número do empreendimento, se a coordenação os incluir no padrão. São os mesmos em todos os arquivos do projeto |
 | **Descrição** | Texto livre no nome do arquivo, se a coordenação o incluir no padrão. É só informação: pode faltar ou mudar entre revisões sem criar outro documento |
@@ -111,7 +111,7 @@ A **fase** diz quanto o projeto amadureceu e muda poucas vezes, em uma entrega. 
 | Executivo | Pode ser executado | **Sim** |
 
 - **Fases que a obra recebe:** o padrão é só o executivo; a coordenação pode marcar outras.
-- **Mesma prancha em fases diferentes:** é reconhecida pela disciplina, pelo tipo, pela folha e pelos campos extras do projeto, que precisam se manter entre as fases.
+- **Mesma prancha em fases diferentes:** é reconhecida pela disciplina, pelo tipo, se o projeto o usar, pela folha e pelos campos extras do projeto, que precisam se manter entre as fases.
 - **Ao enviar o primeiro arquivo da nova fase**, os apontamentos ainda em aberto na fase anterior seguem para o documento novo. Eles continuam ligados à revisão de origem.
 - Cada disciplina pode estar em uma fase diferente, e o Legal pode correr em paralelo.
 

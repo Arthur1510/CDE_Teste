@@ -1,15 +1,15 @@
 # Contrato de Aceitação — F01: Disciplinas, nomenclatura e fases
 
-- **Status:** aprovado em 2026-12-28; em 2026-12-29, C39 a C49 criados, com o campo Descrição e as pendências do PR #6, e C50 a C54, com Empresa e Centro de custo
+- **Status:** aprovado em 2026-12-28; em 2026-12-29, C39 a C49 criados, com o campo Descrição e as pendências do PR #6, e C50 a C54, com Empresa e Centro de custo; C04 revisto e C55 a C57 criados, com o Tipo opcional
 
-> Todo critério precisa de cobertura correspCondente e é verificado pelo Avaliador, em contexto isolado, antes do merge.
+> Todo critério precisa de cobertura correspondente e é verificado pelo Avaliador, em contexto isolado, antes do merge.
 > Tipos: `static`, `unit`, `integration` (PGlite), `concorrencia` (PostgreSQL no CI) e `e2e` (modo local). Códigos de erro: os da F00.
 
 ## 1. Domínio / Core
 - [ ] **C01** `[unit]`: código de disciplina aceita de 2 a 6 letras maiúsculas sem acento ou números e recusa o resto.
 - [ ] **C02** `[unit]`: no cadastro em lote, código repetido entre as linhas ou já existente no projeto é recusado, com o campo da linha. Lote vazio ou com mais de 30 linhas é `INVALIDO`.
 - [ ] **C03** `[unit]`: tirar de uma equipe a sua última disciplina, por troca ou exclusão, é `CONFLITO` com o nome da equipe.
-- [ ] **C04** `[unit]`: o padrão exige os seis campos, uma vez cada, e aceita até 3 extras com lista não vazia. Recusa código com o separador ou caractere inválido, código repetido na mesma lista e separador fora de `-` e `_`.
+- [ ] **C04** `[unit]`: o padrão exige obra, disciplina, fase, folha e revisão, uma vez cada, aceita o tipo no máximo uma vez e aceita até 3 extras com lista não vazia. Recusa código com o separador ou caractere inválido, código repetido na mesma lista e separador fora de `-` e `_`.
 - [ ] **C05** `[unit]`: no padrão inicial, `RIA-ARQ-EX-PL-F001-R00.pdf` é válido e resulta no documento `RIA-ARQ-EX-PL-F001` e na revisão `R00`. O mesmo nome em minúsculas ou sem extensão dá o mesmo resultado.
 - [ ] **C06** `[unit]`: nome com vários campos errados devolve **todos** os erros, cada um no seu campo. Com quantidade errada de campos, informa a esperada e a encontrada.
 - [ ] **C07** `[unit]`: a leitura respeita ordem, separador, códigos de fase, formato da folha e campos extras alterados.
@@ -72,5 +72,10 @@
 - [ ] **C53** `[integration]`: os códigos são gravados com o padrão, corrigir um deles cria a versão seguinte, e código fora do formato é recusado no campo, sem gravar.
 - [ ] **C54** `[e2e]`: o coordenador acrescenta os dois, corrige um código recusado sem perder o que digitou, salva e recarrega. O teste de nome aponta código errado. Removê-los volta ao padrão anterior.
 
-## 8. Critérios Não-Funcionais
+## 8. Tipo opcional (2026-12-29)
+- [ ] **C55** `[unit]` `[integration]`: o tipo vem no padrão inicial e pode ser removido. Sem ele, o nome é lido sem esse campo, a lista de tipos salva permanece, mesmo que a enviada tenha erro, e volta a valer se ele voltar. Depois de salvar, a tela mostra a lista guardada, não a descartada.
+- [ ] **C56** `[unit]`: sem o tipo, a chave da prancha usa disciplina, folha e campos extras. Se ele voltar, a chave volta a ser a de antes.
+- [ ] **C57** `[e2e]`: o coordenador remove o tipo, e a lista de tipos sai da tela; salva, recarrega, testa um nome sem ele e o traz de volta, depois da fase, com a lista que tinha.
+
+## 9. Critérios Não-Funcionais
 - [ ] **C38** `[static]`: `typecheck`, `lint`, `test:unit`, `test:integration`, `test:e2e` e `build` terminam sem erros. Dos testes da F00, só muda a lista de abas do coordenador.

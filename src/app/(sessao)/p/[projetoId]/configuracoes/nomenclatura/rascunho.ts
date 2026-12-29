@@ -29,9 +29,15 @@ const campoNaTela = (campo: CampoDoPadrao, chave: number): CampoNaTela => {
   return "codigo" in campo ? { ...vazio, codigo: campo.codigo } : vazio;
 };
 
+const tiposNaTela = (tipos: DefinicaoDoPadrao["tipos"]): readonly TipoNaTela[] =>
+  tipos.map(({ codigo, nome }, chave) => ({ chave, codigo, nome }));
+
+export const usaTipo = ({ campos }: { campos: readonly { tipo: CampoDoPadrao["tipo"] }[] }) =>
+  campos.some(({ tipo }) => tipo === "TIPO");
+
 export const rascunhar = ({ campos, tipos, separador, fases, folha }: DefinicaoDoPadrao): Rascunho => ({
   campos: campos.map(campoNaTela),
-  tipos: tipos.map(({ codigo, nome }, chave) => ({ chave, codigo, nome })),
+  tipos: tiposNaTela(tipos),
   separador,
   fases,
   folha,
@@ -58,16 +64,21 @@ export const definicaoDoRascunho = ({ campos, tipos, separador, fases, folha }: 
 
 /**
  * Depois de salvar, os campos extras novos recebem o `id` que o servidor lhes deu, para que renomeá-los não os troque
- * por outros. O resto do rascunho fica como está, porque pode ter mudado durante o salvamento.
+ * por outros. Sem o campo Tipo, o servidor ignora a lista enviada, e a tela volta à que ele guardou. O resto do rascunho
+ * fica como está, porque pode ter mudado durante o salvamento.
  */
-export function unirIds(
+export function conciliarComSalva(
   rascunho: Rascunho,
   { enviados, salva }: { enviados: readonly CampoNaTela[]; salva: DefinicaoDoPadrao },
 ): Rascunho {
   const ids = new Map(
     salva.campos.flatMap((campo, indice) => (campo.tipo === "EXTRA" ? [[enviados[indice].chave, campo.id]] : [])),
   );
-  return { ...rascunho, campos: rascunho.campos.map((campo) => ({ ...campo, id: ids.get(campo.chave) ?? campo.id })) };
+  return {
+    ...rascunho,
+    campos: rascunho.campos.map((campo) => ({ ...campo, id: ids.get(campo.chave) ?? campo.id })),
+    tipos: usaTipo(salva) || usaTipo(rascunho) ? rascunho.tipos : tiposNaTela(salva.tipos),
+  };
 }
 
 let ultimaChaveNova = 0;

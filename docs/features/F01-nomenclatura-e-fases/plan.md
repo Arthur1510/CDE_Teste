@@ -44,3 +44,7 @@
 ## Estágio 8 — Empresa e centro de custo (mesma branch)
 - [x] Campos de código único no domínio, na tela e no teste de nome.
 - [x] **Checkpoint:** C50 a C54, com avaliador isolado.
+
+## Estágio 9 — Tipo opcional (mesma branch)
+- [x] Domínio, tela e teste de nome sem o tipo.
+- [x] **Checkpoint:** C55 a C57, com avaliador isolado.

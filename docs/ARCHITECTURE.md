@@ -59,7 +59,7 @@ Termos do domínio em português sem acento, como no PRD (`Revisao`, `COMPARTILH
 | `Pasta` | Entidade | Subpasta de um par disciplina + fase, com pasta-mãe opcional do mesmo par. Os níveis gerais não são gravados: estado deriva da revisão; disciplina e fase, do código |
 | `LiberacaoPasta` | Entidade | Disciplina, fase e subpasta (as duas últimas opcionais), equipe **ou** membro, estados a mais (`WIP`, `COMPARTILHADO`), validade opcional e quem liberou. Remover encerra a liberação, sem apagar o registro (ADR-009) |
 | `CodigoDocumento`, `CodigoRevisao` | Value objects | Leitura e montagem do nome; ordem e próximo `RXX` |
-| `Documento` | Raiz de agregado | Código sem revisão, equipe autora e subpasta opcional. Calcula o `RXX` esperado e a chave que o reconhece em outras fases (disciplina, tipo, folha e campos extras), nunca com a descrição, a empresa ou o centro de custo |
+| `Documento` | Raiz de agregado | Código sem revisão, equipe autora e subpasta opcional. Calcula o `RXX` esperado e a chave que o reconhece em outras fases (disciplina, tipo, se houver, folha e campos extras), nunca com a descrição, a empresa ou o centro de custo |
 | `Revisao` | Entidade do agregado | Estado, versão interna atual, descrição lida do nome, arquivos e o texto opcional do que mudou, congelado na submissão |
 | `Arquivo` | Entidade imutável | Formato, tamanho, SHA-256, chave no storage e versão interna |
 | `Envio` | Entidade | Reserva de upload: `AGUARDANDO`, `CONFIRMADO`, `RECUSADO` ou `EXPIRADO` |

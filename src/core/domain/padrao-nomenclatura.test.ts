@@ -178,9 +178,10 @@ describe("regras do padrão (C04)", () => {
     expect(padraoInicial("p1")).toEqual({ projetoId: "p1", versao: 1, definicao: PADRAO_INICIAL });
   });
 
-  it("exige os seis campos, uma vez cada", () => {
+  it("exige os cinco campos obrigatórios, uma vez cada, e o tipo no máximo uma", () => {
     for (const { tipo } of PADRAO_INICIAL.campos) {
-      expect(recusado({ campos: PADRAO_INICIAL.campos.filter((campo) => campo.tipo !== tipo) }), tipo).toEqual(["INVALIDO", "campos"]);
+      const semEle = recusado({ campos: PADRAO_INICIAL.campos.filter((campo) => campo.tipo !== tipo) });
+      expect(semEle, tipo).toEqual(tipo === "TIPO" ? null : ["INVALIDO", "campos"]);
       expect(recusado(comExtras({ tipo })), tipo).toEqual(["INVALIDO", "campos"]);
     }
     expect(recusado(comExtras({ tipo: "PAVIMENTO" }))).toEqual(["INVALIDO", "campos"]);
@@ -612,5 +613,39 @@ describe("empresa e centro de custo (C50 a C52)", () => {
     expect(chave("ABC-010234-RIA-ARQ-EX-PL-F001-R01", COM_OS_DOIS)).toBe(sem);
     const corrigido = com(EMPRESA, { ...CENTRO, codigo: "555" }, ...PADRAO_INICIAL.campos);
     expect(chave("ABC-555-RIA-ARQ-AP-PL-F001-R00", corrigido)).toBe(sem);
+  });
+});
+
+describe("tipo opcional (C55 e C56)", () => {
+  const camposSemTipo = PADRAO_INICIAL.campos.filter(({ tipo }) => tipo !== "TIPO");
+  const SEM_TIPO: DefinicaoDoPadrao = { ...PADRAO_INICIAL, campos: camposSemTipo };
+  const meusTipos = [{ codigo: "PLT", nome: "Planta" }];
+
+  it("vem no padrão inicial; sem ele, o nome é lido e o exemplo é válido (C55)", () => {
+    expect(PADRAO_INICIAL.campos.map(({ tipo }) => tipo)).toEqual(["OBRA", "DISCIPLINA", "FASE", "TIPO", "FOLHA", "REVISAO"]);
+    expect(ler("ria-arq-ex-f001-r00.pdf", SEM_TIPO).documento).toMatchObject({ codigo: "RIA-ARQ-EX-F001", revisao: "R00", tipo: null });
+    expect(exemploDeNome(SEM_TIPO, { obra: "RIA", disciplina: "ARQ" })).toBe("RIA-ARQ-EX-F001-R00");
+    expect(ler("RIA-ARQ-EX-PL-F001-R00", SEM_TIPO)).toMatchObject({ camposEsperados: 5, camposEncontrados: 6, documento: null });
+  });
+
+  it("ao sair, a lista salva permanece, ainda que a enviada tenha erro, e volta com o campo (C55)", () => {
+    const comMeusTipos = { ...PADRAO_INICIAL, tipos: meusTipos };
+    for (const tipos of [[], [{ codigo: "??", nome: "" }], PADRAO_INICIAL.tipos]) {
+      expect(lerDefinicao({ ...SEM_TIPO, tipos }, [PADRAO_INICIAL, comMeusTipos]).tipos).toEqual(meusTipos);
+    }
+    expect(() => lerDefinicao({ ...PADRAO_INICIAL, tipos: [] }, [comMeusTipos])).toThrow(expect.objectContaining({ campo: "tipos" }));
+  });
+
+  it("sem ele, disciplina, folha e extras formam a chave, que volta a ser a de antes se ele voltar (C56)", () => {
+    const chave = (nome: string, definicao: DefinicaoDoPadrao) => chaveDaPrancha(ler(nome, definicao).documento!);
+    const semTipo = chave("RIA-ARQ-EX-F001-R00", SEM_TIPO);
+    expect(chave("RIA-ARQ-AP-F001-R02", SEM_TIPO)).toBe(semTipo);
+    expect(chave("RIA-ARQ-EX-F002-R00", SEM_TIPO)).not.toBe(semTipo);
+    expect(chave("RIA-EST-EX-F001-R00", SEM_TIPO)).not.toBe(semTipo);
+    expect(chave("RIA-ARQ-EX-PL-F001-R00", PADRAO_INICIAL)).not.toBe(semTipo);
+    const comBloco = lerDefinicao({ ...SEM_TIPO, campos: [...camposSemTipo, { tipo: "EXTRA", nome: "Bloco", codigos: ["A", "B"] }] });
+    expect(chave("RIA-ARQ-EX-F001-R00-A", comBloco)).not.toBe(chave("RIA-ARQ-EX-F001-R00-B", comBloco));
+    const deVolta = lerDefinicao(PADRAO_INICIAL, [PADRAO_INICIAL, SEM_TIPO]);
+    expect(chave("RIA-ARQ-EX-PL-F001-R00", deVolta)).toBe(chave("RIA-ARQ-EX-PL-F001-R00", PADRAO_INICIAL));
   });
 });

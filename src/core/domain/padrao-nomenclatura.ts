@@ -4,11 +4,13 @@ import { descreverFase, FASES, type Fase } from "./fase";
 import { falhaDoTexto, formaComparavel, lerNome, limparNome, TAMANHO_MAXIMO_DO_NOME } from "./nome";
 
 /** As regras do CDE dependem destes: podem mudar de ordem, mas não sair do padrão. */
-const CAMPOS_OBRIGATORIOS = ["OBRA", "DISCIPLINA", "FASE", "TIPO", "FOLHA", "REVISAO"] as const;
+const CAMPOS_OBRIGATORIOS = ["OBRA", "DISCIPLINA", "FASE", "FOLHA", "REVISAO"] as const;
 type CampoObrigatorio = (typeof CAMPOS_OBRIGATORIOS)[number];
+/** Vem no padrão inicial, mas pode sair: aí só a folha distingue as pranchas de uma disciplina. */
+const CAMPO_DE_TIPO = "TIPO" as const;
 /** Texto livre e opcional: não identifica o documento. */
 const CAMPO_DE_DESCRICAO = "DESCRICAO" as const;
-type CampoSemConfiguracao = CampoObrigatorio | typeof CAMPO_DE_DESCRICAO;
+type CampoSemConfiguracao = CampoObrigatorio | typeof CAMPO_DE_TIPO | typeof CAMPO_DE_DESCRICAO;
 /** Opcionais, com um só código, igual em todos os arquivos do projeto. */
 const CAMPOS_DE_CODIGO_UNICO = ["EMPRESA", "CENTRO_DE_CUSTO"] as const;
 type TipoDeCodigoUnico = (typeof CAMPOS_DE_CODIGO_UNICO)[number];
@@ -57,6 +59,7 @@ export interface DefinicaoDoPadrao {
   readonly campos: readonly CampoDoPadrao[];
   readonly separador: Separador;
   readonly fases: Readonly<Record<Fase, string>>;
+  /** Continua guardada quando o campo Tipo sai do padrão, para voltar com ele. */
   readonly tipos: readonly CodigoComNome[];
   readonly folha: { readonly prefixo: string; readonly digitos: number };
 }
@@ -94,7 +97,7 @@ export interface PadraoNomenclatura {
 
 /** A migração da F01 grava esta mesma definição, em SQL, nos projetos que já existiam. */
 export const PADRAO_INICIAL: DefinicaoDoPadrao = {
-  campos: CAMPOS_OBRIGATORIOS.map((tipo) => ({ tipo })),
+  campos: (["OBRA", "DISCIPLINA", "FASE", CAMPO_DE_TIPO, "FOLHA", "REVISAO"] as const).map((tipo) => ({ tipo })),
   separador: "-",
   fases: { ESTUDO_PRELIMINAR: "EP", ANTEPROJETO: "AP", LEGAL: "LG", PRE_EXECUTIVO: "PE", EXECUTIVO: "EX" },
   tipos: [
@@ -199,7 +202,7 @@ function lerCampos(
   if (informados.filter(({ tipo }) => tipo === "EXTRA").length > LIMITE_DE_CAMPOS_EXTRAS) {
     throw invalido(`Use até ${LIMITE_DE_CAMPOS_EXTRAS} campos extras.`, "campos");
   }
-  for (const opcional of [...CAMPOS_DE_CODIGO_UNICO, CAMPO_DE_DESCRICAO]) {
+  for (const opcional of [...CAMPOS_DE_CODIGO_UNICO, CAMPO_DE_TIPO, CAMPO_DE_DESCRICAO]) {
     if (informados.filter(({ tipo }) => tipo === opcional).length > 1) {
       throw invalido(`Use só um campo ${NOMES_DOS_CAMPOS[opcional]}.`, "campos");
     }
@@ -210,7 +213,9 @@ function lerCampos(
   const nomesReservados = Object.values(NOMES_DOS_CAMPOS).map(formaComparavel);
   const nomesUsados: string[] = [];
   const campos = informados.map((informado, indice): CampoAIdentificar => {
-    const semConfiguracao = [...CAMPOS_OBRIGATORIOS, CAMPO_DE_DESCRICAO].find((tipo) => tipo === informado.tipo);
+    const semConfiguracao = [...CAMPOS_OBRIGATORIOS, CAMPO_DE_TIPO, CAMPO_DE_DESCRICAO].find(
+      (tipo) => tipo === informado.tipo,
+    );
     if (semConfiguracao) return { tipo: semConfiguracao };
     const deCodigoUnico = CAMPOS_DE_CODIGO_UNICO.find((tipo) => tipo === informado.tipo);
     if (deCodigoUnico) return lerCodigoUnico(deCodigoUnico, informado.codigo ?? "", `campos.${indice}.codigo`);
@@ -275,11 +280,14 @@ export function lerDefinicao(
 ): DefinicaoDoPadrao {
   const separador = SEPARADORES.find((opcao) => opcao === informada.separador);
   if (!separador) throw invalido("Use hífen (-) ou sublinhado (_) como separador.", "separador");
+  const campos = lerCampos(informada.campos, historico);
+  const comTipo = campos.some(({ tipo }) => tipo === CAMPO_DE_TIPO);
   return {
-    campos: lerCampos(informada.campos, historico),
+    campos,
     separador,
     fases: lerFasesDoPadrao(informada.fases),
-    tipos: lerTipos(informada.tipos),
+    // Sem o campo, a tela esconde a lista: um erro nela não teria onde aparecer.
+    tipos: comTipo ? lerTipos(informada.tipos) : (historico.at(-1) ?? PADRAO_INICIAL).tipos,
     folha: lerFolha(informada.folha),
   };
 }
@@ -338,7 +346,8 @@ export interface DocumentoLido {
   readonly revisao: string;
   readonly disciplina: string;
   readonly fase: Fase;
-  readonly tipo: string;
+  /** Nulo se o padrão não o tem. */
+  readonly tipo: string | null;
   readonly folha: string;
   readonly extras: readonly { readonly id: string; readonly nome: string; readonly codigo: string }[];
   /** Pode mudar de uma revisão para outra. Nula se o padrão não a tem ou se ela falta no nome. */
@@ -463,7 +472,7 @@ function montarDocumento(definicao: DefinicaoDoPadrao, campos: readonly CampoLid
     revisao: valorDe("REVISAO"),
     disciplina: valorDe("DISCIPLINA"),
     fase,
-    tipo: valorDe("TIPO"),
+    tipo: valorDe(CAMPO_DE_TIPO) || null,
     folha: valorDe("FOLHA"),
     extras: definicao.campos.flatMap((campo, indice) =>
       campo.tipo === "EXTRA" ? [{ id: campo.id, nome: campo.nome, codigo: campos[indice].valor }] : [],

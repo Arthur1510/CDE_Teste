@@ -125,6 +125,19 @@ describe("empresa e centro de custo (C53)", () => {
   });
 });
 
+describe("tipo opcional (C55)", () => {
+  it("sai do padrão com a lista guardada, e volta com ela", async () => {
+    const tipos = [{ codigo: "PLT", nome: "Planta" }];
+    await salvar(1, { ...PADRAO_INICIAL, tipos });
+    const semTipo = PADRAO_INICIAL.campos.filter(({ tipo }) => tipo !== "TIPO");
+    expect(await salvar(2, { ...PADRAO_INICIAL, campos: semTipo, tipos: [] })).toMatchObject({ versao: 3, definicao: { campos: semTipo, tipos } });
+    expect((await salvar(3, { ...PADRAO_INICIAL, campos: semTipo, tipos: [] })).versao).toBe(3);
+    const resultado = await testarNome({ projetoId: projeto.id, nome: `RIA${quantos}-ARQ-EX-F001-R00.pdf` });
+    expect(resultado).toMatchObject({ ok: true, dados: { documento: { codigo: `RIA${quantos}-ARQ-EX-F001`, tipo: null } } });
+    expect(await salvar(3, { ...PADRAO_INICIAL, tipos: (await definicaoSalva()).tipos })).toMatchObject({ versao: 4, definicao: { tipos } });
+  });
+});
+
 describe("campo removido e recriado em outra versão (C42)", () => {
   it("com o nome que tinha ao sair, religa as pranchas; com o nome antigo, é outro campo", async () => {
     await salvar(1, comExtras(extra("Bloco")));

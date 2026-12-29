@@ -81,7 +81,8 @@ Disciplina (ARQ) ───┼─▶ Nome do arquivo  RIA-ARQ-EX-PL-F001-R00 (F01
 - Disciplina nova começa com todas as fases marcadas, menos Legal.
 
 ### Padrão de nomes
-- **Seis campos obrigatórios:** obra, disciplina, fase, tipo, folha e revisão. As regras do CDE dependem deles, por isso não podem ser removidos, só reordenados.
+- **Cinco campos obrigatórios:** obra, disciplina, fase, folha e revisão. As regras do CDE dependem deles, por isso não podem ser removidos, só reordenados.
+- **Tipo (opcional):** vem no padrão inicial, e a coordenação pode removê-lo e trazê-lo de volta. Sem ele, a chave da prancha usa só disciplina, folha e campos extras, então planta e corte não podem ter o mesmo número de folha; a tela avisa. A lista de tipos salva continua guardada enquanto o campo está fora.
 - **Até 3 campos extras**, com nome e lista de códigos próprios (ex.: Bloco: `A`, `B`). Eles identificam a prancha. O nome é só um rótulo: por trás dele há um identificador fixo, e renomear o campo não muda a chave das pranchas.
 - **Empresa e centro de custo (opcionais):** a contratante dos projetos (2 a 10 letras ou números) e o número do empreendimento (até 12 dígitos). Cada um tem um só código por projeto, e todo arquivo precisa trazê-lo exatamente (ex.: `ABC-10234-RIA-ARQ-EX-PL-F001-R00`). Aparecem no código do documento, mas não na chave da prancha, porque não distinguem uma folha de outra.
 - **Descrição (opcional):** campo de texto livre que a coordenação pode acrescentar, uma vez e em qualquer posição (ex.: `RIA-ARQ-EX-PL-F001-R01-Planta baixa térreo`). É só metadado: não entra no código do documento, na revisão nem na chave da prancha. Pode faltar no nome, conter o separador e mudar de uma revisão para outra.
@@ -149,6 +150,7 @@ Cadastrar ou excluir disciplina também avança a `versao` da estrutura, para qu
 10. **Identificador do campo extra derivado do primeiro nome dele** (2026-12-29). Os padrões já gravados, que são imutáveis, ganham identificador ao serem lidos, sem migração. Ao salvar, as versões anteriores dizem com que nome cada campo saiu do padrão: criá-lo de novo com esse nome religa as pranchas, e um campo com outro nome nunca as herda.
 11. **Conflito em Disciplinas e Equipes pelos valores de origem** (2026-12-29). O painel envia o que mostrava ao abrir; se o banco já tem outra coisa, a resposta é `CONFLITO`. *Descartado:* coluna de versão, que exigiria migração para o mesmo efeito.
 12. **Empresa e centro de custo como campos próprios** (2026-12-29). Um campo extra com um só código faria quase o mesmo, mas entraria na chave da prancha: incluí-lo ou corrigi-lo desligaria as folhas já enviadas. Também gastaria duas das três vagas e limitaria o número a 6 dígitos.
+13. **Tipo opcional** (2026-12-29). Deixou de ser obrigatório a pedido do usuário. *Trade-off:* ele participa da chave da prancha, então tirá-lo ou trazê-lo de volta com documentos enviados desligaria as folhas; ver o compromisso da F02.
 
 ### O que fica combinado para as próximas features
 
@@ -157,6 +159,7 @@ Cadastrar ou excluir disciplina também avança a `versao` da estrutura, para qu
 | F02 | FK do documento para `disciplina_fase`; travar código e exclusão de disciplina com documentos, com o motivo na tela; contagens na grade |
 | F02 | Nova revisão de documento existente é conferida pela versão do padrão com que ele nasceu |
 | F02 | O documento é reconhecido pela chave da prancha e pela fase, não pela igualdade do código escrito: incluir ou corrigir empresa ou centro de custo não pode criar outro documento. **Decidir na spec da F02**, porque a linha acima manda conferir pela versão antiga do padrão: depois da correção, a nova revisão traz o código antigo ou o novo, e qual deles é exibido |
+| F02 | **Decidir na spec da F02** o que fazer ao tirar ou incluir o tipo, ou um campo extra, em projeto com documentos, porque os dois participam da chave da prancha: impedir, com o motivo na tela, ou converter. Se a descrição vier logo depois da fase, um nome antigo ainda com o tipo é aceito, e o tipo é lido como descrição |
 | F02 | A descrição é gravada em cada revisão, e a lista mostra a da revisão exibida. Arquivos com o mesmo código e revisão ficam juntos mesmo com descrições diferentes |
 | F02 | Ao exibir a descrição, neutralizar caracteres que invertem a direção do texto (como U+202E), que disfarçariam o nome do arquivo |
 | F02 | Definir o que acontece ao trocar a equipe de uma disciplina que já tem documentos (pendência 10 da arquitetura) |
@@ -168,7 +171,7 @@ Cadastrar ou excluir disciplina também avança a `versao` da estrutura, para qu
 
 | # | Decisão | Por que olhar |
 | :--- | :--- | :--- |
-| 1 | Seis campos obrigatórios e até 3 extras | Define quanto cada projeto pode se afastar do modelo |
+| 1 | Cinco campos obrigatórios, o tipo opcional e até 3 extras | Define quanto cada projeto pode se afastar do modelo |
 | 2 | Lista inicial de tipos (`PL`, `CT`, `FA`, `DT`, `MD`, `LM`, `MO`) | O PRD só cita `PL`; os demais são sugestão |
 | 3 | Disciplina nova com todas as fases, menos Legal | Vale também para os projetos que já existem |
 | 4 | A obra recebe ao menos uma fase, e a mudança alcança o que já foi publicado | Desmarcar uma fase tira da obra o que ela já via |

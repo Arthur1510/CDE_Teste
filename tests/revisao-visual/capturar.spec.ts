@@ -40,6 +40,11 @@ const DO_PROJETO: readonly TelaCapturada[] = [
   { nome: "permissoes", caminho: "configuracoes/permissoes" },
   { nome: "nomenclatura", caminho: "configuracoes/nomenclatura" },
   {
+    nome: "nomenclatura-sem-tipo",
+    caminho: "configuracoes/nomenclatura",
+    preparar: (page) => page.getByRole("button", { name: "Remover Tipo", exact: true }).click(),
+  },
+  {
     nome: "nomenclatura-empresa",
     caminho: "configuracoes/nomenclatura",
     preparar: async (page) => {

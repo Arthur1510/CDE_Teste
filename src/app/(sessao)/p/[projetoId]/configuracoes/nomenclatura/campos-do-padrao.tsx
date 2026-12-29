@@ -13,7 +13,7 @@ import {
   SEPARADORES,
 } from "@/core/domain/padrao-nomenclatura";
 import { nomeNaLinha } from "../linhas";
-import { novaChave, type CampoNaTela, type Rascunho, type TipoNaTela } from "./rascunho";
+import { novaChave, usaTipo, type CampoNaTela, type Rascunho, type TipoNaTela } from "./rascunho";
 
 const NOMES_DOS_SEPARADORES = { "-": "Hífen (-)", _: "Sublinhado (_)" } as const;
 
@@ -92,13 +92,22 @@ export function CamposDoPadrao({
         </div>
       </GrupoDeCampos>
 
-      <TiposDeDocumento tipos={rascunho.tipos} aoMudar={(tipos) => aoMudar({ tipos })} />
+      {usaTipo(rascunho) && (
+        <TiposDeDocumento tipos={rascunho.tipos} aoMudar={(tipos) => aoMudar({ tipos })} />
+      )}
     </div>
   );
 }
 
+const AVISO_SEM_TIPO = "Sem o tipo, planta e corte não podem ter o mesmo número de folha na mesma disciplina.";
+
 /** Podem sair do padrão e, ao contrário dos campos extras, entram uma só vez. */
 const OPCIONAIS = [
+  {
+    tipo: "TIPO",
+    adicionar: "Adicionar campo tipo",
+    explicacao: `Opcional. ${AVISO_SEM_TIPO}`,
+  },
   {
     tipo: "EMPRESA",
     adicionar: "Adicionar empresa",
@@ -121,6 +130,19 @@ const OPCIONAIS = [
 ] as const;
 type TipoRemovivel = "EXTRA" | (typeof OPCIONAIS)[number]["tipo"];
 
+/** Onde cada um costuma ficar no nome: empresa e centro de custo antes da obra, o tipo depois da fase, o resto no fim. */
+function posicaoHabitual(novo: TipoRemovivel, campos: readonly CampoNaTela[]): number {
+  switch (novo) {
+    case "EMPRESA":
+    case "CENTRO_DE_CUSTO":
+      return campos.findIndex(({ tipo }) => tipo === "OBRA");
+    case "TIPO":
+      return campos.findIndex(({ tipo }) => tipo === "FASE") + 1;
+    default:
+      return campos.length;
+  }
+}
+
 function OrdemDosCampos({
   campos,
   aoMudar,
@@ -137,11 +159,7 @@ function OrdemDosCampos({
     aoMudar((atuais) => atuais.with(indice, atuais[outro]).with(outro, atuais[indice]));
   const acrescentar = (tipo: TipoRemovivel) => {
     const novo = { chave: novaChave(), tipo, nome: "", codigos: "", codigo: "" };
-    aoMudar((atuais) => {
-      // Empresa e centro de custo costumam abrir o nome.
-      const posicao = tipo === "EXTRA" || tipo === "DESCRICAO" ? atuais.length : atuais.findIndex((campo) => campo.tipo === "OBRA");
-      return atuais.toSpliced(posicao, 0, novo);
-    });
+    aoMudar((atuais) => atuais.toSpliced(posicaoHabitual(tipo, atuais), 0, novo));
   };
 
   return (
@@ -250,9 +268,10 @@ function OrdemDosCampos({
           </BotaoDeAcrescentar>
         ))}
       </div>
+      {!presente("TIPO") && <p className="text-xs text-muted-foreground">{AVISO_SEM_TIPO}</p>}
       {cheio && <p className="text-xs text-muted-foreground">Limite de {LIMITE_DE_CAMPOS_EXTRAS} campos extras.</p>}
       {OPCIONAIS.some(({ tipo }) => presente(tipo)) && (
-        <p className="text-xs text-muted-foreground">Empresa, centro de custo e descrição entram uma só vez.</p>
+        <p className="text-xs text-muted-foreground">Tipo, empresa, centro de custo e descrição entram uma só vez.</p>
       )}
     </GrupoDeCampos>
   );

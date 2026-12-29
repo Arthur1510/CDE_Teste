@@ -92,6 +92,19 @@ export function novasDisciplinas(
   });
 }
 
+/** O que o painel mostrava ao abrir. */
+export type OrigemDaDisciplina = Pick<Disciplina, "codigo" | "nome" | "equipeId">;
+
+export const mesmosDadosDaDisciplina = (uma: OrigemDaDisciplina, outra: OrigemDaDisciplina): boolean =>
+  uma.codigo === outra.codigo && uma.nome === outra.nome && uma.equipeId === outra.equipeId;
+
+/** `atual` precisa ter sido lida depois de `IProjetoRepository.bloquear`. */
+export function conferirOrigemDaDisciplina(atual: Disciplina, origem: OrigemDaDisciplina): void {
+  if (!mesmosDadosDaDisciplina(atual, origem)) {
+    throw conflito("Outra pessoa mudou esta disciplina. Recarregue a página para ver a versão atual.");
+  }
+}
+
 /** O código repetido só é recusado ao gravar, pelo banco. */
 export function editarDisciplina(
   disciplina: Disciplina,

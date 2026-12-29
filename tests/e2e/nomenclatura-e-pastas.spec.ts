@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { emailNovo } from "./apoio/conta";
+import { abrirCampo, adicionarCampo, botaoAdicionar, exemplo, tirarDoNome } from "./apoio/nomenclatura";
 import {
   abrirDaLista,
   convidarPelaTela,
@@ -14,7 +15,6 @@ import {
 import { percorrerComTab, sobraNaLargura } from "./apoio/tela";
 
 const ABAS_NOVAS = ["disciplinas", "nomenclatura", "pastas"];
-const exemplo = (page: Page) => page.getByRole("status", { name: "Exemplo" });
 const resultado = (page: Page) => page.getByRole("list", { name: "Resultado de cada campo" }).getByRole("listitem");
 const previa = (page: Page) => page.getByRole("list", { name: "Prévia das pastas" });
 const primeiroNivel = (page: Page) => previa(page).locator(":scope > li");
@@ -67,7 +67,7 @@ test("um campo extra salvo continua no padrão e aparece no exemplo (C34)", asyn
   await page.goto(em("configuracoes/nomenclatura"));
   await expect(exemplo(page)).toHaveText(`${codigo}-ARQ-EX-PL-F001-R00`);
 
-  await page.getByRole("button", { name: "Adicionar campo extra" }).click();
+  await adicionarCampo(page, "Campo extra");
   await expect(page.getByLabel("Nome do campo")).toBeFocused();
   await page.getByLabel("Nome do campo").fill("Bloco");
   await page.getByRole("button", { name: "Salvar padrão" }).click();
@@ -76,7 +76,7 @@ test("um campo extra salvo continua no padrão e aparece no exemplo (C34)", asyn
   await expect(page.getByLabel("Nome do campo")).toHaveValue("Bloco");
 
   await page.getByLabel("Códigos aceitos").fill("A, B");
-  const subir = page.getByRole("button", { name: "Subir Bloco" });
+  const subir = page.getByRole("button", { name: "Mover Bloco para antes" });
   await subir.press("Enter");
   await expect(subir).toBeFocused();
   await subir.press("Enter");
@@ -87,14 +87,15 @@ test("um campo extra salvo continua no padrão e aparece no exemplo (C34)", asyn
 
   await page.reload();
   await expect(exemplo(page)).toHaveText(comBloco);
+  await abrirCampo(page, "Bloco");
   await expect(page.getByLabel("Nome do campo")).toHaveValue("Bloco");
   await expect(page.getByLabel("Códigos aceitos")).toHaveValue("A, B");
   await testarNome(page, comBloco.replace("-A-", "-B-"));
   await expect(resultado(page)).toHaveCount(7);
   await expect(page.getByText("Nome aceito")).toBeVisible();
 
-  await page.getByRole("button", { name: "Remover Bloco" }).click();
-  await expect(page.getByRole("button", { name: "Adicionar campo extra" })).toBeFocused();
+  await tirarDoNome(page);
+  await expect(botaoAdicionar(page)).toBeFocused();
   await salvar(page, "Salvar padrão", "Padrão salvo");
   await expect(page.getByText("Versão 3 do padrão.")).toBeVisible();
 });
@@ -104,14 +105,17 @@ test("um código repetido entre os tipos é apontado na linha dele, mesmo depois
 }) => {
   const { coordenador: page, em } = await projetoComCoordenador(browser);
   await page.goto(em("configuracoes/nomenclatura"));
+  await abrirCampo(page, "Tipo");
   await page.getByRole("button", { name: "Remover o tipo Planta" }).click();
   await page.getByLabel("Código 3", { exact: true }).fill("CT");
   await page.getByRole("button", { name: "Salvar padrão" }).click();
   await expect(page.getByLabel("Código 3", { exact: true })).toHaveAccessibleDescription(/O código CT está repetido/);
   await expect(page.getByLabel("Código 3", { exact: true })).toBeFocused();
 
+  await abrirCampo(page, "Folha");
   await testarNome(page, "qualquer");
   await expect(page.getByRole("complementary").getByRole("alert")).toContainText("Corrija o padrão antes de testar.");
+  await expect(page.getByLabel("Código 3", { exact: true })).toBeVisible();
 });
 
 test("quem salva sobre uma versão antiga é avisado, e a mudança da outra pessoa permanece", async ({ browser }) => {

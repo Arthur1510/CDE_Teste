@@ -1,17 +1,19 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useOptimistic, useState } from "react";
 import { toast } from "sonner";
 import { TituloDoCartao } from "@/components/domain/Cartao";
 import { Formulario } from "@/components/domain/Formulario";
-import { exemploDeNome, type DefinicaoDoPadrao } from "@/core/domain/padrao-nomenclatura";
+import { exemploDeNome, exemploPorCampo, type DefinicaoDoPadrao } from "@/core/domain/padrao-nomenclatura";
+import type { ResultadoDaAction } from "@/core/domain/erros";
 import type { EstadoDaAcao } from "@/core/domain/policies";
 import { definirPadrao } from "../actions";
 import { DuasColunas } from "../duas-colunas";
 import { localizarErro } from "../linhas";
-import { CamposDoPadrao } from "./campos-do-padrao";
-import { definicaoDoRascunho, rascunhar } from "./rascunho";
+import { AjustesDoCampo } from "./ajustes-do-campo";
+import { CamposDoNome, Separador } from "./campos-do-nome";
+import { conciliarComSalva, definicaoDoRascunho, campoDoControle, rascunhar, type Rascunho } from "./rascunho";
 import { TesteDeNome } from "./teste-de-nome";
 
 export function Nomenclatura({
@@ -29,13 +31,40 @@ export function Nomenclatura({
 }) {
   const router = useRouter();
   const [rascunho, setRascunho] = useState(() => rascunhar(definicao));
+  const [salvo, setSalvo] = useState(rascunho);
+  const [escolhido, setEscolhido] = useState<number>();
+  const [comErro, setComErro] = useState<number>();
   const [versaoNaTela, setVersaoNaTela] = useState(versao);
-  // Uma versão nova traz o seu conteúdo: salvar o rascunho antigo com o número dela apagaria a mudança de outra pessoa.
-  if (versao !== versaoNaTela) {
+  const [salvando, marcarSalvando] = useOptimistic(false);
+  // Uma versão mais nova que a da tela é de outra pessoa e traz o seu conteúdo: salvar o rascunho antigo com o número
+  // dela apagaria a mudança. Durante o salvamento, ainda não se sabe se ela é a que está sendo salva.
+  if (!salvando && versao > versaoNaTela) {
     setVersaoNaTela(versao);
-    setRascunho(rascunhar(definicao));
+    const recebido = rascunhar(definicao);
+    setRascunho(recebido);
+    setSalvo(recebido);
+    // As chaves recomeçam: as antigas apontariam para outros campos.
+    setEscolhido(undefined);
+    setComErro(undefined);
   }
   const naTela = definicaoDoRascunho(rascunho);
+  const pendente = JSON.stringify(naTela) !== JSON.stringify(definicaoDoRascunho(salvo));
+  const exemplos = exemploPorCampo(naTela, codigosDoExemplo);
+  // Na abertura, a fase: é o primeiro campo que tem o que ajustar e nunca sai do nome.
+  const aberto =
+    rascunho.campos.find(({ chave }) => chave === escolhido) ?? rascunho.campos.find(({ tipo }) => tipo === "FASE")!;
+  const mudar = (mudanca: (atual: Rascunho) => Partial<Rascunho>) => {
+    setRascunho((atual) => ({ ...atual, ...mudanca(atual) }));
+    if (aberto.chave === comErro) setComErro(undefined);
+  };
+  /** Abre e marca o campo que o servidor recusou, porque só um fica à vista. */
+  const mostrarErro = <T,>(resultado: ResultadoDaAction<T>) => {
+    const localizado = localizarErro(resultado, { campos: rascunho.campos, tipos: rascunho.tipos });
+    const chave = localizado.ok ? undefined : campoDoControle(localizado.erro.campo, rascunho.campos);
+    setComErro(chave);
+    if (chave !== undefined) setEscolhido(chave);
+    return localizado;
+  };
 
   return (
     <DuasColunas
@@ -47,9 +76,12 @@ export function Nomenclatura({
             <output aria-labelledby="exemplo" className="rounded-lg bg-selected px-3.5 py-3 font-mono text-primary-strong wrap-anywhere">
               {exemploDeNome(naTela, codigosDoExemplo)}
             </output>
-            <p className="text-xs text-muted-foreground">Versão {versao} do padrão.</p>
+            <p className="text-xs text-muted-foreground">
+              {pendente && <span className="font-semibold text-foreground">Mudanças ainda não salvas. Em uso: </span>}
+              {pendente ? "versão" : "Versão"} {versaoNaTela} do padrão.
+            </p>
           </section>
-          <TesteDeNome projetoId={projetoId} definicao={naTela} />
+          <TesteDeNome projetoId={projetoId} definicao={naTela} aoRecusarPadrao={mostrarErro} />
         </>
       }
     >
@@ -57,18 +89,36 @@ export function Nomenclatura({
         <Formulario
           rotulo="Salvar padrão"
           acaoSempreVisivel
-          enviar={async () =>
-            localizarErro(await definirPadrao({ projetoId, versaoBase: versao, definicao: naTela }), {
-              campos: rascunho.campos,
-              tipos: rascunho.tipos,
-            })
-          }
-          aoConcluir={() => {
+          enviar={async () => {
+            marcarSalvando(true);
+            return mostrarErro(await definirPadrao({ projetoId, versaoBase: versaoNaTela, definicao: naTela }));
+          }}
+          aoConcluir={({ versao: nova, definicao: salva }) => {
+            setVersaoNaTela(nova);
+            // `rascunho` é o que foi enviado; `atual`, o que está na tela agora.
+            const conciliar = (atual: Rascunho) => conciliarComSalva(atual, { enviados: rascunho.campos, salva });
+            setRascunho(conciliar);
+            setSalvo(conciliar(rascunho));
             toast.success("Padrão salvo");
             router.refresh();
           }}
         >
-          <CamposDoPadrao rascunho={rascunho} aoMudar={(mudanca) => setRascunho((atual) => ({ ...atual, ...mudanca }))} />
+          <CamposDoNome
+            campos={rascunho.campos}
+            exemplos={exemplos}
+            aberto={aberto.chave}
+            comErro={comErro}
+            aoAbrir={setEscolhido}
+            aoMudar={mudar}
+          />
+          <AjustesDoCampo
+            rascunho={rascunho}
+            aberto={aberto}
+            exemplo={exemplos[rascunho.campos.indexOf(aberto)]}
+            aoAbrir={setEscolhido}
+            aoMudar={mudar}
+          />
+          <Separador separador={rascunho.separador} aoMudar={mudar} />
         </Formulario>
       )}
     </DuasColunas>

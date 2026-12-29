@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { check, foreignKey, integer, jsonb, primaryKey, text, uuid } from "drizzle-orm/pg-core";
 import type { OrdemDosNiveis } from "@/core/domain/estrutura-pastas";
 import type { Fase } from "@/core/domain/fase";
-import type { DefinicaoDoPadrao } from "@/core/domain/padrao-nomenclatura";
+import type { DefinicaoAIdentificar } from "@/core/domain/padrao-nomenclatura";
 import { cde, disciplina, projeto } from "./f00-fundacao";
 
 const FASES = sql.raw("'ESTUDO_PRELIMINAR', 'ANTEPROJETO', 'LEGAL', 'PRE_EXECUTIVO', 'EXECUTIVO'");
@@ -16,7 +16,7 @@ export const padraoNomenclatura = cde
         .notNull()
         .references(() => projeto.id),
       versao: integer().notNull(),
-      definicao: jsonb().$type<DefinicaoDoPadrao>().notNull(),
+      definicao: jsonb().$type<DefinicaoAIdentificar>().notNull(),
     },
     (t) => [
       primaryKey({ name: "padrao_nomenclatura_pk", columns: [t.projetoId, t.versao] }),

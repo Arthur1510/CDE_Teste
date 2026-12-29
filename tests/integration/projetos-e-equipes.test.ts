@@ -154,6 +154,7 @@ describe("gerenciarEquipes", () => {
       equipeId,
       nome: "Cálculo",
       disciplinas: [ria.disciplinas.EST, ria.disciplinas.INC],
+      origem: { nome: "Estrutura", disciplinas: [ria.disciplinas.EST, ria.disciplinas.FUN] },
     });
 
     const { equipes, disciplinas } = await listarPessoas(ria.coordenador.em(), ria.id);

@@ -1,11 +1,11 @@
-import { and, asc, desc, eq, inArray, isNull, or, sql, type InferSelectModel } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, lt, or, sql, type InferSelectModel } from "drizzle-orm";
 import type { Convite, HashDoToken } from "@/core/domain/convite";
 import type { Disciplina } from "@/core/domain/disciplina";
 import type { Equipe } from "@/core/domain/equipe";
 import type { EstruturaPastas } from "@/core/domain/estrutura-pastas";
 import { FASES, type Fase } from "@/core/domain/fase";
 import type { Funcao, Membro } from "@/core/domain/membro";
-import type { PadraoNomenclatura } from "@/core/domain/padrao-nomenclatura";
+import { identificarDefinicao, type PadraoNomenclatura } from "@/core/domain/padrao-nomenclatura";
 import type { Projeto } from "@/core/domain/projeto";
 import type { Email } from "@/core/domain/usuario";
 import type { IProjetoRepository, MembroComPessoa, ProjetoComVinculo } from "@/core/ports/projeto-repository";
@@ -39,6 +39,11 @@ const COLUNAS_DA_EQUIPE = {
   projetoId: tabelaDeEquipes.projetoId,
   nome: tabelaDeEquipes.nome,
 };
+
+const lerPadrao = (linha: InferSelectModel<typeof tabelaDePadroes>): PadraoNomenclatura => ({
+  ...linha,
+  definicao: identificarDefinicao(linha.definicao),
+});
 
 /** O banco devolve as fases em qualquer ordem. */
 const emOrdem = (fases: readonly Fase[]) => FASES.filter((fase) => fases.includes(fase));
@@ -123,7 +128,16 @@ export class ProjetoRepository implements IProjetoRepository {
       .orderBy(desc(tabelaDePadroes.versao))
       .limit(1);
     if (!padrao) throw new Error(`O projeto ${projetoId} não tem padrão de nomes.`);
-    return padrao;
+    return lerPadrao(padrao);
+  }
+
+  async padroesAnteriores({ projetoId, versao }: PadraoNomenclatura): Promise<PadraoNomenclatura[]> {
+    const linhas = await this.banco
+      .select()
+      .from(tabelaDePadroes)
+      .where(and(eq(tabelaDePadroes.projetoId, projetoId), lt(tabelaDePadroes.versao, versao)))
+      .orderBy(asc(tabelaDePadroes.versao));
+    return linhas.map(lerPadrao);
   }
 
   async acrescentarPadrao(padrao: PadraoNomenclatura): Promise<void> {

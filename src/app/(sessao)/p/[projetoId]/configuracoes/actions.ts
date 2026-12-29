@@ -24,7 +24,17 @@ const daFuncao = { papel: texto, equipeId: texto.optional() };
 const disciplina = projeto.extend({ disciplinaId: texto });
 const daDisciplina = { codigo: texto, nome: texto, equipeId: texto.optional() };
 const definicao = z.object({
-  campos: z.array(z.object({ tipo: texto, nome: texto.optional(), codigos: textos.optional() })).readonly(),
+  campos: z
+    .array(
+      z.object({
+        tipo: texto,
+        id: texto.optional(),
+        nome: texto.optional(),
+        codigo: texto.optional(),
+        codigos: textos.optional(),
+      }),
+    )
+    .readonly(),
   separador: texto,
   fases: z.partialRecord(z.enum(FASES), texto),
   tipos: z.array(z.object({ codigo: texto, nome: texto })).readonly(),
@@ -39,9 +49,12 @@ export const criarEquipe = actionAutenticada(projeto.extend(daEquipe), async (da
   await equipes.criarEquipe(sessao, dados);
 });
 
-export const alterarEquipe = actionAutenticada(equipe.extend(daEquipe), async (dados, sessao) => {
-  await equipes.alterarEquipe(sessao, dados);
-});
+export const alterarEquipe = actionAutenticada(
+  equipe.extend({ ...daEquipe, origem: z.object(daEquipe) }),
+  async (dados, sessao) => {
+    await equipes.alterarEquipe(sessao, dados);
+  },
+);
 
 export const excluirEquipe = actionAutenticada(equipe, (dados, sessao) => equipes.excluirEquipe(sessao, dados));
 
@@ -80,9 +93,15 @@ export const cadastrarDisciplinas = actionAutenticada(
   },
 );
 
-export const alterarDisciplina = actionAutenticada(disciplina.extend(daDisciplina), async (dados, sessao) => {
-  await disciplinas.alterarDisciplina(sessao, dados);
-});
+export const alterarDisciplina = actionAutenticada(
+  disciplina.extend({
+    ...daDisciplina,
+    origem: z.object({ codigo: texto, nome: texto, equipeId: texto.nullable() }),
+  }),
+  async (dados, sessao) => {
+    await disciplinas.alterarDisciplina(sessao, dados);
+  },
+);
 
 export const excluirDisciplina = actionAutenticada(disciplina, (dados, sessao) =>
   disciplinas.excluirDisciplina(sessao, dados),
@@ -91,7 +110,8 @@ export const excluirDisciplina = actionAutenticada(disciplina, (dados, sessao) =
 export const definirPadrao = actionAutenticada(
   projeto.extend({ versaoBase: z.number(), definicao }),
   async (dados, sessao) => {
-    await padrao.definirPadrao(sessao, dados);
+    const { versao, definicao: salva } = await padrao.definirPadrao(sessao, dados);
+    return { versao, definicao: salva };
   },
 );
 
@@ -107,7 +127,5 @@ export const definirEstruturaPastas = actionAutenticada(
     fasesDaObra: textos,
     fasesPorDisciplina: z.array(z.object({ disciplinaId: texto, fases: textos })),
   }),
-  async (dados, sessao) => {
-    await estrutura.definirEstruturaPastas(sessao, dados);
-  },
+  async (dados, sessao) => (await estrutura.definirEstruturaPastas(sessao, dados)).versao,
 );

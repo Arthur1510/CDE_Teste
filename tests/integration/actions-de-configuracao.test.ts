@@ -76,7 +76,10 @@ const entradas = (): [Action, Record<string, unknown>][] => {
         fasesPorDisciplina: Object.values(disciplinas).map((disciplinaId) => ({ disciplinaId, fases: ["EXECUTIVO"] })),
       },
     ],
-    [configuracoes.alterarDisciplina, { ...disciplina, codigo: "FND", nome: "Fundações", equipeId }],
+    [
+      configuracoes.alterarDisciplina,
+      { ...disciplina, codigo: "FND", nome: "Fundações", equipeId, origem: { codigo: "FUN", nome: "Fundações", equipeId } },
+    ],
     [configuracoes.excluirDisciplina, disciplina],
     [configuracoes.cadastrarDisciplinas, { projetoId, disciplinas: [{ codigo: "GAS", nome: "Gás", equipeId }] }],
   ] as const;
@@ -182,6 +185,14 @@ describe("actions de disciplinas, padrão e pastas", () => {
       [configuracoes.cadastrarDisciplinas, lote({ codigo: "GAS", nome: "Gás", equipeId: { id: equipeId } })],
       [configuracoes.cadastrarDisciplinas, lote(...Array.from({ length: 31 }, (_, i) => ({ codigo: `X${i}`, nome: "X" })))],
     ];
+    const daDisciplina = { projetoId, disciplinaId: disciplinas.FUN, codigo: "FND", nome: "Fundações", equipeId };
+    const daEquipe = { projetoId, equipeId, nome: "Cálculo", disciplinas: [disciplinas.EST, disciplinas.FUN] };
+    casos.push(
+      [configuracoes.alterarDisciplina, daDisciplina],
+      [configuracoes.alterarDisciplina, { ...daDisciplina, origem: { codigo: "FUN", nome: "Fundações" } }],
+      [configuracoes.alterarEquipe, daEquipe],
+      [configuracoes.alterarEquipe, { ...daEquipe, origem: { nome: "Estrutura" } }],
+    );
     const antes = await fotografar();
     for (const [action, entrada] of casos) {
       expect(await (action as Action)(entrada), JSON.stringify(entrada)).toMatchObject({ ok: false, erro: { codigo: "INVALIDO" } });

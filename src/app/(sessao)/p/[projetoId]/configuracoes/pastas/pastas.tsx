@@ -2,7 +2,7 @@
 
 import { TriangleAlert } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useOptimistic, useState } from "react";
 import { toast } from "sonner";
 import { ArvorePastas } from "@/components/domain/ArvorePastas";
 import { TituloDoCartao } from "@/components/domain/Cartao";
@@ -43,8 +43,10 @@ export function Pastas({
 }) {
   const router = useRouter();
   const [naTela, setNaTela] = useState(estrutura);
-  // Uma versão nova traz o seu conteúdo: salvar a grade antiga com o número dela apagaria a mudança de outra pessoa.
-  if (estrutura.versao !== naTela.versao) setNaTela(estrutura);
+  const [salvando, marcarSalvando] = useOptimistic(false);
+  // Uma versão mais nova que a da tela é de outra pessoa e traz o seu conteúdo: salvar a grade antiga com o número dela
+  // apagaria a mudança. Durante o salvamento, ainda não se sabe se ela é a que está sendo salva.
+  if (!salvando && estrutura.versao > naTela.versao) setNaTela(estrutura);
   const { ordem, fasesDaObra, fasesPorDisciplina } = naTela;
   const previa = previaDaArvore(naTela, disciplinas);
 
@@ -66,8 +68,9 @@ export function Pastas({
         <Formulario
           rotulo="Salvar pastas"
           acaoSempreVisivel
-          enviar={() =>
-            definirEstruturaPastas({
+          enviar={() => {
+            marcarSalvando(true);
+            return definirEstruturaPastas({
               projetoId,
               versaoBase: naTela.versao,
               ordem,
@@ -76,9 +79,10 @@ export function Pastas({
                 disciplinaId: id,
                 fases: fasesPorDisciplina[id] ?? [],
               })),
-            })
-          }
-          aoConcluir={() => {
+            });
+          }}
+          aoConcluir={(versao) => {
+            setNaTela((atual) => ({ ...atual, versao }));
             toast.success("Pastas salvas");
             router.refresh();
           }}
@@ -92,7 +96,7 @@ export function Pastas({
                       type="radio"
                       name="opcao-de-ordem"
                       checked={ordem === opcao}
-                      onChange={() => setNaTela({ ...naTela, ordem: opcao })}
+                      onChange={() => setNaTela((atual) => ({ ...atual, ordem: opcao }))}
                       className="size-4.5 shrink-0 accent-primary"
                     />
                     {NOMES_DAS_ORDENS[opcao]}
@@ -112,7 +116,10 @@ export function Pastas({
                   disciplinas={disciplinas}
                   fasesPorDisciplina={fasesPorDisciplina}
                   aoMudar={(id, fases) =>
-                    setNaTela({ ...naTela, fasesPorDisciplina: { ...fasesPorDisciplina, [id]: fases } })
+                    setNaTela((atual) => ({
+                      ...atual,
+                      fasesPorDisciplina: { ...atual.fasesPorDisciplina, [id]: fases },
+                    }))
                   }
                 />
               ) : (
@@ -135,7 +142,10 @@ export function Pastas({
                       type="checkbox"
                       checked={fasesDaObra.includes(valor)}
                       onChange={({ target }) =>
-                        setNaTela({ ...naTela, fasesDaObra: alternar(fasesDaObra, valor, target.checked) })
+                        setNaTela((atual) => ({
+                          ...atual,
+                          fasesDaObra: alternar(atual.fasesDaObra, valor, target.checked),
+                        }))
                       }
                       className="size-4.5 shrink-0 accent-primary"
                     />

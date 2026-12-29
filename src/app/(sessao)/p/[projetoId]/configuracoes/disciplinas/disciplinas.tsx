@@ -8,13 +8,13 @@ import { ActionBar } from "@/components/domain/ActionBar";
 import { Confirmacao } from "@/components/domain/Confirmacao";
 import { ACIONA_A_LINHA, DataTable, type Coluna } from "@/components/domain/DataTable";
 import { EstadoVazio } from "@/components/domain/EstadoVazio";
-import { Campo, CampoDeSelecao, Formulario } from "@/components/domain/Formulario";
+import { Campo, Formulario } from "@/components/domain/Formulario";
 import { InspectorPanel, RodapeDoPainel } from "@/components/domain/InspectorPanel";
 import { ListaComPainel } from "@/components/domain/ListaComPainel";
-import { NativeSelectOption } from "@/components/ui/native-select";
 import type { AcaoDaDisciplina, AllowedActions, EstadoDaAcao } from "@/core/domain/policies";
 import { alterarDisciplina, excluirDisciplina } from "../actions";
 import { PainelDeCadastro, type OpcoesDoCadastro } from "./cadastro";
+import { CampoDeEquipe } from "./campo-de-equipe";
 
 interface DisciplinaNaTela {
   readonly id: string;
@@ -131,7 +131,12 @@ function PainelDaDisciplina({
 }: Pick<OpcoesDoCadastro, "projetoId" | "equipes"> & { disciplina: DisciplinaNaTela; aoFechar: () => void }) {
   const router = useRouter();
   const [excluindo, setExcluindo] = useState(false);
-  const equipeTravada = acoes.trocarEquipe.motivoDoBloqueio;
+  // O painel fica com o que mostrava ao abrir: se acompanhasse as props, salvar desfaria sem aviso a mudança de outra pessoa.
+  const [{ origem, equipeTravada }] = useState(() => ({
+    origem: { codigo, nome, equipeId: equipe?.id ?? null },
+    equipeTravada: acoes.trocarEquipe.motivoDoBloqueio,
+  }));
+  const [equipeId, setEquipeId] = useState(origem.equipeId ?? "");
   const concluir = (aviso: string) => {
     toast.success(aviso);
     router.refresh();
@@ -143,16 +148,20 @@ function PainelDaDisciplina({
       {acoes.alterar.permitida && (
         <Formulario
           rotulo="Salvar"
-          enviar={(valores) =>
-            alterarDisciplina({
+          enviar={async (valores) => {
+            const resultado = await alterarDisciplina({
               projetoId,
               disciplinaId,
               codigo: valores.codigo,
               nome: valores.nome,
-              // Um campo desabilitado não é enviado, e a ausência dele tiraria a equipe.
-              equipeId: equipeTravada === null ? valores.equipeId : equipe?.id,
-            })
-          }
+              // Do estado, porque um campo desabilitado não vem em `valores`, e a ausência dele tiraria a equipe.
+              equipeId,
+              origem,
+            });
+            // Para que a lista e o painel reaberto mostrem o que a outra pessoa salvou.
+            if (!resultado.ok && resultado.erro.codigo === "CONFLITO") router.refresh();
+            return resultado;
+          }}
           aoConcluir={() => concluir("Disciplina salva")}
         >
           <Campo
@@ -161,24 +170,19 @@ function PainelDaDisciplina({
             ajuda="De 2 a 6 letras maiúsculas ou números. É o que aparece no nome dos arquivos."
             autoComplete="off"
             maxLength={6}
-            defaultValue={codigo}
+            defaultValue={origem.codigo}
             required
           />
-          <Campo nome="nome" rotulo="Nome" autoComplete="off" defaultValue={nome} required />
-          <CampoDeSelecao
+          <Campo nome="nome" rotulo="Nome" autoComplete="off" defaultValue={origem.nome} required />
+          <CampoDeEquipe
             nome="equipeId"
             rotulo="Equipe"
             ajuda={equipeTravada ?? "Só os projetistas da equipe enviam documentos da disciplina."}
-            defaultValue={equipe?.id ?? ""}
             disabled={equipeTravada !== null}
-          >
-            <NativeSelectOption value="">Sem equipe</NativeSelectOption>
-            {equipes.map(({ id, nome: opcao }) => (
-              <NativeSelectOption key={id} value={id}>
-                {opcao}
-              </NativeSelectOption>
-            ))}
-          </CampoDeSelecao>
+            equipes={equipes}
+            equipeId={equipeId}
+            aoMudar={setEquipeId}
+          />
         </Formulario>
       )}
       <RodapeDoPainel>

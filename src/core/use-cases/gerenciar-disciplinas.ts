@@ -1,4 +1,12 @@
-import { editarDisciplina, novasDisciplinas, type Disciplina, type DisciplinaInformada } from "@/core/domain/disciplina";
+import {
+  conferirOrigemDaDisciplina,
+  editarDisciplina,
+  mesmosDadosDaDisciplina,
+  novasDisciplinas,
+  type Disciplina,
+  type DisciplinaInformada,
+  type OrigemDaDisciplina,
+} from "@/core/domain/disciplina";
 import { conferirSaidaDaEquipe, type DivisaoDoProjeto } from "@/core/domain/equipe";
 import { naoEncontrado } from "@/core/domain/erros";
 import { acrescentarDisciplinas, retirarDisciplina } from "@/core/domain/estrutura-pastas";
@@ -38,14 +46,15 @@ export const cadastrarDisciplinas = (
 
 export const alterarDisciplina = (
   contexto: Contexto,
-  dados: { projetoId: string; disciplinaId: string } & DisciplinaInformada,
+  dados: { projetoId: string; disciplinaId: string; origem: OrigemDaDisciplina } & DisciplinaInformada,
 ): Promise<Disciplina> =>
   contexto.unitOfWork.run(async (repositorios) => {
     const { projeto, usuario } = await configurarProjeto(repositorios, contexto, dados.projetoId);
     const divisao = await lerDivisao(repositorios, projeto.id);
     const antes = exigirDisciplina(divisao, dados.disciplinaId);
+    conferirOrigemDaDisciplina(antes, dados.origem);
     const depois = editarDisciplina(antes, dados, divisao);
-    if (depois.codigo === antes.codigo && depois.nome === antes.nome && depois.equipeId === antes.equipeId) return antes;
+    if (mesmosDadosDaDisciplina(antes, depois)) return antes;
 
     await repositorios.projetos.salvarDisciplinas([depois]);
     await registrarEventos(

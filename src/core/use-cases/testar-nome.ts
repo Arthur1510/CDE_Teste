@@ -48,7 +48,9 @@ export const testarNome = (
     const { projeto, acesso } = await acessarProjeto(repositorios, contexto, dados.projetoId);
     exigirConfigurarPadroes(acesso);
 
-    const definicao = dados.definicao ? lerDefinicao(dados.definicao) : (await projetos.padrao(projeto.id)).definicao;
+    const { definicao: salva } = await projetos.padrao(projeto.id);
+    // Sem as versões anteriores: elas só decidem o `id` de um campo recriado, que o teste não mostra nem grava.
+    const definicao = dados.definicao ? lerDefinicao(dados.definicao, [salva]) : salva;
     const disciplinas = await projetos.disciplinas(projeto.id);
     const leitura = lerNomeDeArquivo(dados.nome, { definicao, codigoDaObra: projeto.codigo, disciplinas });
     return {

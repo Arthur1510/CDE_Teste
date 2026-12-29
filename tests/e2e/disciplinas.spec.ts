@@ -138,3 +138,148 @@ test("o aviso de disciplina sem equipe some quando ela recebe uma, e a última d
   await ultima.getByRole("button", { name: "Salvar" }).click();
   await expect(linha(coordenador, "Elétrica e dados")).toContainText("Instalações");
 });
+
+/** Salva com o painel aberto e espera a resposta: até lá, a tela ainda mostra o resultado do envio anterior. */
+async function salvarPainel(page: Page) {
+  const resposta = page.waitForResponse((recebida) => recebida.request().method() === "POST");
+  await page.getByRole("complementary").getByRole("button", { name: "Salvar" }).click();
+  await (await resposta).finished();
+}
+
+test("salvar o nome de uma disciplina não desfaz a troca de equipe de outra pessoa (C47)", async ({ browser }) => {
+  const { coordenador: page, em } = await projetoComCoordenador(browser);
+  await page.goto(em("configuracoes/equipes"));
+  await criarEquipePelaTela(page, "Instalações", ["ELE"]);
+  const outraAba = await page.context().newPage();
+  const painel = page.getByRole("complementary", { name: "Paisagismo" });
+  for (const tela of [page, outraAba]) {
+    await tela.goto(em("configuracoes/disciplinas"));
+    await tela.getByRole("button", { name: "Paisagismo" }).click();
+  }
+  await outraAba.getByRole("complementary").getByLabel("Equipe").selectOption({ label: "Instalações" });
+  await outraAba.getByRole("button", { name: "Salvar" }).click();
+  await expect(linha(outraAba, "Paisagismo")).toContainText("Instalações");
+
+  await painel.getByLabel("Nome").fill("Jardins");
+  await salvarPainel(page);
+  const aviso = painel.getByRole("alert");
+  await expect(aviso).toContainText("Outra pessoa mudou esta disciplina.");
+  await expect(aviso).toBeFocused();
+  await expect(painel.getByLabel("Nome")).toHaveValue("Jardins");
+
+  // A lista já mostra a mudança, mas o painel continua com o que mostrava: insistir não pode desfazê-la.
+  await expect(linha(page, "Paisagismo")).toContainText("Instalações");
+  await expect(painel.getByLabel("Equipe").locator("option:checked")).toHaveText("Sem equipe");
+  await salvarPainel(page);
+  await expect(aviso).toBeVisible();
+
+  await page.reload();
+  await expect(linha(page, "Paisagismo")).toContainText("Instalações");
+  await expect(linha(page, "Jardins")).toHaveCount(0);
+});
+
+test("depois do conflito, reabrir o painel mostra o estado atual e permite salvar (C47)", async ({ browser }) => {
+  const { coordenador: page, em } = await projetoComCoordenador(browser);
+  await page.goto(em("configuracoes/equipes"));
+  await criarEquipePelaTela(page, "Instalações", ["ELE"]);
+  await page.getByRole("button", { name: "Instalações" }).click();
+  const outraAba = await page.context().newPage();
+  await outraAba.goto(em("configuracoes/disciplinas"));
+  await outraAba.getByRole("button", { name: "Hidrossanitário" }).click();
+  await outraAba.getByRole("complementary").getByLabel("Equipe").selectOption({ label: "Instalações" });
+  await outraAba.getByRole("button", { name: "Salvar" }).click();
+  await expect(linha(outraAba, "Hidrossanitário")).toContainText("Instalações");
+
+  const painel = page.getByRole("complementary", { name: "Instalações" });
+  await painel.getByLabel("Nome").fill("Prediais");
+  await salvarPainel(page);
+  await expect(painel.getByRole("alert")).toContainText("Outra pessoa mudou esta equipe ou as disciplinas dela.");
+  await expect(linha(page, "Instalações")).toContainText("HID");
+  await expect(painel.getByLabel("HID")).not.toBeChecked();
+
+  await painel.getByRole("button", { name: "Fechar" }).click();
+  await page.getByRole("button", { name: "Instalações" }).click();
+  await expect(painel.getByLabel("HID")).toBeChecked();
+  await painel.getByLabel("Nome").fill("Prediais");
+  await painel.getByRole("button", { name: "Salvar" }).click();
+  await expect(linha(page, "Prediais")).toContainText("HID");
+  await page.reload();
+  await expect(linha(page, "Prediais")).toContainText("ELE");
+  await expect(linha(page, "Prediais")).toContainText("HID");
+});
+
+for (const alvo of ["nova", "existente"] as const) {
+  test(`a disciplina que outra equipe recebeu pode ser desmarcada, e a equipe ${alvo} é salva sem ela (C47)`, async ({
+    browser,
+  }) => {
+    const { coordenador: page, em } = await projetoComCoordenador(browser);
+    await page.goto(em("configuracoes/equipes"));
+    await criarEquipePelaTela(page, "Instalações", ["ELE"]);
+    if (alvo === "existente") await criarEquipePelaTela(page, "Estrutura", ["EST"]);
+    await page.getByRole("button", { name: alvo === "nova" ? "Nova equipe" : "Estrutura" }).click();
+    const painel = page.getByRole("complementary", { name: alvo === "nova" ? "Nova equipe" : "Estrutura" });
+    const hidro = painel.getByLabel("HID");
+    const salvar = painel.getByRole("button", { name: alvo === "nova" ? "Criar equipe" : "Salvar" });
+    await painel.getByLabel("Nome").fill("Prediais");
+    await painel.getByLabel("PAI").check();
+    await hidro.check();
+
+    const outraAba = await page.context().newPage();
+    await outraAba.goto(em("configuracoes/disciplinas"));
+    await outraAba.getByRole("button", { name: "Hidrossanitário" }).click();
+    await outraAba.getByRole("complementary").getByLabel("Equipe").selectOption({ label: "Instalações" });
+    await outraAba.getByRole("button", { name: "Salvar" }).click();
+    await expect(linha(outraAba, "Hidrossanitário")).toContainText("Instalações");
+
+    await salvar.click();
+    await expect(painel.getByRole("alert")).toContainText("já pertence à equipe Instalações");
+    await expect(painel.locator("label").filter({ hasText: "Hidrossanitário" })).toContainText("da equipe Instalações");
+    await expect(hidro).toBeChecked();
+    await expect(hidro).toBeEnabled();
+
+    await hidro.press("Space");
+    await expect(hidro).not.toBeChecked();
+    await expect(hidro).toBeDisabled();
+    await expect(hidro).toBeFocused();
+    await hidro.press("Space");
+    await expect(hidro).not.toBeChecked();
+    await expect(painel.getByLabel("Nome")).toHaveValue("Prediais");
+    await expect(painel.getByLabel("PAI")).toBeChecked();
+
+    await salvar.click();
+    await expect(linha(page, "Prediais")).toContainText("PAI");
+    await page.reload();
+    await expect(linha(page, "Prediais")).toContainText("PAI");
+    await expect(linha(page, "Prediais")).not.toContainText("HID");
+    await expect(linha(page, "Instalações")).toContainText("HID");
+  });
+}
+
+test("a equipe escolhida no cadastro e excluída por outra pessoa continua à vista, para ser trocada (C47)", async ({
+  browser,
+}) => {
+  const { coordenador: page, em } = await projetoComCoordenador(browser);
+  await page.goto(em("configuracoes/equipes"));
+  await criarEquipePelaTela(page, "Instalações", ["ELE"]);
+  await irParaAba(page, "Disciplinas");
+  await page.getByRole("button", { name: "Cadastrar disciplinas" }).click();
+  await preencher(page, 1, "DRE", "Drenagem");
+  const equipe = linhaDoCadastro(page, 1).getByLabel("Equipe");
+  await equipe.selectOption({ label: "Instalações" });
+
+  const outraAba = await page.context().newPage();
+  await outraAba.goto(em("configuracoes/equipes"));
+  await outraAba.getByRole("button", { name: "Instalações" }).click();
+  await outraAba.getByRole("button", { name: "Excluir equipe" }).click();
+  await outraAba.getByRole("button", { name: "Excluir", exact: true }).click();
+  await expect(linha(outraAba, "Instalações")).toHaveCount(0);
+
+  const cadastrar = painelDeCadastro(page).getByRole("button", { name: "Cadastrar disciplina", exact: true });
+  await cadastrar.click();
+  await expect(painelDeCadastro(page).getByRole("alert")).toBeVisible();
+  await expect(equipe.locator("option:checked")).toHaveText("Equipe excluída");
+  await expect(linhaDoCadastro(page, 1).getByLabel("Nome")).toHaveValue("Drenagem");
+  await equipe.selectOption({ label: "Sem equipe" });
+  await cadastrar.click();
+  await expect(linha(page, "Drenagem")).toContainText(AVISO);
+});

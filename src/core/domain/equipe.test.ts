@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Disciplina } from "./disciplina";
-import { atribuirDisciplinas, conferirExclusaoDaEquipe, type Equipe } from "./equipe";
+import { atribuirDisciplinas, conferirExclusaoDaEquipe, conferirOrigemDaEquipe, type Equipe } from "./equipe";
 
 const ESTRUTURA: Equipe = { id: "eq-est", projetoId: "p1", nome: "Estrutura" };
 const ARQUITETURA: Equipe = { id: "eq-arq", projetoId: "p1", nome: "Arquitetos Associados" };
@@ -52,6 +52,32 @@ describe("disciplinas da equipe", () => {
     expect(() => atribuir(["d-HID"])).toThrow(expect.objectContaining({ codigo: "NAO_ENCONTRADO" }));
     expect(() => atribuir(["d-HID"], [...DISCIPLINAS, disciplina("HID", null, "p2")])).toThrow(
       expect.objectContaining({ codigo: "NAO_ENCONTRADO" }),
+    );
+  });
+});
+
+describe("edição a partir de um painel desatualizado (C46)", () => {
+  const COM_DUAS = [disciplina("ARQ", "eq-arq"), disciplina("EST", "eq-est"), disciplina("FUN", "eq-est"), disciplina("ELE", null)];
+  const conferir = (disciplinas: string[], nome = "Estrutura") =>
+    conferirOrigemDaEquipe(ESTRUTURA, COM_DUAS, { nome, disciplinas });
+
+  it("aceita as mesmas disciplinas, em qualquer ordem e mesmo repetidas", () => {
+    expect(() => conferir(["d-EST", "d-FUN"])).not.toThrow();
+    expect(() => conferir(["d-FUN", "d-EST", "d-FUN"])).not.toThrow();
+  });
+
+  it.each([
+    ["outro nome", ["d-EST", "d-FUN"], "Cálculo"],
+    ["uma disciplina a menos", ["d-EST"], "Estrutura"],
+    ["uma disciplina a mais", ["d-EST", "d-FUN", "d-ELE"], "Estrutura"],
+    ["o mesmo número, com uma trocada", ["d-EST", "d-ELE"], "Estrutura"],
+  ])("é CONFLITO, sem campo, se o painel mostrava %s", (_, disciplinas, nome) => {
+    expect(() => conferir(disciplinas, nome)).toThrow(
+      expect.objectContaining({
+        codigo: "CONFLITO",
+        campo: undefined,
+        message: expect.stringContaining("Outra pessoa mudou esta equipe"),
+      }),
     );
   });
 });

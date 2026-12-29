@@ -45,6 +45,7 @@ const ACOES_DE_GESTOR = {
       equipeId: estrutura.id,
       nome: "Cálculo",
       disciplinas: [ria.disciplinas.EST, ria.disciplinas.INC],
+      origem: { nome: "Estrutura", disciplinas: [ria.disciplinas.EST, ria.disciplinas.FUN] },
     }),
   EQUIPE_EXCLUIDA: (contexto, projetoId, { vazia }) => excluirEquipe(contexto, { projetoId, equipeId: vazia.id }),
   CONVITE_CRIADO: (contexto, projetoId) =>
@@ -247,6 +248,7 @@ describe("cada ação grava exatamente um evento (C30)", () => {
       equipeId: estrutura.id,
       nome: "Estrutura",
       disciplinas: [ria.disciplinas.EST, ria.disciplinas.FUN],
+      origem: { nome: "Estrutura", disciplinas: [ria.disciplinas.EST, ria.disciplinas.FUN] },
     });
     await alterarMembro(gestor, {
       projetoId: ria.id,

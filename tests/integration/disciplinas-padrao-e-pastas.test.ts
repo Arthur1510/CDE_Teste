@@ -102,10 +102,18 @@ describe("a disciplina é a mesma em todas as abas (C18)", () => {
       equipeId,
       nome: "Instalações",
       disciplinas: [ria.disciplinas.HID, ria.disciplinas.ELE],
+      origem: { nome: "Instalações", disciplinas: [gas.id, ria.disciplinas.HID] },
     });
     expect([await equipeDe("GAS"), await equipeDe("ELE")]).toEqual([null, "Instalações"]);
 
-    await alterarDisciplina(ria.coordenador.em(), { projetoId: ria.id, disciplinaId: gas.id, codigo: "GAS", nome: "Gás", equipeId });
+    await alterarDisciplina(ria.coordenador.em(), {
+      projetoId: ria.id,
+      disciplinaId: gas.id,
+      codigo: "GAS",
+      nome: "Gás",
+      equipeId,
+      origem: { codigo: "GAS", nome: "Gás", equipeId: null },
+    });
     expect(await codigosDaEquipe()).toEqual(["ELE", "GAS", "HID"]);
   });
 });
@@ -117,7 +125,12 @@ describe("alterarDisciplina (C19)", () => {
     const disciplinaId = ria.disciplinas.FUN;
     const ultimo = await ultimoEvento();
     const alterar = (dados: { codigo: string; nome: string; equipeId?: string }) =>
-      alterarDisciplina(ria.coordenador.em(AMANHA), { projetoId: ria.id, disciplinaId, ...dados });
+      alterarDisciplina(ria.coordenador.em(AMANHA), {
+        projetoId: ria.id,
+        disciplinaId,
+        origem: { codigo: "FUN", nome: "Fundações", equipeId },
+        ...dados,
+      });
 
     await alterar({ codigo: "FUN", nome: " Fundações ", equipeId });
     expect(await eventosDesde(ultimo)).toEqual([]);
@@ -142,7 +155,8 @@ describe("alterarDisciplina (C19)", () => {
     const ria = await cenario.projeto("RIA");
     const { id: equipeId } = await cenario.equipe(ria, "Estrutura", ["EST"]);
     const antes = await fotografar();
-    const dados = { projetoId: ria.id, disciplinaId: ria.disciplinas.EST, codigo: "EST", nome: "Estrutura", equipeId };
+    const origem = { codigo: "EST", nome: "Estrutura", equipeId };
+    const dados = { projetoId: ria.id, disciplinaId: ria.disciplinas.EST, ...origem, origem };
     const alterar = (mudanca: object) => alterarDisciplina(ria.coordenador.em(), { ...dados, ...mudanca });
 
     await expect(alterar({ codigo: "ARQ" })).rejects.toMatchObject({ codigo: "CONFLITO", campo: "codigo" });
@@ -334,7 +348,13 @@ const ACOES: Record<EventoDeConfiguracao["tipo"], Acao> = {
   DISCIPLINA_CRIADA: (contexto, projetoId, { equipeId }) =>
     cadastrarDisciplinas(contexto, { projetoId, disciplinas: [{ codigo: "GAS", nome: "Gás", equipeId }] }),
   DISCIPLINA_ALTERADA: (contexto, projetoId, { ria }) =>
-    alterarDisciplina(contexto, { projetoId, disciplinaId: ria.disciplinas.PAI, codigo: "JAR", nome: "Jardins" }),
+    alterarDisciplina(contexto, {
+      projetoId,
+      disciplinaId: ria.disciplinas.PAI,
+      codigo: "JAR",
+      nome: "Jardins",
+      origem: { codigo: "PAI", nome: "Paisagismo", equipeId: null },
+    }),
   DISCIPLINA_EXCLUIDA: (contexto, projetoId, { ria }) =>
     excluirDisciplina(contexto, { projetoId, disciplinaId: ria.disciplinas.PAI }),
   PADRAO_DEFINIDO: (contexto, projetoId) => definirPadrao(contexto, { projetoId, versaoBase: 1, definicao: COM_SUBLINHADO }),
@@ -406,7 +426,8 @@ describe("nada liga projetos diferentes (C29)", () => {
     const ipe = await cenario.projeto("IPE");
     const { id: equipeDoIpe } = await cenario.equipe(ipe, "Arquitetura", ["ARQ"]);
     const contexto = ria.coordenador.em();
-    const daRia = { projetoId: ria.id, disciplinaId: ria.disciplinas.PAI, codigo: "PAI", nome: "Paisagismo" };
+    const origem = { codigo: "PAI", nome: "Paisagismo", equipeId: null };
+    const daRia = { projetoId: ria.id, disciplinaId: ria.disciplinas.PAI, codigo: "PAI", nome: "Paisagismo", origem };
     const doIpe = { ...daRia, disciplinaId: ipe.disciplinas.PAI };
     const antes = await fotografar();
 

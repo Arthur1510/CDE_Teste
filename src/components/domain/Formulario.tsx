@@ -152,12 +152,18 @@ export function Campo({
   nome,
   rotulo,
   ajuda,
+  rotuloOculto,
   ...entrada
-}: PropriedadesDoCampo & Omit<React.ComponentProps<typeof Input>, "id" | "name">) {
+}: PropriedadesDoCampo & {
+  /** Em listas com título de coluna: o rótulo fica só para leitores de tela. */
+  rotuloOculto?: boolean;
+} & Omit<React.ComponentProps<typeof Input>, "id" | "name">) {
   const { atributos, textos } = useAjudaDoCampo(nome, ajuda);
   return (
     <div className="grid gap-1.5">
-      <Label htmlFor={atributos.id}>{rotulo}</Label>
+      <Label htmlFor={atributos.id} className={rotuloOculto ? "sr-only" : undefined}>
+        {rotulo}
+      </Label>
       <Input name={nome} className="h-11 read-only:bg-background md:h-10" {...atributos} {...entrada} />
       {textos}
     </div>

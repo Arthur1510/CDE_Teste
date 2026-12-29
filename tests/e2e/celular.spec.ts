@@ -23,11 +23,11 @@ test("Meus projetos e Documentos cabem em 360 px, e o menu é uma barra inferior
   await percorrerComTab(page, "documentos", visiveis(page));
 });
 
-test("em 1280 px, o menu é a coluna de 48 px, com o nome ao receber o foco", async ({ page }) => {
+test("em 1280 px, o menu é a coluna de 64 px, com o nome ao receber o foco", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await entrarComo(page, "Coordenador");
   await abrirDaLista(page, PROJETO_SEMEADO);
-  expect(await barra(page).boundingBox()).toMatchObject({ x: 0, y: 48, width: 48 });
+  expect(await barra(page).boundingBox()).toMatchObject({ x: 0, y: 56, width: 64 });
   await page.getByRole("banner").getByRole("link").focus();
   await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");

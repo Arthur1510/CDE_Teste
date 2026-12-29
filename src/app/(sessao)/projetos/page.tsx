@@ -1,24 +1,26 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { DataTableCarregando, DataTableComFalha } from "@/components/domain/DataTable";
+import { DataTableComFalha } from "@/components/domain/DataTable";
 import { ListaComPainel } from "@/components/domain/ListaComPainel";
+import { TituloDaPagina } from "@/components/domain/TituloDaPagina";
 import { consultarPerfil } from "@/core/use-cases/consultar-perfil";
 import { listarMeusProjetos } from "@/core/use-cases/listar-meus-projetos";
 import { carregarPagina } from "../../_servidor/sessao";
 import { MolduraDaConta } from "../moldura";
-import { MeusProjetos } from "./meus-projetos";
+import { CartoesCarregando, MeusProjetos } from "./meus-projetos";
 
 const CAMINHO = "/projetos";
 
 export const metadata: Metadata = { title: "Meus projetos · CDE" };
 
-const titulo = <h1 className="text-lg font-semibold">Meus projetos</h1>;
+const titulo = <TituloDaPagina>Meus projetos</TituloDaPagina>;
+const tituloDeQuemAdministra = <TituloDaPagina>Todos os projetos</TituloDaPagina>;
 
 async function Lista({ email }: { email: string }) {
   const { projetos, podeCriarProjeto } = await carregarPagina(CAMINHO, listarMeusProjetos);
   return (
     <MeusProjetos
-      titulo={titulo}
+      titulo={podeCriarProjeto ? tituloDeQuemAdministra : titulo}
       email={email}
       novoProjeto={{ permitida: podeCriarProjeto, motivoDoBloqueio: null }}
       projetos={projetos.map(({ projeto, papel, equipe }) => ({
@@ -40,8 +42,8 @@ export default async function PaginaDeProjetos() {
       <DataTableComFalha>
         <Suspense
           fallback={
-            <ListaComPainel titulo={titulo}>
-              <DataTableCarregando colunas={["Projeto", "Código", "Seu papel"]} />
+            <ListaComPainel titulo={titulo} emCartoes>
+              <CartoesCarregando />
             </ListaComPainel>
           }
         >

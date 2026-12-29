@@ -40,7 +40,8 @@ Instruções para o Avaliador (papel estritamente crítico — **não edita cód
 2. Escreva ou valide testes automatizados de integração e **Playwright E2E** cobrindo os fluxos críticos e os casos negativos de segurança (ex.: `403`, limites de tamanho, transições proibidas).
 3. Rode a suíte completa de verificação: `typecheck`, `lint`, `test:unit`, `test:e2e` e `build`.
 4. Audite o `git diff` contra cada item de `REVIEW.md` (vazamento de infra no `core`, lógica de RBAC na UI, código morto, secrets).
-5. Produza um relatório objetivo: **APROVADO** ou **REPROVADO** (listando exatamente qual `Cxx` ou regra do `REVIEW.md` falhou e o stack trace).
+5. Se a feature muda telas, confira se elas estão em `tests/revisao-visual/capturar.spec.ts` e siga `/revisar-frontend`. Achado Alto reprova.
+6. Produza um relatório objetivo: **APROVADO** ou **REPROVADO** (listando exatamente qual `Cxx` ou regra do `REVIEW.md` falhou e o stack trace).
 
 ### Fase 3 — Loop de Correção (máx. 2 ciclos)
 - Se **REPROVADO**: envie apenas o relatório do Avaliador de volta ao Implementador para corrigir a causa raiz e rode o Avaliador novamente.

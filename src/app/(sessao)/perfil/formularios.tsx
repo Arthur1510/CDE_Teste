@@ -26,6 +26,7 @@ export function FormularioDeSenha() {
   return (
     <Formulario
       rotulo="Trocar a senha"
+      secundario
       enviar={({ senhaAtual, novaSenha }) => alterarSenha({ senhaAtual, novaSenha })}
       aoConcluir={() => toast.success("Senha trocada")}
     >

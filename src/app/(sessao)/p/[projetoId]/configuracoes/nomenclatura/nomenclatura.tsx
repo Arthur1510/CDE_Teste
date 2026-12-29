@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { TituloDoCartao } from "@/components/domain/Cartao";
 import { Formulario } from "@/components/domain/Formulario";
 import { exemploDeNome, type DefinicaoDoPadrao } from "@/core/domain/padrao-nomenclatura";
 import type { EstadoDaAcao } from "@/core/domain/policies";
@@ -42,10 +43,8 @@ export function Nomenclatura({
       lateral={
         <>
           <section className="grid gap-1.5">
-            <h2 id="exemplo" className="font-semibold">
-              Exemplo
-            </h2>
-            <output aria-labelledby="exemplo" className="rounded-md bg-surface px-3 py-2 font-mono wrap-anywhere">
+            <TituloDoCartao id="exemplo">Exemplo</TituloDoCartao>
+            <output aria-labelledby="exemplo" className="rounded-lg bg-selected px-3.5 py-3 font-mono text-primary-strong wrap-anywhere">
               {exemploDeNome(naTela, codigosDoExemplo)}
             </output>
             <p className="text-xs text-muted-foreground">Versão {versao} do padrão.</p>
@@ -57,6 +56,7 @@ export function Nomenclatura({
       {definir.permitida && (
         <Formulario
           rotulo="Salvar padrão"
+          acaoSempreVisivel
           enviar={async () =>
             localizarErro(await definirPadrao({ projetoId, versaoBase: versao, definicao: naTela }), {
               campos: rascunho.campos,

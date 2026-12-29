@@ -33,14 +33,15 @@ export function AtalhoDeTeste({ usuarios, voltar }: { usuarios: readonly Usuario
       ) : (
         <Formulario
           rotulo="Entrar como usuário de teste"
+          secundario
           enviar={({ email }) => entrarComoUsuarioDeTeste({ email, voltar })}
           aoConcluir={({ destino }) => router.replace(destino)}
         >
           <fieldset className="grid gap-1">
             <legend className="sr-only">Papel e equipe</legend>
             {usuarios.map(({ email, descricao }, indice) => (
-              <label key={email} className="flex min-h-8 items-center gap-2">
-                <input type="radio" name="email" value={email} defaultChecked={indice === 0} className="accent-primary" />
+              <label key={email} className="flex min-h-11 items-center gap-2 md:min-h-8">
+                <input type="radio" name="email" value={email} defaultChecked={indice === 0} className="size-4.5 shrink-0 accent-primary" />
                 {descricao}
               </label>
             ))}

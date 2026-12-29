@@ -12,7 +12,9 @@ export async function entrarComo(page: Page, usuarioDeTeste: string) {
   await expect(page).toHaveURL("/projetos");
 }
 
-export const projetoNaLista = (page: Page, nome: string) => page.getByRole("row").filter({ hasText: nome });
+/** Cartões para quem participa dos projetos; linhas para quem administra todos. */
+export const projetoNaLista = (page: Page, nome: string) =>
+  page.getByRole("row").or(page.getByRole("listitem")).filter({ hasText: nome });
 export const linha = (page: Page, texto: string) => page.getByRole("row").filter({ hasText: texto });
 
 export async function abrirDaLista(page: Page, nome: string): Promise<string> {

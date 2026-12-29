@@ -35,7 +35,7 @@
 - [ ] **Checkpoint:** C34 a C41 e C56.
 
 ## Estágio 5 — Shell, projetos e configurações
-- [ ] Conferir as telas do Paper, se disponíveis, e registrar divergências antes de codificar.
+- [ ] Conferir as telas do Paper, se disponíveis, e registrar divergências antes de codificar. Pendente; a ordem de leitura está em `docs/prototipos/paper/README.md`.
 - [ ] `AppShell`, menu por papel, `UserMenu`, `DataTable` com os quatro estados e `InspectorPanel`.
 - [ ] Meus projetos, Novo projeto, Meu perfil e Documentos vazia.
 - [ ] Configurações: Projeto, Equipes, Membros com convites e Permissões.

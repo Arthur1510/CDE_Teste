@@ -22,19 +22,19 @@ type AoMudar = (mudanca: Partial<Rascunho>) => void;
 export function CamposDoPadrao({ rascunho, aoMudar }: { rascunho: Rascunho; aoMudar: AoMudar }) {
   const { separador, fases, folha } = rascunho;
   return (
-    <div className="grid min-w-0 grid-cols-1 gap-8">
+    <div className="grid min-w-0 grid-cols-1 gap-4">
       <OrdemDosCampos campos={rascunho.campos} aoMudar={(campos) => aoMudar({ campos })} />
 
-      <GrupoDeCampos nome="separador" rotulo="Separador">
+      <GrupoDeCampos emCartao nome="separador" rotulo="Separador">
         <div className="flex flex-wrap gap-x-6">
           {SEPARADORES.map((opcao) => (
-            <label key={opcao} className="flex min-h-11 items-center gap-2 md:min-h-7">
+            <label key={opcao} className="flex min-h-11 items-center gap-2 md:min-h-8">
               <input
                 type="radio"
                 name="opcao-de-separador"
                 checked={separador === opcao}
                 onChange={() => aoMudar({ separador: opcao })}
-                className="accent-primary"
+                className="size-4.5 shrink-0 accent-primary"
               />
               {NOMES_DOS_SEPARADORES[opcao]}
             </label>
@@ -42,8 +42,8 @@ export function CamposDoPadrao({ rascunho, aoMudar }: { rascunho: Rascunho; aoMu
         </div>
       </GrupoDeCampos>
 
-      <GrupoDeCampos nome="fases" rotulo="Código de cada fase" ajuda="De 1 a 6 letras maiúsculas ou números.">
-        <div className="grid grid-cols-2 items-start gap-3 md:grid-cols-5">
+      <GrupoDeCampos emCartao nome="fases" rotulo="Código de cada fase" ajuda="De 1 a 6 letras maiúsculas ou números.">
+        <div className="grid grid-cols-2 items-start gap-3 md:grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))]">
           {OPCOES_DE_FASE.map(({ valor, nome }) => (
             <Campo
               key={valor}
@@ -58,7 +58,7 @@ export function CamposDoPadrao({ rascunho, aoMudar }: { rascunho: Rascunho; aoMu
         </div>
       </GrupoDeCampos>
 
-      <GrupoDeCampos nome="folha" rotulo="Folha">
+      <GrupoDeCampos emCartao nome="folha" rotulo="Folha">
         <div className="grid max-w-100 grid-cols-2 items-start gap-3">
           <Campo
             nome="folha.prefixo"
@@ -108,18 +108,19 @@ function OrdemDosCampos({
 
   return (
     <GrupoDeCampos
+      emCartao
       nome="campos"
       rotulo="Ordem dos campos"
       ajuda="A obra é o código do projeto, e a revisão é sempre R com dois dígitos."
     >
-      <ol className="divide-y rounded-md border">
+      <ol className="divide-y divide-divider border-y border-divider">
         {campos.map((campo, indice) => {
           const extra = campo.tipo === "EXTRA";
           const nome = campo.tipo === "EXTRA" ? campo.nome.trim() || "Campo extra" : NOMES_DOS_CAMPOS[campo.tipo];
           return (
-            <li key={campo.chave} className="grid gap-2 px-3 py-1.5">
+            <li key={campo.chave} className="grid gap-2 px-1 py-0.5 md:px-3">
               <div className="flex items-center gap-1">
-                <span className="w-5 text-xs text-muted-foreground">{indice + 1}</span>
+                <span className="w-6 text-xs text-muted-foreground">{indice + 1}</span>
                 <span className="min-w-0 flex-1 wrap-anywhere">{nome}</span>
                 <BotaoDaLinha rotulo={`Subir ${nome}`} desabilitado={indice === 0} aoAcionar={() => trocar(indice, indice - 1)}>
                   <ArrowUp />
@@ -194,7 +195,7 @@ function TiposDeDocumento({
     aoMudar(tipos.map((tipo) => (tipo.chave === chave ? { ...tipo, ...mudanca } : tipo)));
 
   return (
-    <GrupoDeCampos nome="tipos" rotulo="Tipos de documento" ajuda="Códigos de 1 a 6 letras maiúsculas ou números.">
+    <GrupoDeCampos emCartao nome="tipos" rotulo="Tipos de documento" ajuda="Códigos de 1 a 6 letras maiúsculas ou números.">
       <ul className="grid gap-2">
         {tipos.map(({ chave, codigo, nome }, indice) => (
           <li key={chave} className="grid max-w-130 grid-cols-[6rem_1fr_auto] items-start gap-2">
@@ -255,7 +256,7 @@ const BotaoDaLinha = ({
     disabled={desabilitado}
     focusableWhenDisabled
     onClick={aoAcionar}
-    className="size-11 data-disabled:opacity-50 md:size-8"
+    className="size-11 data-disabled:opacity-50 md:size-10"
   >
     {children}
   </Button>
@@ -278,7 +279,7 @@ const BotaoDeAcrescentar = ({
     disabled={desabilitado}
     focusableWhenDisabled
     onClick={aoAcionar}
-    className="h-11 justify-self-start data-disabled:opacity-50 md:h-8"
+    className="mt-1 h-11 justify-self-start data-disabled:opacity-50 md:h-10"
   >
     {children}
   </Button>

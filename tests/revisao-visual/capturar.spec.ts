@@ -1,0 +1,181 @@
+import { expect, test, type Page } from "@playwright/test";
+import { abrirDaLista, entrarComo, PROJETO_SEMEADO } from "../e2e/apoio/projeto";
+
+const PASTA = ".local/revisao-visual";
+const LARGURAS = [360, 1024, 1280, 1440, 1920];
+const LARGURA_COM_SANDUICHE = 768;
+
+interface TelaCapturada {
+  readonly nome: string;
+  readonly caminho: string;
+  readonly preparar?: (page: Page) => Promise<unknown>;
+  /** Também com o menu lateral aberto. */
+  readonly comMenuAberto?: boolean;
+}
+
+const abrirPainel = (botao: string) => async (page: Page) => {
+  await page.getByRole("button", { name: botao, exact: true }).click();
+  await expect(page.getByRole("button", { name: "Fechar", exact: true })).toBeVisible();
+};
+
+const DA_CONTA: readonly TelaCapturada[] = [
+  { nome: "projetos", caminho: "/projetos" },
+  { nome: "perfil", caminho: "/perfil" },
+  { nome: "nao-encontrado", caminho: "/nao-existe" },
+];
+
+const DO_PROJETO: readonly TelaCapturada[] = [
+  { nome: "documentos", caminho: "documentos", comMenuAberto: true },
+  { nome: "configuracoes-projeto", caminho: "configuracoes/projeto", comMenuAberto: true },
+  { nome: "disciplinas", caminho: "configuracoes/disciplinas" },
+  { nome: "equipes", caminho: "configuracoes/equipes" },
+  { nome: "equipes-painel", caminho: "configuracoes/equipes", preparar: abrirPainel("Hidrossanitário") },
+  { nome: "membros", caminho: "configuracoes/membros" },
+  {
+    nome: "membros-painel",
+    caminho: "configuracoes/membros",
+    preparar: abrirPainel("Lia Leitora"),
+    comMenuAberto: true,
+  },
+  { nome: "permissoes", caminho: "configuracoes/permissoes" },
+  { nome: "nomenclatura", caminho: "configuracoes/nomenclatura" },
+  { nome: "pastas", caminho: "configuracoes/pastas", comMenuAberto: true },
+];
+
+async function fotografar(page: Page, nome: string) {
+  await page.evaluate(() => document.fonts.ready);
+  const { width } = page.viewportSize()!;
+  await page.screenshot({ path: `${PASTA}/${nome.replace("*", String(width))}.png`, animations: "disabled" });
+}
+
+const sessoes = new Map<string, Awaited<ReturnType<ReturnType<Page["context"]>["cookies"]>>>();
+
+/** Cada processo entra uma vez por pessoa: o login não é o que se fotografa. */
+async function entrar(page: Page, usuario: string) {
+  const guardada = sessoes.get(usuario);
+  if (guardada) return page.context().addCookies(guardada);
+  await entrarComo(page, usuario);
+  sessoes.set(usuario, await page.context().cookies());
+}
+
+let projetoId: string | undefined;
+const noProjeto = async (page: Page, caminho: string) =>
+  `/p/${(projetoId ??= await abrirDaLista(page, PROJETO_SEMEADO))}/${caminho}`;
+
+async function abrirTela(page: Page, endereco: string, tela?: TelaCapturada) {
+  await page.goto(endereco);
+  await expect(page.getByRole("heading").first()).toBeVisible();
+  await expect(page.getByText("Carregando…")).toHaveCount(0);
+  await tela?.preparar?.(page);
+}
+
+for (const largura of LARGURAS) {
+  test.describe(`${largura} px`, () => {
+    test.use({
+      viewport: { width: largura, height: largura === 360 ? 640 : 900 },
+      contextOptions: { reducedMotion: "reduce" },
+    });
+
+    test("entrar", async ({ page }) => {
+      await abrirTela(page, "/entrar");
+      await fotografar(page, "entrar-*");
+    });
+
+    for (const tela of DA_CONTA) {
+      test(tela.nome, async ({ page }) => {
+        await entrar(page, "Coordenador");
+        await abrirTela(page, tela.caminho, tela);
+        await fotografar(page, `${tela.nome}-*`);
+      });
+    }
+
+    for (const tela of DO_PROJETO) {
+      test(tela.nome, async ({ page }) => {
+        await entrar(page, "Coordenador");
+        await abrirTela(page, await noProjeto(page, tela.caminho), tela);
+        await fotografar(page, `${tela.nome}-*`);
+        if (!tela.comMenuAberto || largura < LARGURA_COM_SANDUICHE) return;
+        await page.getByRole("button", { name: "Abrir menu" }).click();
+        await page.mouse.move(largura / 2, 0);
+        await expect(page.locator("[data-slot=tooltip-content]")).toHaveCount(0);
+        await fotografar(page, `${tela.nome}-*-menu-aberto`);
+      });
+    }
+  });
+}
+
+/** Painéis, erros e outros papéis: uma largura basta. Nenhum deles grava dados. */
+test.describe("situações, em 1440 px", () => {
+  test.use({ viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: "reduce" } });
+
+  const enviar = (page: Page, botao: string) => page.getByRole("button", { name: botao, exact: true }).click();
+  const SITUACOES: readonly (TelaCapturada & { readonly pessoa: string })[] = [
+    { nome: "projetos-administrador", pessoa: "Administrador geral", caminho: "/projetos" },
+    {
+      nome: "projetos-novo",
+      pessoa: "Administrador geral",
+      caminho: "/projetos",
+      preparar: abrirPainel("Novo projeto"),
+    },
+    { nome: "cadastro", pessoa: "Coordenador", caminho: "/cadastro" },
+    { nome: "recuperar", pessoa: "Coordenador", caminho: "/recuperar" },
+    {
+      nome: "disciplinas-cadastrar",
+      pessoa: "Coordenador",
+      caminho: "configuracoes/disciplinas",
+      preparar: abrirPainel("Cadastrar disciplinas"),
+    },
+    {
+      nome: "membros-remover",
+      pessoa: "Coordenador",
+      caminho: "configuracoes/membros",
+      preparar: async (page) => {
+        await abrirPainel("Lia Leitora")(page);
+        await enviar(page, "Remover do projeto");
+        await expect(page.getByRole("heading", { name: "Remover Lia Leitora?" })).toBeVisible();
+      },
+    },
+    {
+      nome: "pastas-fim",
+      pessoa: "Coordenador",
+      caminho: "configuracoes/pastas",
+      preparar: (page) => page.getByRole("group", { name: "Fases que a obra recebe" }).getByRole("checkbox").last().focus(),
+    },
+    { nome: "documentos-leitor", pessoa: "Leitor", caminho: "documentos" },
+    { nome: "membros-convidar", pessoa: "Coordenador", caminho: "configuracoes/membros", preparar: abrirPainel("Convidar") },
+    {
+      nome: "perfil-erro",
+      pessoa: "Coordenador",
+      caminho: "/perfil",
+      preparar: async (page) => {
+        await page.getByLabel("Nome").fill("");
+        await enviar(page, "Salvar");
+        await expect(page.getByRole("main").getByRole("alert")).toBeVisible();
+      },
+    },
+    {
+      nome: "nomenclatura-teste",
+      pessoa: "Coordenador",
+      caminho: "configuracoes/nomenclatura",
+      preparar: async (page) => {
+        await page.getByLabel("Nome do arquivo").fill("RIA-ARQ-LG-XX-F1-R00.pdf");
+        await enviar(page, "Testar nome");
+        await expect(page.getByText("Nome recusado")).toBeVisible();
+      },
+    },
+    {
+      nome: "nomenclatura-fim",
+      pessoa: "Coordenador",
+      caminho: "configuracoes/nomenclatura",
+      preparar: (page) => page.getByRole("button", { name: /^Remover o tipo/ }).last().focus(),
+    },
+  ];
+
+  for (const { pessoa, ...tela } of SITUACOES) {
+    test(tela.nome, async ({ page }) => {
+      await entrar(page, pessoa);
+      await abrirTela(page, tela.caminho.startsWith("/") ? tela.caminho : await noProjeto(page, tela.caminho), tela);
+      await fotografar(page, `${tela.nome}-*`);
+    });
+  }
+});

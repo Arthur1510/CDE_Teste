@@ -8,7 +8,7 @@ export function ArvorePastas({ rotulo, pastas }: { rotulo?: string; pastas: read
       {pastas.map(({ chave, nome, codigo, pastas: filhas }) => (
         <li key={chave} className="grid gap-0.5">
           <span className="flex min-h-7 items-center gap-2">
-            <Folder aria-hidden className="size-4 shrink-0 fill-current text-muted-foreground" />
+            <Folder aria-hidden className="size-4 shrink-0 fill-current text-primary in-[ul_ul]:fill-none in-[ul_ul]:text-muted-foreground" />
             {codigo && <span className="font-mono text-xs">{codigo}</span>}
             <span className="min-w-0 wrap-anywhere">{nome}</span>
           </span>

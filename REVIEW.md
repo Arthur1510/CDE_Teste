@@ -24,6 +24,7 @@
 - [ ] Se **Alto (5)** (RBAC, máquina de estados, imutabilidade, schema de banco, auth): **revisão humana obrigatória** nas decisões arquiteturais antes do merge.
 - [ ] O PR resolve a causa raiz (não cria endpoints/atalhos ad-hoc que quebram o padrão do projeto — *Architectural Drift*).
 - [ ] **Visual Drift:** novos componentes de UI seguem os tokens e padrões de `docs/design-system.md` (sem cores hardcoded de status).
+- [ ] **Telas conferidas:** se o PR muda telas, `/revisar-frontend` foi executado e não restou achado Alto.
 
 ## 5. Back-Propagation
 - [ ] Algum bug encontrado nesta revisão pode virar uma regra de ESLint, teste de regressão ou ajuste em `.claude/settings.json`? Se sim, registrar no PR.

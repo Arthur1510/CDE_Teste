@@ -47,7 +47,7 @@ export default async function PaginaDoConvite({ params }: PageProps<"/convite/[t
   return (
     <>
       <Cabecalho titulo={`Convite para ${convite.projeto}`} />
-      <div className="grid gap-1 rounded-md bg-selected px-3 py-2">
+      <div className="grid gap-1 rounded-lg bg-selected px-3 py-2">
         <p className="font-semibold">{[convite.papel.nome, convite.equipe].filter(Boolean).join(" · ")}</p>
         <p className="text-xs text-muted-foreground">{convite.papel.resumo}</p>
       </div>

@@ -90,7 +90,9 @@ O menu é fixo por papel. O que a pessoa não pode usar não aparece, nem com ca
 | **Documento** | O código sem a revisão. Ex.: `OBRA-ARQ-EX-PL-F001` |
 | **Empresa e centro de custo** | A contratante dos projetos e o número do empreendimento, se a coordenação os incluir no padrão. São os mesmos em todos os arquivos do projeto |
 | **Descrição** | Texto livre no nome do arquivo, se a coordenação o incluir no padrão. É só informação: pode faltar ou mudar entre revisões sem criar outro documento |
+| **Título** | A descrição lida do nome. Se o padrão não a tem ou ela falta, pode ser digitada no envio; sem nenhuma, são exibidos o tipo e a folha. Pertence à revisão |
 | **Disciplina** | Especialidade do projeto (ex.: `ARQ` Arquitetura), cadastrada pela coordenação. Liga a equipe que envia, o código no nome do arquivo e a pasta. O apontamento segue a disciplina do seu documento |
+| **Equipe autora** | A equipe que responde hoje pela disciplina do documento. Se a coordenação trocar a equipe da disciplina, a nova assume tudo, inclusive o WIP, e a antiga deixa de vê-lo |
 | **Fase** | Estudo preliminar, anteprojeto, legal, pré-executivo ou executivo. Faz parte do código; mudar de fase cria outro documento, com contagem a partir de `R00`, e preserva o da fase anterior |
 | **Revisão (RXX)** | Emissão de um documento. Pode reunir um arquivo por formato: o PDF e o DWG da mesma folha formam uma só `R02` |
 | **Versão interna** | Cada reenvio da mesma revisão em WIP (`R01 v1`, `v2`...). Só a equipe autora e a coordenação a veem |
@@ -212,7 +214,8 @@ A **fase** diz quanto o projeto amadureceu e muda poucas vezes, em uma entrega. 
   - Campos, separador e listas de códigos configuráveis, partindo do modelo `OBRA-ARQ-EX-PL-FXXX-RXX`. A coordenação pode acrescentar a empresa, o centro de custo e uma descrição livre; nenhum deles distingue um documento de outro.
   - Teste de um nome de exemplo na própria tela de configuração.
   - Estrutura geral de pastas: ordem dos níveis, fases de cada disciplina e fases que a obra recebe.
-  - Mudanças no padrão valem para novos envios e não invalidam documentos existentes.
+  - Mudanças no padrão valem para novos envios, também de novas revisões, e não invalidam documentos existentes.
+  - **Com documentos enviados**, trava o que identifica a prancha: incluir ou tirar o tipo ou um campo extra, o formato da folha, os códigos em uso e o reaproveitamento do código de outra fase. O resto continua livre, e a tela mostra o motivo de cada trava.
 
 ### F02 — Envio em lote e revisões
 - **História:** Como projetista, quero enviar vários arquivos e corrigir os nomes ali mesmo, para não precisar renomear no computador e reenviar.

@@ -4,8 +4,8 @@
 > Cada item com letra (1a, 1b...) é uma sessão, que termina com `typecheck`, `lint` e os testes afetados verdes.
 
 ## Estágio 1 — Prova do PDF e domínio
-- [ ] **1a. Prova:** abrir pranchas A0/A1 reais com PDF.js no computador, no Android e no iPhone: tempo, nitidez no zoom e memória. Pôr um ponto sobre a página, em fração dela, e conferir que ele fica no lugar com zoom e em página girada (decisão 14). Se falhar, **parar** e rever a decisão 6 da spec.
-- [ ] **1a.** Ajustar PRD, arquitetura e design system, conforme a seção 8 da spec.
+- [x] **1a. Prova no computador:** abrir pranchas A0/A1 reais com PDF.js: tempo, nitidez no zoom e memória. Pôr um ponto sobre a página, em fração dela, e conferir que ele fica no lugar com zoom e em página girada (decisão 14). Resultado na seção 8 da spec.
+- [x] **1a.** Ajustar PRD, arquitetura e design system, conforme a seção 8 da spec.
 - [ ] **1b.** ESLint: `pdfjs-dist` e `hash-wasm` só nos seus módulos, com casos em `fronteiras.test.ts`. A exceção precisa manter as outras restrições da camada, porque no flat config um bloco substitui o outro.
 - [ ] **1b.** Documento, revisão esperada, versão interna, revisão exibida, título, formatos e `montarNome`.
 - [ ] **1b.** Conferência de uma linha e do lote. Escrever os testes antes do código.
@@ -31,6 +31,7 @@
 ## Estágio 4 — Consulta
 - [ ] **4a.** Listar, abrir, histórico e `emitirDownload`. Varredura de segurança por papel antes das telas.
 - [ ] **4b.** Documentos: árvore por estado, lista, busca, páginas e inspetor, também no celular.
+- [ ] **Antes da 4c. Prova no celular:** repetir a da 1a no Android e no iPhone, com atenção à memória. Se falhar, **parar** e rever a decisão 6 da spec.
 - [ ] **4c.** Página do documento com `PranchaViewer`, revisões, histórico e outras fases; tela Fases e estados.
 - [ ] **4c.** `leitor-de-pdf.ts`, único módulo que importa o PDF.js. O `PranchaViewer` o carrega sob demanda, com `import()`, e só quando a revisão tem PDF. Conferir na aba de rede, sobre o `build`: Documentos, Enviar e a página de um IFC não baixam o PDF.js.
 - [ ] `/revisar-frontend` e avaliador isolado. **PR da Entrega A.**

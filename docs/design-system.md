@@ -154,7 +154,7 @@ Os fundos dos badges são claros demais para barras e linhas. Os gráficos usam 
 
 ### Telas principais
 
-**Documentos.** Uma linha por documento: código, título, revisão, estado, vigência, formatos, equipe, data. Se houver WIP mais novo visível, a linha mostra o aviso `R02 em WIP` ao lado do título. Dentro de uma pasta de estado, a linha mostra a revisão daquele estado, e a coluna Estado dá lugar a "Em outros estados" (ex.: "R03 Compartilhado"). Com o inspetor aberto, ocultam-se formatos, equipe e data. O inspetor tem as abas Detalhes, Revisões e Apontamentos (RFIs, para a obra), com as ações fixas no topo; a principal é "Abrir". Se a revisão tem ressalvas, o texto aparece acima do botão de baixar, também no celular.
+**Documentos.** Uma linha por documento: código, título, revisão, estado, vigência, formatos, equipe (a da disciplina), data. Se houver WIP mais novo visível, a linha mostra o aviso `R02 em WIP` ao lado do título. Dentro de uma pasta de estado, a linha mostra a revisão daquele estado, e a coluna Estado dá lugar a "Em outros estados" (ex.: "R03 Compartilhado"). Com o inspetor aberto, ocultam-se formatos, equipe e data. O inspetor tem as abas Detalhes, Revisões e Apontamentos (RFIs, para a obra), com as ações fixas no topo; a principal é "Abrir". Se a revisão tem ressalvas, o texto aparece acima do botão de baixar, também no celular.
 
 Ao abrir uma pasta, as subpastas vêm primeiro, com a contagem de documentos por estado, e depois os documentos soltos.
 

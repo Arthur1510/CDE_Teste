@@ -272,7 +272,11 @@ A herança de formatos entre versões não duplica linhas: o arquivo atual de ca
 ## 8. Riscos e Pontos de Atenção
 
 - **É a maior feature do MVP.** O plano a divide em duas entregas, com um PR cada.
-- **PDF.js com pranchas reais não foi testado.** É a primeira tarefa do plano. São necessárias 2 ou 3 pranchas A0/A1 do piloto. Se falhar no celular, parar e rever a decisão 6.
+- **PDF.js ainda não foi testado no celular.** Por decisão de 2026-12-29, o teste no Android e no iPhone fica para depois, mas antes da etapa 4c. Se falhar, parar e rever a decisão 6; os Estágios 1 a 3 não dependem dela.
+- **Prova no computador, aprovada em 2026-12-29:** PDF.js 6.5.438, *build* legado, no Chromium sem interface, com duas revisões de uma prancha A0 real (1,3 MB e mais de 700 mil operações de desenho cada).
+  - Abre em 1,5 a 3 s. Depois do zoom, fica nítida em 1 a 2,5 s, e a página segue respondendo.
+  - A marca em fração da página fica no lugar de 100% a 800%, nos quatro giros e em PDF que já vem girado. Ela precisa ser posicionada em porcentagem do elemento da página, cujo tamanho o PDF.js arredonda, e recolocada a cada redesenho, que a remove.
+  - **Memória:** os processos do navegador somados cresceram cerca de 1,1 GB. É o maior risco no celular, sobretudo no iPhone. Se não couber, o celular pode mostrar só os dados do arquivo e o botão de baixar.
 - **A confirmar no R2 real (Estágio 6):** ETag igual ao MD5, cópia condicionada, `Content-Disposition` na cópia, cópia de 500 MB dentro do tempo da função na Vercel e CORS. O cliente S3 da AWS acrescenta *checksums* por conta própria, que precisam ser desligados nas URLs assinadas.
 - **Filtro esquecido vaza dados.** Por isso, `escopo` obrigatório no tipo, um só tradutor para SQL e o teste de equivalência (C13).
 - **URL já emitida** continua válida por até 5 minutos depois de perdido o acesso (ADR-009).

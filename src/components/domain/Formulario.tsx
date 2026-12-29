@@ -1,11 +1,13 @@
 "use client";
 
+import { cn } from "cn";
 import { createContext, use, useEffect, useId, useRef, useState, useTransition, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import type { ResultadoDaAction } from "@/core/domain/erros";
+import { Cartao } from "./Cartao";
 
 interface ErroExibido {
   readonly mensagem: string;
@@ -30,12 +32,18 @@ export function Formulario<T>({
   aoConcluir,
   rotulo,
   destrutivo,
+  secundario,
+  acaoSempreVisivel,
   children,
 }: {
   enviar: (valores: Valores) => Promise<ResultadoDaAction<T>>;
   aoConcluir: (dados: T) => void;
   rotulo: string;
   destrutivo?: boolean;
+  /** Quando a ação principal da tela é outra. */
+  secundario?: boolean;
+  /** Em formulários longos, dentro de `ColunaCentral`: o botão acompanha a rolagem. */
+  acaoSempreVisivel?: boolean;
   children?: ReactNode;
 }) {
   const formulario = useRef<HTMLFormElement>(null);
@@ -85,21 +93,23 @@ export function Formulario<T>({
           ref={aviso}
           role="alert"
           tabIndex={-1}
-          className="rounded-md bg-validation-error-bg px-3 py-2 text-validation-error-fg outline-none"
+          className="rounded-lg bg-validation-error-bg px-3 py-2 text-validation-error-fg outline-none"
         >
           {erro.mensagem}
         </p>
       )}
       <ContextoDoErro value={erro}>{children}</ContextoDoErro>
-      <Button
-        type="submit"
-        variant={destrutivo ? "destructive" : "default"}
-        disabled={pendente}
-        focusableWhenDisabled
-        className="h-11 w-full md:h-8"
-      >
-        {rotulo}
-      </Button>
+      <div className={cn("grid", acaoSempreVisivel && "md:sticky md:-bottom-6 md:z-10 md:border-t md:bg-background md:py-3")}>
+        <Button
+          type="submit"
+          variant={destrutivo ? "destructive" : secundario ? "outline" : "default"}
+          disabled={pendente}
+          focusableWhenDisabled
+          className="h-11 w-full md:h-10 md:not-in-data-[slot=conta]:w-auto md:not-in-data-[slot=conta]:justify-self-start"
+        >
+          {rotulo}
+        </Button>
+      </div>
     </form>
   );
 }
@@ -148,7 +158,7 @@ export function Campo({
   return (
     <div className="grid gap-1.5">
       <Label htmlFor={atributos.id}>{rotulo}</Label>
-      <Input name={nome} className="h-11 read-only:bg-surface md:h-8" {...atributos} {...entrada} />
+      <Input name={nome} className="h-11 read-only:bg-background md:h-10" {...atributos} {...entrada} />
       {textos}
     </div>
   );
@@ -176,18 +186,31 @@ export function CampoDeSelecao({
 }
 
 /** Vários controles sob um só nome, que recebe o foco e a mensagem de erro no lugar deles. */
-export function GrupoDeCampos({ nome, rotulo, ajuda, children }: PropriedadesDoCampo & { children: ReactNode }) {
+export function GrupoDeCampos({
+  nome,
+  rotulo,
+  ajuda,
+  emCartao,
+  children,
+}: PropriedadesDoCampo & {
+  /** O grupo é uma parte inteira da tela, com cartão e título próprios. */
+  emCartao?: boolean;
+  children: ReactNode;
+}) {
   const { atributos, textos } = useAjudaDoCampo(nome, ajuda);
-  return (
+  const grupo = (
     <fieldset
       name={nome}
       tabIndex={-1}
-      className="grid min-w-0 grid-cols-1 gap-1.5 rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring"
+      className="grid min-w-0 grid-cols-1 gap-1.5 rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring"
       {...atributos}
     >
-      <legend className="mb-1.5 leading-none font-medium">{rotulo}</legend>
+      <legend className={emCartao ? "mb-3 text-base leading-6 font-bold" : "mb-1.5 leading-none font-semibold"}>
+        {rotulo}
+      </legend>
       {children}
       {textos}
     </fieldset>
   );
+  return emCartao ? <Cartao>{grupo}</Cartao> : grupo;
 }

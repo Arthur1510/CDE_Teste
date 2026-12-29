@@ -1,14 +1,26 @@
+"use client";
+
+import { cn } from "cn";
+import { ChevronDown, Menu } from "lucide-react";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import type { ItemDeMenu, Tela } from "@/core/domain/menu";
+import { useConsultaDeMidia } from "../hooks/use-consulta-de-midia";
+import { useMenuAberto } from "../hooks/use-menu-aberto";
 import { RailMenu } from "./RailMenu";
 import { UserMenu } from "./UserMenu";
+
+/** O mesmo valor de `--breakpoint-amplo`, em globals.css. */
+const TELA_AMPLA = "(min-width: 75rem)";
 
 export interface ProjetoNoShell {
   readonly id: string;
   readonly nome: string;
   readonly menu: readonly ItemDeMenu[];
   readonly telaAtual: Tela;
+  /** A última escolha da pessoa, lida no servidor. */
+  readonly menuAberto: boolean;
 }
 
 /** Cada página o monta com o que o servidor acabou de ler: em um layout, o menu ficaria o do projeto anterior. */
@@ -23,27 +35,93 @@ export function AppShell({
   sair: (dados: Record<string, never>) => Promise<unknown>;
   children: ReactNode;
 }) {
+  const idDoMenu = useId();
+  const menu = useRef<HTMLElement>(null);
+  const sanduiche = useRef<HTMLButtonElement>(null);
+  const [fixado, fixar] = useMenuAberto(projeto?.menuAberto ?? false);
+  const [sobreposto, setSobreposto] = useState(false);
+  const telaAmpla = useConsultaDeMidia(TELA_AMPLA);
+  const aberto = telaAmpla ? fixado : sobreposto;
+
+  useEffect(() => {
+    if (!sobreposto || telaAmpla) return;
+    menu.current?.querySelector("a")?.focus();
+    const fecharFora = ({ target }: Event) => {
+      const dentro = [menu, sanduiche].some(({ current }) => current?.contains(target as Node));
+      if (!dentro) setSobreposto(false);
+    };
+    const fecharComEsc = ({ key }: KeyboardEvent) => {
+      if (key !== "Escape") return;
+      setSobreposto(false);
+      sanduiche.current?.focus();
+    };
+    document.addEventListener("pointerdown", fecharFora);
+    document.addEventListener("focusin", fecharFora);
+    document.addEventListener("keydown", fecharComEsc);
+    return () => {
+      document.removeEventListener("pointerdown", fecharFora);
+      document.removeEventListener("focusin", fecharFora);
+      document.removeEventListener("keydown", fecharComEsc);
+    };
+  }, [sobreposto, telaAmpla]);
+
+  const rotulo = aberto ? "Fechar menu" : "Abrir menu";
   return (
-    <div className="flex h-dvh flex-col">
-      <header className="flex h-12 shrink-0 items-center justify-between gap-2 bg-shell px-2 text-shell-foreground md:px-3">
-        <div className="flex min-w-0 items-center gap-1">
-          <span className="px-1 text-xs font-semibold">CDE</span>
-          <Link
-            href="/projetos"
-            title={projeto && "Trocar de projeto"}
-            className="flex h-11 min-w-0 items-center rounded-md px-2 font-semibold outline-none hover:underline focus-visible:ring-3 focus-visible:ring-shell-foreground"
-          >
-            <span className="truncate">{projeto?.nome ?? "Meus projetos"}</span>
-          </Link>
+    <TooltipProvider>
+      <div className="flex h-dvh flex-col">
+        <header
+          className={cn(
+            "relative z-40 flex h-14 shrink-0 items-center justify-between gap-2 bg-card px-2 shadow-barra md:pr-4",
+            projeto ? "md:pl-3" : "md:pl-5",
+          )}
+        >
+          <div className="flex min-w-0 items-center gap-1">
+            {projeto && (
+              <Tooltip>
+                <TooltipTrigger
+                  ref={sanduiche}
+                  aria-label={rotulo}
+                  aria-expanded={aberto}
+                  aria-controls={idDoMenu}
+                  onClick={() => (telaAmpla ? fixar(!fixado) : setSobreposto(!sobreposto))}
+                  className="flex size-10 shrink-0 items-center justify-center rounded-lg outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring max-md:hidden"
+                >
+                  <Menu aria-hidden className="size-5" />
+                </TooltipTrigger>
+                <TooltipContent side="bottom">{rotulo}</TooltipContent>
+              </Tooltip>
+            )}
+            <span className="px-1 text-lg font-bold text-primary">CDE</span>
+            <Link
+              href="/projetos"
+              title={projeto && "Trocar de projeto"}
+              className="flex h-11 min-w-0 items-center gap-1 rounded-lg px-2 font-semibold outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring"
+            >
+              <span className="truncate">{projeto?.nome ?? "Meus projetos"}</span>
+              {projeto && <ChevronDown aria-hidden className="size-4 shrink-0" />}
+            </Link>
+          </div>
+          <div className="max-w-1/2 min-w-0">
+            <UserMenu nome={pessoa.nome} papel={pessoa.papel} sair={sair} />
+          </div>
+        </header>
+        <div className="flex min-h-0 flex-1 max-md:flex-col-reverse">
+          {projeto && (
+            <RailMenu
+              ref={menu}
+              id={idDoMenu}
+              projetoId={projeto.id}
+              itens={projeto.menu}
+              atual={projeto.telaAtual}
+              fixado={fixado}
+              sobreposto={sobreposto}
+              comDicas={!aberto}
+              aoEscolher={() => setSobreposto(false)}
+            />
+          )}
+          <main className="flex min-h-0 min-w-0 flex-1 flex-col">{children}</main>
         </div>
-        <div className="max-w-1/2 min-w-0">
-          <UserMenu nome={pessoa.nome} papel={pessoa.papel} sair={sair} />
-        </div>
-      </header>
-      <div className="flex min-h-0 flex-1 max-md:flex-col-reverse">
-        {projeto && <RailMenu projetoId={projeto.id} itens={projeto.menu} atual={projeto.telaAtual} />}
-        <main className="flex min-h-0 min-w-0 flex-1 flex-col">{children}</main>
       </div>
-    </div>
+    </TooltipProvider>
   );
 }

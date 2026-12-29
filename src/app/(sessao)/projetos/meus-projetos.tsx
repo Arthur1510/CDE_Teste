@@ -1,18 +1,22 @@
 "use client";
 
+import { cn } from "cn";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { ActionBar } from "@/components/domain/ActionBar";
+import { SUPERFICIE } from "@/components/domain/Cartao";
 import { ACIONA_A_LINHA, DataTable, type Coluna } from "@/components/domain/DataTable";
 import { EstadoVazio } from "@/components/domain/EstadoVazio";
 import { Campo, Formulario } from "@/components/domain/Formulario";
 import { InspectorPanel } from "@/components/domain/InspectorPanel";
 import { LinkDoConvite, type LinkCriado } from "@/components/domain/LinkDoConvite";
 import { ListaComPainel } from "@/components/domain/ListaComPainel";
+import { Skeleton } from "@/components/ui/skeleton";
 import type { EstadoDaAcao } from "@/core/domain/policies";
 import { criarProjeto } from "./actions";
+import { DesenhoDoProjeto } from "./desenho";
 
 interface ProjetoNaLista {
   readonly id: string;
@@ -44,6 +48,43 @@ const COLUNAS: readonly Coluna<ProjetoNaLista>[] = [
   },
 ];
 
+const CARTOES = "grid grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),1fr))] gap-4";
+
+const Cartoes = ({ projetos }: { projetos: readonly ProjetoNaLista[] }) => (
+  <ul aria-label="Meus projetos" className={CARTOES}>
+    {projetos.map(({ id, codigo, nome, papel, endereco }) => (
+      <li key={id} className={cn(SUPERFICIE, "relative overflow-hidden hover:shadow-md")}>
+        <DesenhoDoProjeto codigo={codigo} />
+        <div className="grid gap-1 p-4 md:p-5">
+          <Link href={endereco} className={cn(ACIONA_A_LINHA, "justify-self-start text-lg font-bold")}>
+            {nome}
+          </Link>
+          <p className="text-muted-foreground">
+            <span className="font-mono text-xs">{codigo}</span> · {papel ?? "Não é membro"}
+          </p>
+        </div>
+      </li>
+    ))}
+  </ul>
+);
+
+export const CartoesCarregando = () => (
+  <div role="status">
+    <span className="sr-only">Carregando…</span>
+    <div aria-hidden className={CARTOES}>
+      {Array.from({ length: 3 }, (_, indice) => (
+        <div key={indice} className={cn(SUPERFICIE, "overflow-hidden")}>
+          <Skeleton className="h-39 rounded-none" />
+          <div className="grid gap-3 p-4 md:p-5">
+            <Skeleton className="h-5 w-2/3" />
+            <Skeleton className="h-4 w-1/2" />
+          </div>
+        </div>
+      ))}
+    </div>
+  </div>
+);
+
 export function MeusProjetos({
   titulo,
   email,
@@ -56,10 +97,13 @@ export function MeusProjetos({
   projetos: readonly ProjetoNaLista[];
 }) {
   const [criando, setCriando] = useState(false);
+  // Quem cria projetos vê todos os que existem, e uma lista longa pede linhas e ordenação.
+  const emCartoes = !novoProjeto.permitida && projetos.length > 0;
 
   return (
     <ListaComPainel
       titulo={titulo}
+      emCartoes={emCartoes}
       acoes={
         <ActionBar
           acoes={[{ rotulo: "Novo projeto", estado: novoProjeto, tipo: "PRINCIPAL", aoAcionar: () => setCriando(true) }]}
@@ -67,22 +111,26 @@ export function MeusProjetos({
       }
       painel={criando && <PainelDeNovoProjeto email={email} aoFechar={() => setCriando(false)} />}
     >
-      <DataTable
-        rotulo="Meus projetos"
-        colunas={COLUNAS}
-        itens={projetos}
-        chave={({ id }) => id}
-        vazio={
-          novoProjeto.permitida ? (
-            <EstadoVazio titulo="Ainda não há projetos">Crie o primeiro em “Novo projeto”.</EstadoVazio>
-          ) : (
-            <EstadoVazio titulo="Você ainda não participa de nenhum projeto">
-              Peça à coordenação do projeto um convite para{" "}
-              <strong className="text-foreground wrap-anywhere">{email}</strong>.
-            </EstadoVazio>
-          )
-        }
-      />
+      {emCartoes ? (
+        <Cartoes projetos={projetos} />
+      ) : (
+        <DataTable
+          rotulo="Meus projetos"
+          colunas={COLUNAS}
+          itens={projetos}
+          chave={({ id }) => id}
+          vazio={
+            novoProjeto.permitida ? (
+              <EstadoVazio titulo="Ainda não há projetos">Crie o primeiro em “Novo projeto”.</EstadoVazio>
+            ) : (
+              <EstadoVazio titulo="Você ainda não participa de nenhum projeto">
+                Peça à coordenação do projeto um convite para{" "}
+                <strong className="text-foreground wrap-anywhere">{email}</strong>.
+              </EstadoVazio>
+            )
+          }
+        />
+      )}
     </ListaComPainel>
   );
 }

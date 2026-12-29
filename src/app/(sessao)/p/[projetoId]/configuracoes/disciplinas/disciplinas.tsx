@@ -9,7 +9,7 @@ import { Confirmacao } from "@/components/domain/Confirmacao";
 import { ACIONA_A_LINHA, DataTable, type Coluna } from "@/components/domain/DataTable";
 import { EstadoVazio } from "@/components/domain/EstadoVazio";
 import { Campo, CampoDeSelecao, Formulario } from "@/components/domain/Formulario";
-import { InspectorPanel } from "@/components/domain/InspectorPanel";
+import { InspectorPanel, RodapeDoPainel } from "@/components/domain/InspectorPanel";
 import { ListaComPainel } from "@/components/domain/ListaComPainel";
 import { NativeSelectOption } from "@/components/ui/native-select";
 import type { AcaoDaDisciplina, AllowedActions, EstadoDaAcao } from "@/core/domain/policies";
@@ -140,28 +140,6 @@ function PainelDaDisciplina({
 
   return (
     <InspectorPanel titulo={nome} aoFechar={aoFechar}>
-      <ActionBar
-        acoes={[
-          {
-            rotulo: "Excluir disciplina",
-            estado: acoes.excluir,
-            tipo: "DESTRUTIVA",
-            aoAcionar: () => setExcluindo(true),
-          },
-        ]}
-      />
-      {excluindo && (
-        <Confirmacao
-          titulo={`Excluir a disciplina ${nome}?`}
-          rotulo="Excluir"
-          destrutiva
-          confirmar={() => excluirDisciplina({ projetoId, disciplinaId })}
-          aoConcluir={() => concluir("Disciplina excluída")}
-          aoDesistir={() => setExcluindo(false)}
-        >
-          Ela sai também das pastas, e nomes com o código {codigo} deixam de ser aceitos.
-        </Confirmacao>
-      )}
       {acoes.alterar.permitida && (
         <Formulario
           rotulo="Salvar"
@@ -203,6 +181,30 @@ function PainelDaDisciplina({
           </CampoDeSelecao>
         </Formulario>
       )}
+      <RodapeDoPainel>
+        <ActionBar
+          acoes={[
+            {
+              rotulo: "Excluir disciplina",
+              estado: acoes.excluir,
+              tipo: "DESTRUTIVA",
+              aoAcionar: () => setExcluindo(true),
+            },
+          ]}
+        />
+        {excluindo && (
+          <Confirmacao
+            titulo={`Excluir a disciplina ${nome}?`}
+            rotulo="Excluir"
+            destrutiva
+            confirmar={() => excluirDisciplina({ projetoId, disciplinaId })}
+            aoConcluir={() => concluir("Disciplina excluída")}
+            aoDesistir={() => setExcluindo(false)}
+          >
+            Ela sai também das pastas, e nomes com o código {codigo} deixam de ser aceitos.
+          </Confirmacao>
+        )}
+      </RodapeDoPainel>
     </InspectorPanel>
   );
 }

@@ -33,11 +33,11 @@ export function ConvitePanel({
           {enviado.link ? (
             <LinkDoConvite {...enviado.link} />
           ) : (
-            <p role="status" className="rounded-md bg-selected px-3 py-2 wrap-anywhere">
+            <p role="status" className="rounded-lg bg-selected px-3 py-2 wrap-anywhere">
               {enviado.email} já tem conta e entrou no projeto. Não é preciso enviar um link.
             </p>
           )}
-          <Button variant="outline" onClick={() => setEnviado(null)} className="h-11 md:h-8">
+          <Button variant="outline" onClick={() => setEnviado(null)} className="h-11 md:h-10 md:justify-self-start">
             Convidar outra pessoa
           </Button>
         </>

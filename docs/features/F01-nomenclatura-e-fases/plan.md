@@ -21,7 +21,7 @@
 - [x] **Checkpoint:** C16 a C29. O teste do C26 está escrito, mas ainda não rodou em um PostgreSQL real; isso fica para o CI.
 
 ## Estágio 4 — Aba Disciplinas
-- [x] Conferir as telas do Paper, se disponíveis, e registrar divergências antes de codificar. O arquivo tem só a tela 13, Pastas; nada de Disciplinas nem Nomenclatura. O limite diário do Paper impediu abri-la: seguiu-se o protótipo, e a comparação com ela fica pendente.
+- [x] Conferir as telas do Paper, se disponíveis, e registrar divergências antes de codificar. O arquivo tem só a tela 13, Pastas; nada de Disciplinas nem Nomenclatura. O limite diário do Paper impediu abri-la: seguiu-se o protótipo, e a comparação com ela fica pendente (ver `docs/prototipos/paper/README.md`).
 - [x] Lista, painel e cadastro de várias, com sugestões e erro na linha.
 - [x] Atalho na aba Equipes.
 - [x] **Checkpoint:** C30 a C32.

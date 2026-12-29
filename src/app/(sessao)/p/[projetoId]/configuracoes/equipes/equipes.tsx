@@ -8,7 +8,7 @@ import { Confirmacao } from "@/components/domain/Confirmacao";
 import { ACIONA_A_LINHA, DataTable, type Coluna } from "@/components/domain/DataTable";
 import { EstadoVazio } from "@/components/domain/EstadoVazio";
 import { Campo, Formulario, GrupoDeCampos } from "@/components/domain/Formulario";
-import { InspectorPanel } from "@/components/domain/InspectorPanel";
+import { InspectorPanel, RodapeDoPainel } from "@/components/domain/InspectorPanel";
 import { ListaComPainel } from "@/components/domain/ListaComPainel";
 import type { AcaoDaEquipe, AllowedActions, EstadoDaAcao } from "@/core/domain/policies";
 import { LinkDeTexto } from "../../../../../(conta)/partes";
@@ -89,12 +89,12 @@ export function Equipes({
     <ListaComPainel
       acoes={
         <>
-          <ActionBar
-            acoes={[{ rotulo: "Nova equipe", estado: criar, tipo: "PRINCIPAL", aoAcionar: () => setAberta(NOVA) }]}
-          />
           {cadastroDeDisciplinas && (
             <LinkDeTexto href={cadastroDeDisciplinas}>Falta uma disciplina? Cadastre em Disciplinas</LinkDeTexto>
           )}
+          <ActionBar
+            acoes={[{ rotulo: "Nova equipe", estado: criar, tipo: "PRINCIPAL", aoAcionar: () => setAberta(NOVA) }]}
+          />
         </>
       }
       painel={
@@ -150,30 +150,6 @@ function PainelDaEquipe({
 
   return (
     <InspectorPanel titulo={equipe?.nome ?? "Nova equipe"} aoFechar={aoFechar}>
-      {equipe && (
-        <ActionBar
-          acoes={[
-            {
-              rotulo: "Excluir equipe",
-              estado: equipe.acoes.excluir,
-              tipo: "DESTRUTIVA",
-              aoAcionar: () => setExcluindo(true),
-            },
-          ]}
-        />
-      )}
-      {equipe && excluindo && (
-        <Confirmacao
-          titulo={`Excluir a equipe ${equipe.nome}?`}
-          rotulo="Excluir"
-          destrutiva
-          confirmar={() => excluirEquipe({ projetoId, equipeId: equipe.id })}
-          aoConcluir={() => concluir("Equipe excluída")}
-          aoDesistir={() => setExcluindo(false)}
-        >
-          As disciplinas dela ficam livres para outras equipes.
-        </Confirmacao>
-      )}
       {(!equipe || equipe.acoes.alterar.permitida) && (
         <Formulario
           rotulo={equipe ? "Salvar" : "Criar equipe"}
@@ -188,7 +164,7 @@ function PainelDaEquipe({
             {disciplinas.map(({ id, codigo, nome, equipe: dona }) => {
               const deOutra = dona !== null && dona.id !== equipe?.id;
               return (
-                <label key={id} className="flex min-h-11 items-center gap-2 md:min-h-7">
+                <label key={id} className="flex min-h-11 items-center gap-2 md:min-h-8">
                   <input
                     type="checkbox"
                     disabled={deOutra}
@@ -196,7 +172,7 @@ function PainelDaEquipe({
                     onChange={({ target }) =>
                       setEscolhidas((atuais) => (target.checked ? [...atuais, id] : atuais.filter((d) => d !== id)))
                     }
-                    className="size-4 shrink-0 accent-primary"
+                    className="size-4.5 shrink-0 accent-primary"
                   />
                   <span className="font-mono text-xs">{codigo}</span>
                   <span>
@@ -209,6 +185,32 @@ function PainelDaEquipe({
           </GrupoDeCampos>
         </Formulario>
       )}
+      <RodapeDoPainel>
+        {equipe && (
+          <ActionBar
+            acoes={[
+              {
+                rotulo: "Excluir equipe",
+                estado: equipe.acoes.excluir,
+                tipo: "DESTRUTIVA",
+                aoAcionar: () => setExcluindo(true),
+              },
+            ]}
+          />
+        )}
+        {equipe && excluindo && (
+          <Confirmacao
+            titulo={`Excluir a equipe ${equipe.nome}?`}
+            rotulo="Excluir"
+            destrutiva
+            confirmar={() => excluirEquipe({ projetoId, equipeId: equipe.id })}
+            aoConcluir={() => concluir("Equipe excluída")}
+            aoDesistir={() => setExcluindo(false)}
+          >
+            As disciplinas dela ficam livres para outras equipes.
+          </Confirmacao>
+        )}
+      </RodapeDoPainel>
     </InspectorPanel>
   );
 }

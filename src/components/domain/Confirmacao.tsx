@@ -28,13 +28,13 @@ export function Confirmacao<T>({
   const id = useId();
   const cabecalho = useFocoEmprestado<HTMLHeadingElement>();
   return (
-    <section aria-labelledby={id} className="grid gap-3 rounded-xl border p-3">
-      <h3 id={id} ref={cabecalho} tabIndex={-1} className="font-semibold outline-none wrap-anywhere">
+    <section aria-labelledby={id} className="grid gap-3 rounded-lg border p-4">
+      <h3 id={id} ref={cabecalho} tabIndex={-1} className="font-bold outline-none wrap-anywhere">
         {titulo}
       </h3>
       <p>{children}</p>
       <Formulario rotulo={rotulo} destrutivo={destrutiva} enviar={confirmar} aoConcluir={aoConcluir} />
-      <Button variant="outline" onClick={aoDesistir} className="h-11 md:h-8">
+      <Button variant="outline" onClick={aoDesistir} className="h-11 md:h-10 md:justify-self-start">
         Voltar
       </Button>
     </section>

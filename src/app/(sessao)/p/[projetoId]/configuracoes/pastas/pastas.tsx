@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ArvorePastas } from "@/components/domain/ArvorePastas";
+import { TituloDoCartao } from "@/components/domain/Cartao";
 import { Formulario, GrupoDeCampos } from "@/components/domain/Formulario";
 import { ORDENS, previaDaArvore, type EstruturaPastas, type OrdemDosNiveis } from "@/core/domain/estrutura-pastas";
 import { OPCOES_DE_FASE, type Fase } from "@/core/domain/fase";
@@ -52,7 +53,7 @@ export function Pastas({
       rotuloDaLateral="Prévia das pastas"
       lateral={
         <section className="grid gap-2">
-          <h2 className="font-semibold">Prévia</h2>
+          <TituloDoCartao>Prévia</TituloDoCartao>
           {previa.length > 0 ? (
             <ArvorePastas rotulo="Prévia das pastas" pastas={previa} />
           ) : (
@@ -64,6 +65,7 @@ export function Pastas({
       {definir.permitida && (
         <Formulario
           rotulo="Salvar pastas"
+          acaoSempreVisivel
           enviar={() =>
             definirEstruturaPastas({
               projetoId,
@@ -81,17 +83,17 @@ export function Pastas({
             router.refresh();
           }}
         >
-          <div className="grid min-w-0 grid-cols-1 gap-8">
-            <GrupoDeCampos nome="ordem" rotulo="Ordem dos níveis">
+          <div className="grid min-w-0 grid-cols-1 gap-4">
+            <GrupoDeCampos emCartao nome="ordem" rotulo="Ordem dos níveis">
               <div className="flex flex-wrap gap-x-6">
                 {ORDENS.map((opcao) => (
-                  <label key={opcao} className="flex min-h-11 items-center gap-2 md:min-h-7">
+                  <label key={opcao} className="flex min-h-11 items-center gap-2 md:min-h-8">
                     <input
                       type="radio"
                       name="opcao-de-ordem"
                       checked={ordem === opcao}
                       onChange={() => setNaTela({ ...naTela, ordem: opcao })}
-                      className="accent-primary"
+                      className="size-4.5 shrink-0 accent-primary"
                     />
                     {NOMES_DAS_ORDENS[opcao]}
                   </label>
@@ -100,6 +102,7 @@ export function Pastas({
             </GrupoDeCampos>
 
             <GrupoDeCampos
+              emCartao
               nome="fases"
               rotulo="Fases de cada disciplina"
               ajuda="Só as fases marcadas viram pasta. Cada disciplina precisa de ao menos uma."
@@ -120,26 +123,27 @@ export function Pastas({
             </GrupoDeCampos>
 
             <GrupoDeCampos
+              emCartao
               nome="fasesDaObra"
               rotulo="Fases que a obra recebe"
               ajuda="Nas outras fases, publicar libera o documento para o cliente e as equipes, mas não para a obra."
             >
               <div className="flex flex-wrap gap-x-6">
                 {OPCOES_DE_FASE.map(({ valor, nome }) => (
-                  <label key={valor} className="flex min-h-11 items-center gap-2 md:min-h-7">
+                  <label key={valor} className="flex min-h-11 items-center gap-2 md:min-h-8">
                     <input
                       type="checkbox"
                       checked={fasesDaObra.includes(valor)}
                       onChange={({ target }) =>
                         setNaTela({ ...naTela, fasesDaObra: alternar(fasesDaObra, valor, target.checked) })
                       }
-                      className="size-4 shrink-0 accent-primary"
+                      className="size-4.5 shrink-0 accent-primary"
                     />
                     {nome}
                   </label>
                 ))}
               </div>
-              <p className="flex gap-2 rounded-md bg-status-wip-bg px-3 py-2 text-status-wip-fg">
+              <p className="flex gap-2 rounded-lg bg-status-wip-bg px-3 py-2 text-status-wip-fg">
                 <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />A mudança também alcança o que já foi
                 publicado: a obra passa a ver as fases marcadas e deixa de ver as desmarcadas.
               </p>
@@ -161,15 +165,15 @@ function Grade({
   aoMudar: (disciplinaId: string, fases: readonly Fase[]) => void;
 }) {
   return (
-    <div className="overflow-x-auto rounded-md border">
+    <div className="overflow-x-auto">
       <table className="w-full border-collapse">
-        <thead className="bg-surface text-xs text-muted-foreground">
+        <thead className="border-b text-xs text-muted-foreground">
           <tr>
-            <th scope="col" className="px-3 py-2 text-left font-semibold">
+            <th scope="col" className="py-2 pr-2 text-left font-bold">
               Disciplina
             </th>
             {OPCOES_DE_FASE.map(({ valor, nome }) => (
-              <th key={valor} scope="col" className="px-2 py-2 font-semibold">
+              <th key={valor} scope="col" className="px-1.5 py-2 font-bold">
                 {nome}
               </th>
             ))}
@@ -179,19 +183,19 @@ function Grade({
           {disciplinas.map(({ id, codigo, nome }) => {
             const fases = fasesPorDisciplina[id] ?? [];
             return (
-              <tr key={id} className="border-t">
-                <th scope="row" className="px-3 text-left font-normal wrap-anywhere">
+              <tr key={id} className="border-b border-divider last:border-b-0 md:h-11">
+                <th scope="row" className="min-w-32 pr-2 text-left font-normal wrap-break-word md:min-w-40">
                   <span className="font-mono text-xs">{codigo}</span> {nome}
                 </th>
                 {OPCOES_DE_FASE.map(({ valor, nome: fase }) => (
                   <td key={valor} className="text-center">
-                    <label className="flex min-h-11 items-center justify-center md:min-h-8">
+                    <label className="flex min-h-11 items-center justify-center md:min-h-10">
                       <input
                         type="checkbox"
                         aria-label={`${fase} em ${nome}`}
                         checked={fases.includes(valor)}
                         onChange={({ target }) => aoMudar(id, alternar(fases, valor, target.checked))}
-                        className="size-4 shrink-0 accent-primary"
+                        className="size-4.5 shrink-0 accent-primary"
                       />
                     </label>
                   </td>

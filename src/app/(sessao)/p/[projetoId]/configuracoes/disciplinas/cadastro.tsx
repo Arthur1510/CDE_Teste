@@ -75,7 +75,7 @@ export function PainelDeCadastro({
                 focusableWhenDisabled
                 disabled={cheio || linhas.some(({ codigo }) => codigo === sugestao.codigo)}
                 onClick={() => usarSugestao(sugestao)}
-                className="h-11 data-disabled:opacity-50 md:h-7"
+                className="h-11 data-disabled:opacity-50 md:h-8 md:px-3"
               >
                 {sugestao.nome}
               </Button>
@@ -96,7 +96,7 @@ export function PainelDeCadastro({
         }}
       >
         {linhas.map((linha, indice) => (
-          <fieldset key={linha.chave} className="grid gap-3 rounded-xl border p-3">
+          <fieldset key={linha.chave} className="grid gap-3 rounded-lg border p-3">
             <legend className="px-1 text-xs font-semibold text-muted-foreground">Linha {indice + 1}</legend>
             <div className="grid grid-cols-[6rem_1fr] items-start gap-2">
               <Campo
@@ -140,7 +140,7 @@ export function PainelDeCadastro({
                     // O botão some junto com a linha, e o foco se perderia com ele.
                     adicionar.current?.focus();
                   }}
-                  className="size-11 md:size-8"
+                  className="size-11 md:size-10"
                 >
                   <Trash2 />
                 </Button>
@@ -158,7 +158,7 @@ export function PainelDeCadastro({
           disabled={cheio}
           focusableWhenDisabled
           onClick={acrescentar}
-          className="h-11 data-disabled:opacity-50 md:h-8"
+          className="h-11 data-disabled:opacity-50 md:h-10 md:justify-self-start"
         >
           Adicionar linha
         </Button>

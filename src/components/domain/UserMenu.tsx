@@ -13,7 +13,12 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-const ITEM = "min-h-11 md:min-h-8";
+const ITEM = "min-h-11 md:min-h-9";
+
+const iniciais = (nome: string) => {
+  const partes = nome.trim().split(/\s+/);
+  return [partes[0], partes.length > 1 ? partes.at(-1) : ""].map((parte) => parte?.charAt(0).toUpperCase()).join("");
+};
 
 export function UserMenu({ nome, papel, sair }: { nome: string; papel?: string; sair: (dados: Record<string, never>) => Promise<unknown> }) {
   const router = useRouter();
@@ -35,12 +40,18 @@ export function UserMenu({ nome, papel, sair }: { nome: string; papel?: string; 
     <DropdownMenu>
       <DropdownMenuTrigger
         disabled={saindo}
-        className="flex h-11 min-w-0 items-center gap-2 rounded-md px-2 text-right outline-none focus-visible:ring-3 focus-visible:ring-shell-foreground"
+        className="flex h-11 min-w-0 items-center gap-2 rounded-lg px-2 text-left outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring"
       >
+        <span
+          aria-hidden
+          className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary-strong text-xs font-bold text-primary-foreground"
+        >
+          {iniciais(nome)}
+        </span>
         <span className="sr-only">Conta: </span>
-        <span className="grid min-w-0 leading-4">
+        <span className="grid min-w-0 leading-4 max-md:sr-only">
           <span className="truncate text-xs font-semibold">{nome}</span>
-          {papel && <span className="truncate text-xs">{papel}</span>}
+          {papel && <span className="truncate text-xs text-muted-foreground">{papel}</span>}
         </span>
         <ChevronDown aria-hidden className="size-4 shrink-0" />
       </DropdownMenuTrigger>

@@ -1,3 +1,5 @@
+import { Cartao, TituloDoCartao } from "@/components/domain/Cartao";
+import { ColunaCentral } from "@/components/domain/ColunaCentral";
 import { abrirAba, TelaDeConfiguracoes, tituloDaAba } from "../tela";
 import { FormularioDoProjeto } from "./formulario";
 
@@ -8,13 +10,14 @@ export default async function PaginaDoProjeto({ params }: PageProps<"/p/[projeto
   const { projeto, allowedActions } = aberto;
   return (
     <TelaDeConfiguracoes aberto={aberto} aba="PROJETO">
-      <div className="overflow-auto p-4">
-        <div className="max-w-100">
-          {allowedActions.renomear.permitida && (
+      <ColunaCentral largura="formulario">
+        {allowedActions.renomear.permitida && (
+          <Cartao className="grid gap-4">
+            <TituloDoCartao>Dados do projeto</TituloDoCartao>
             <FormularioDoProjeto projetoId={projeto.id} nome={projeto.nome} codigo={projeto.codigo} />
-          )}
-        </div>
-      </div>
+          </Cartao>
+        )}
+      </ColunaCentral>
     </TelaDeConfiguracoes>
   );
 }

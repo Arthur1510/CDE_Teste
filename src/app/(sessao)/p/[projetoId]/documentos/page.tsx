@@ -3,6 +3,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { cache } from "react";
 import { EstadoVazio } from "@/components/domain/EstadoVazio";
+import { ListaComPainel } from "@/components/domain/ListaComPainel";
+import { TituloDaPagina } from "@/components/domain/TituloDaPagina";
 import { buttonVariants } from "@/components/ui/button";
 import { abrirProjeto } from "@/core/use-cases/abrir-projeto";
 import { carregarPagina } from "../../../../_servidor/sessao";
@@ -23,15 +25,14 @@ export default async function PaginaDeDocumentos({ params }: Propriedades) {
   const aberto = await abrirDocumentos((await params).projetoId);
   return (
     <MolduraDoProjeto aberto={aberto} tela="DOCUMENTOS">
-      <h1 className="px-4 py-4 text-lg font-semibold">Documentos</h1>
-      <div className="min-h-0 flex-1 overflow-auto border-t">
+      <ListaComPainel titulo={<TituloDaPagina>Documentos</TituloDaPagina>}>
         <EstadoVazio
           titulo="Ainda não há documentos"
           acao={
             aberto.allowedActions.criarEquipe.permitida && (
               <Link
                 href={`/p/${aberto.projeto.id}/configuracoes/equipes`}
-                className={cn(buttonVariants({ variant: "outline" }), "h-11 md:h-8")}
+                className={cn(buttonVariants({ variant: "outline" }), "mt-2 h-11 md:h-10")}
               >
                 Organizar as equipes
               </Link>
@@ -40,7 +41,7 @@ export default async function PaginaDeDocumentos({ params }: Propriedades) {
         >
           Os documentos do projeto que você pode ver aparecerão aqui.
         </EstadoVazio>
-      </div>
+      </ListaComPainel>
     </MolduraDoProjeto>
   );
 }

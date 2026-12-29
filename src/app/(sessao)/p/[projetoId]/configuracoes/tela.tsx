@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { cache, type ReactNode } from "react";
+import { Abas } from "@/components/domain/Abas";
+import { TituloDaPagina } from "@/components/domain/TituloDaPagina";
 import type { AbaDeConfiguracoes } from "@/core/domain/menu";
 import { abrirProjeto, type ProjetoAberto } from "@/core/use-cases/abrir-projeto";
 import { carregarPagina } from "../../../../_servidor/sessao";
@@ -47,19 +48,17 @@ export function TelaDeConfiguracoes({
 }) {
   return (
     <MolduraDoProjeto aberto={aberto} tela="CONFIGURACOES">
-      <h1 className="px-4 pt-4 text-lg font-semibold">Configurações</h1>
-      <nav aria-label="Configurações" className="flex shrink-0 gap-1 overflow-x-auto border-b px-1 pt-1">
-        {aberto.abas.map((opcao) => (
-          <Link
-            key={opcao}
-            href={caminhoDaAba(aberto.projeto.id, opcao)}
-            aria-current={opcao === aba ? "page" : undefined}
-            className="flex h-11 items-center px-3 font-semibold text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring focus-visible:ring-inset aria-[current=page]:text-primary aria-[current=page]:shadow-[inset_0_-2px_0_var(--primary)] md:h-9"
-          >
-            {ABAS[opcao].nome}
-          </Link>
-        ))}
-      </nav>
+      <div className="px-4 pt-4 pb-2 md:px-6 md:pt-6">
+        <TituloDaPagina>Configurações</TituloDaPagina>
+      </div>
+      <Abas
+        rotulo="Configurações"
+        abas={aberto.abas.map((opcao) => ({
+          nome: ABAS[opcao].nome,
+          endereco: caminhoDaAba(aberto.projeto.id, opcao),
+          atual: opcao === aba,
+        }))}
+      />
       {children}
     </MolduraDoProjeto>
   );

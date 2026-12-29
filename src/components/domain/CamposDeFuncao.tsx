@@ -26,7 +26,7 @@ export function CamposDeFuncao({
         rotulo="Papel"
         value={valor}
         onChange={(evento) => setValor(evento.target.value)}
-        ajuda={escolhido && `Poderá: ${escolhido.resumo}`}
+        ajuda={escolhido && `Poderá ${escolhido.resumo.charAt(0).toLowerCase()}${escolhido.resumo.slice(1)}`}
       >
         {!inicial && <NativeSelectOption value="">Escolha o papel</NativeSelectOption>}
         {papeis.map((papel) => (

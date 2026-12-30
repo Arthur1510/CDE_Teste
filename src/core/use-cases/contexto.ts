@@ -1,5 +1,10 @@
 import { naoAutenticado, naoEncontrado } from "@/core/domain/erros";
-import { exigirConfigurarPadroes, exigirGerirPessoas, type AcessoAoProjeto } from "@/core/domain/policies";
+import {
+  exigirConfigurarPadroes,
+  exigirGerirPessoas,
+  exigirVerDocumentos,
+  type AcessoAoProjeto,
+} from "@/core/domain/policies";
 import type { Projeto } from "@/core/domain/projeto";
 import type { Usuario } from "@/core/domain/usuario";
 import type { IUnitOfWork, Repositorios } from "@/core/ports/unit-of-work";
@@ -57,3 +62,9 @@ export const gerirProjeto = travarProjeto(exigirGerirPessoas);
 
 /** Para mudar disciplinas, padrão de nomes e pastas. */
 export const configurarProjeto = travarProjeto(exigirConfigurarPadroes);
+
+/**
+ * Para mudar subpastas, o lugar dos documentos e quem os vê. Só confere que a pessoa é do projeto: cada mudança
+ * confere o resto, depois de saber se a pessoa vê o que quer mudar.
+ */
+export const travarProjetoDosDocumentos = travarProjeto(exigirVerDocumentos);

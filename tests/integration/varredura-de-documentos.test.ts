@@ -9,10 +9,13 @@ import { codigoDaRevisao } from "@/core/domain/padrao-nomenclatura";
 import { novaPasta, type Pasta } from "@/core/domain/pasta";
 import type { IStorageGateway } from "@/core/ports/storage-gateway";
 import { abrirDocumento } from "@/core/use-cases/abrir-documento";
+import { acessarDocumentos } from "@/core/use-cases/acessar-documentos";
 import { removerMembro } from "@/core/use-cases/alterar-membro";
 import { abrirPrancha, emitirDownload } from "@/core/use-cases/emitir-download";
 import { listarDocumentos, type PastaDeDocumentos } from "@/core/use-cases/listar-documentos";
+import { moverDocumento } from "@/core/use-cases/mover-documento";
 import { obterHistorico } from "@/core/use-cases/obter-historico";
+import { criarSubpasta, excluirSubpasta, moverSubpasta, renomearSubpasta } from "@/core/use-cases/organizar-subpastas";
 import { AGORA, type MontagemDeProjeto, type Pessoa } from "../apoio/cenario";
 import { LIMITES } from "../apoio/envio";
 import { usarBancoDeTeste } from "./apoio/banco-de-teste";
@@ -277,6 +280,12 @@ const listar = (pessoa: Pessoa, parametros: Record<string, string> = {}) =>
 const abrir = (pessoa: Pessoa, documentoId: string) => abrirDocumento(pessoa.em(), { projetoId: ria.id, documentoId });
 const historico = (pessoa: Pessoa, documentoId: string) =>
   obterHistorico(pessoa.em(), { projetoId: ria.id, documentoId });
+/** As três sobre uma subpasta que existe. */
+const mudancasDaPasta = (pessoa: Pessoa, pastaId: string, destinoId: string | null, projetoId = ria.id) => [
+  renomearSubpasta(pessoa.em(), { projetoId, pastaId, nome: "Outro nome" }),
+  moverSubpasta(pessoa.em(), { projetoId, pastaId, destinoId }),
+  excluirSubpasta(pessoa.em(), { projetoId, pastaId }),
+];
 const ENTREGAS = { baixar: emitirDownload, "abrir a prancha": abrirPrancha };
 
 const nomeDe = (documentoId: string) => NOMES.find((nome) => gravadas[nome].documento.id === documentoId);
@@ -482,6 +491,9 @@ describe("cada papel, em cada consulta (C53 a C57)", () => {
         obterHistorico(pessoa.em(), { projetoId, documentoId }),
         emitirDownload(contextoDe(pessoa), { projetoId, arquivoId }),
         abrirPrancha(contextoDe(pessoa), { projetoId, arquivoId }),
+        moverDocumento(pessoa.em(), { projetoId, documentoId, destinoId: pastas.plantas.id }),
+        ...mudancasDaPasta(pessoa, pastas.vazia.id, pastas.plantas.id, projetoId),
+        criarSubpasta(pessoa.em(), { projetoId, disciplinaId: ria.disciplinas.ARQ, fase: "EXECUTIVO", maeId: null, nome: "Nova" }),
       ]) {
         expect(await recusa(acao)).toEqual(INEXISTENTE);
       }
@@ -506,11 +518,117 @@ describe("cada papel, em cada consulta (C53 a C57)", () => {
         historico(coordenador, documentoId),
         emitirDownload(contextoDe(coordenador), dados),
         abrirPrancha(contextoDe(coordenador), dados),
+        moverDocumento(coordenador.em(), { projetoId: ria.id, documentoId, destinoId: null }),
+        ...mudancasDaPasta(coordenador, documentoId, null),
       ]) {
         expect(await recusa(acao), documentoId).toEqual(INEXISTENTE);
       }
     }
     expect(await fotografar()).toEqual(antes);
+  });
+});
+
+describe("o que uma consulta recebe", () => {
+  it("o escopo já montado, sem as liberações e as subpastas que a pessoa não vê", async () => {
+    const acessado = await unitOfWork.run((repositorios) =>
+      acessarDocumentos(repositorios, pessoas.leitor.em(), ria.id),
+    );
+    expect(Object.keys(acessado).sort()).toEqual(["acesso", "disciplinas", "escopo", "estrutura", "projeto", "usuario"]);
+  });
+});
+
+describe("mover e organizar, por papel (C53)", () => {
+  /** Escritos à mão: as subpastas de Arquitetura que cada um vê e quem pode mudá-las. */
+  const VE_PLANTAS = ["coordenador", "projetista da equipe", "leitor com uma liberação"];
+  const ORGANIZA = ["coordenador", "projetista da equipe"];
+  const NEGADO = {
+    codigo: "NEGADO",
+    mensagem: "Só a equipe da disciplina e a coordenação organizam as subpastas.",
+  };
+
+  it.each(PAPEIS)("%s: o documento oculto é inexistente; o que vê e não organiza é negado; nada é gravado", async (papel) => {
+    const { ve, versoesInternasDe } = ALCANCES[papel];
+    const antes = await fotografar();
+    let recusadas = 0;
+    for (const nome of NOMES) {
+      // A equipe da disciplina e a coordenação, as mesmas que veem as versões internas.
+      if (versoesInternasDe.includes(nome)) continue;
+      const esperado = (ve[nome] ?? []).length > 0 ? NEGADO : INEXISTENTE;
+      // Quem não organiza recebe a mesma resposta para qualquer destino, exista ele ou não.
+      for (const destinoId of [null, pastas.plantas.id, pastas.vazia.id, randomUUID(), "x"]) {
+        const dados = { projetoId: ria.id, documentoId: gravadas[nome].documento.id, destinoId };
+        expect(await recusa(moverDocumento(pessoas[papel].em(), dados)), nome).toEqual(esperado);
+        recusadas += 1;
+      }
+    }
+    expect(recusadas).toBe((NOMES.length - versoesInternasDe.length) * 5);
+    expect(await fotografar()).toEqual(antes);
+  });
+
+  it.each(PAPEIS.filter((papel) => !ORGANIZA.includes(papel)))(
+    "%s: subpasta oculta ou vazia é inexistente, e a que vê é negada; nada é gravado",
+    async (papel) => {
+      const antes = await fotografar();
+      const { plantas, vazia } = pastas;
+      for (const destinoId of [null, vazia.id, randomUUID()]) {
+        for (const acao of mudancasDaPasta(pessoas[papel], plantas.id, destinoId)) {
+          expect(await recusa(acao)).toEqual(VE_PLANTAS.includes(papel) ? NEGADO : INEXISTENTE);
+        }
+        for (const acao of mudancasDaPasta(pessoas[papel], vazia.id, destinoId)) {
+          expect(await recusa(acao)).toEqual(INEXISTENTE);
+        }
+      }
+      expect(await fotografar()).toEqual(antes);
+    },
+  );
+
+  it.each(PAPEIS.filter((papel) => papel !== "coordenador"))(
+    "%s: criar em um lugar que não vê é inexistente, e onde vê sem organizar é negado",
+    async (papel) => {
+      const antes = await fotografar();
+      const { arvore } = ALCANCES[papel];
+      const dasOrganizadas = papel === "projetista da equipe" ? "ARQ" : papel === "projetista de outra equipe" ? "EST" : null;
+      const oDeFora = { disciplinaId: ipe.disciplinas.ARQ, fase: "EXECUTIVO" };
+      const inexistentes = [oDeFora, { disciplinaId: randomUUID(), fase: "EXECUTIVO" }, { disciplinaId: "x", fase: "x" }];
+      const lugares = (["ARQ", "EST", "PAI"] as const)
+        .filter((codigo) => codigo !== dasOrganizadas)
+        .flatMap((codigo) => ["ANTEPROJETO", "LEGAL", "EXECUTIVO", "OUTRA"].map((fase) => ({ codigo, fase })));
+      for (const maeId of [null, pastas.plantas.id, pastas.vazia.id, randomUUID()]) {
+        const criar = (lugar: { disciplinaId: string; fase: string }) =>
+          recusa(criarSubpasta(pessoas[papel].em(), { projetoId: ria.id, ...lugar, maeId, nome: "Nova" }));
+        for (const lugar of inexistentes) expect(await criar(lugar)).toEqual(INEXISTENTE);
+        for (const { codigo, fase } of lugares) {
+          const ve = arvore.some((linha) => linha.startsWith(`${codigo}/${fase} `));
+          const obtido = await criar({ disciplinaId: ria.disciplinas[codigo], fase });
+          expect(obtido, `${codigo}/${fase}`).toEqual(ve ? NEGADO : INEXISTENTE);
+        }
+      }
+      expect(await fotografar()).toEqual(antes);
+    },
+  );
+
+  it.each(ORGANIZA)("%s: organiza e move o que é da disciplina", async (papel) => {
+    const pessoa = pessoas[papel];
+    const { plantas, vazia } = pastas;
+    const mover = (documentoId: string, destinoId: string | null) =>
+      moverDocumento(pessoa.em(), { projetoId: ria.id, documentoId, destinoId });
+    const ganhou = [{ nome: "liberado", equipe: null, estados: ["WIP"] }];
+    expect(await mover(gravadas.A.documento.id, plantas.id)).toEqual({ ganham: ganhou, perdem: [] });
+    expect(await mover(gravadas.C.documento.id, null)).toEqual({ ganham: [], perdem: ganhou });
+    await criarSubpasta(pessoa.em(), {
+      projetoId: ria.id,
+      disciplinaId: ria.disciplinas.ARQ,
+      fase: "EXECUTIVO",
+      maeId: vazia.id,
+      nome: "Dentro",
+    });
+    await renomearSubpasta(pessoa.em(), { projetoId: ria.id, pastaId: vazia.id, nome: "Outra" });
+    await moverSubpasta(pessoa.em(), { projetoId: ria.id, pastaId: vazia.id, destinoId: plantas.id });
+    expect(achatar((await listar(pessoa)).arvore).filter((linha) => linha.includes("Plantas"))).toEqual([
+      "ARQ/EXECUTIVO/Plantas 1",
+      "ARQ/EXECUTIVO/Plantas/Outra 0",
+      "ARQ/EXECUTIVO/Plantas/Outra/Dentro 0",
+    ]);
   });
 });
 

@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
+import type { Documento } from "./documento";
 import {
   comDescendentes,
   excluirPasta,
   LIMITE_DE_NIVEIS,
   motivoParaNaoCriarSubpasta,
   motivoParaNaoExcluirPasta,
+  moverDocumento,
   moverPasta,
   nivelDaPasta,
   novaPasta,
@@ -135,5 +137,31 @@ describe("exclusão de subpasta (C19)", () => {
     expect(() => excluirPasta(EXCLUIDA, { documentos: 0, subpastas: 0 }, AGORA)).toThrow(erro("NAO_ENCONTRADO"));
     expect(() => renomearPasta(EXCLUIDA, "Nova", PASTAS)).toThrow(erro("NAO_ENCONTRADO"));
     expect(() => moverPasta(EXCLUIDA, "n1", PASTAS)).toThrow(erro("NAO_ENCONTRADO"));
+  });
+});
+
+describe("mover um documento (C59)", () => {
+  const DOCUMENTO: Documento = {
+    id: "doc",
+    projetoId: "p1",
+    disciplinaId: "d-arq",
+    fase: "EXECUTIVO",
+    chavePrancha: "ARQ-F001",
+    pastaId: "ramo",
+    criadoEm: AGORA,
+  };
+
+  it("só muda a subpasta, e nula é o solto na fase", () => {
+    expect(moverDocumento(DOCUMENTO, N5)).toEqual({ ...DOCUMENTO, pastaId: "n5" });
+    expect(moverDocumento(DOCUMENTO, null)).toEqual({ ...DOCUMENTO, pastaId: null });
+  });
+
+  it("não muda de disciplina, fase nem projeto, e não entra em pasta excluída", () => {
+    for (const destino of [DE_EST, DO_LEGAL]) {
+      expect(() => moverDocumento(DOCUMENTO, destino)).toThrow(erro("INVALIDO", "destino", /disciplina nem de fase/));
+    }
+    for (const destino of [EXCLUIDA, pasta("de-fora", null, { projetoId: "p2" })]) {
+      expect(() => moverDocumento(DOCUMENTO, destino)).toThrow(erro("NAO_ENCONTRADO"));
+    }
   });
 });

@@ -39,7 +39,7 @@
 - [x] **Checkpoint:** C45 a C57, C65 a C70, C79 e `npm run build` limpo.
 
 ## Estágio 5 — Subpastas e acesso à pasta
-- [ ] **5a.** Subpastas, mover documento e subpasta, e o cálculo de quem ganha e quem perde acesso.
+- [x] **5a.** Subpastas, mover documento e subpasta, e o cálculo de quem ganha e quem perde acesso.
 - [ ] **5b.** Consultar, liberar e remover acesso.
 - [ ] **5c.** Telas: subpastas na árvore e na lista, mover e `AcessoPastaPanel`.
 - [ ] `/revisar-frontend` e avaliador isolado. **PR da Entrega B.**

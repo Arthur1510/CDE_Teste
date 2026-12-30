@@ -8,6 +8,7 @@ import type { ResultadoDaAction } from "@/core/domain/erros";
 import { abrirProjeto, listarPessoas } from "@/core/use-cases/abrir-projeto";
 import { FORMATOS_INICIAIS } from "@/core/domain/formato";
 import { PADRAO_INICIAL } from "@/core/domain/padrao-nomenclatura";
+import { novaPasta } from "@/core/domain/pasta";
 import { concederAdministrador } from "@/core/use-cases/conceder-administrador";
 import { listarMeusProjetos } from "@/core/use-cases/listar-meus-projetos";
 import type { IUnitOfWork } from "@/core/ports/unit-of-work";
@@ -61,13 +62,18 @@ interface Alvo {
   readonly disciplinas: readonly string[];
   readonly membroId: string;
   readonly conviteId: string;
+  /** De `disciplinaDaEquipe`, solto no executivo. */
+  readonly documentoId: string;
+  /** As duas do mesmo par do documento, e vazias. */
+  readonly pastaId: string;
+  readonly outraPastaId: string;
 }
 
 const CONFIGURACOES = "app/(sessao)/p/[projetoId]/configuracoes/actions.ts";
 
 /**
- * Todas as demais, menos as de envio e de documentos: uma entrada válida para o projeto recebido. Toda action nova
- * precisa entrar em uma das cinco listas, ou o teste falha. Na ordem em que podem ser executadas uma depois da outra.
+ * Todas as demais, menos as de envio, de documentos e de subpastas: uma entrada válida para o projeto recebido. Toda
+ * action nova precisa entrar em uma das seis listas, ou o teste falha. Na ordem em que podem ser executadas uma depois da outra.
  */
 const DE_PROJETO: Record<string, (alvo: Alvo) => unknown> = {
   [`${CONFIGURACOES}#alterarProjeto`]: ({ id }) => ({ projetoId: id, nome: "Outro nome" }),
@@ -148,7 +154,30 @@ const DE_DOCUMENTOS: Record<string, (alvo: Alvo) => unknown> = {
   [`${DOCUMENTOS}#baixarArquivo`]: ({ id, arquivoId }) => ({ projetoId: id, arquivoId }),
   [`${DOCUMENTOS}#abrirPrancha`]: ({ id, arquivoId }) => ({ projetoId: id, arquivoId }),
 };
-const COM_PROJETO = { ...DE_PROJETO, ...DE_ENVIO, ...DE_DOCUMENTOS };
+
+/** Da equipe da disciplina e da coordenação. Na ordem em que podem ser executadas uma depois da outra. */
+const DE_SUBPASTAS: Record<string, (alvo: Alvo) => unknown> = {
+  [`${DOCUMENTOS}#criarSubpasta`]: ({ id, disciplinaDaEquipe, pastaId }) => ({
+    projetoId: id,
+    disciplinaId: disciplinaDaEquipe,
+    fase: "EXECUTIVO",
+    maeId: pastaId,
+    nome: "Térreo",
+  }),
+  [`${DOCUMENTOS}#renomearSubpasta`]: ({ id, pastaId }) => ({ projetoId: id, pastaId, nome: "Outro nome" }),
+  [`${DOCUMENTOS}#moverSubpasta`]: ({ id, pastaId, outraPastaId }) => ({
+    projetoId: id,
+    pastaId,
+    destinoId: outraPastaId,
+  }),
+  [`${DOCUMENTOS}#moverDocumento`]: ({ id, documentoId, outraPastaId }) => ({
+    projetoId: id,
+    documentoId,
+    destinoId: outraPastaId,
+  }),
+  [`${DOCUMENTOS}#excluirSubpasta`]: ({ id, pastaId }) => ({ projetoId: id, pastaId }),
+};
+const COM_PROJETO = { ...DE_PROJETO, ...DE_ENVIO, ...DE_DOCUMENTOS, ...DE_SUBPASTAS };
 
 let provedor: Awaited<ReturnType<typeof provedorLocal>>;
 let actions: Map<string, Action>;
@@ -244,6 +273,9 @@ const alvoInexistente = (id: string): Alvo => ({
   disciplinas: [randomUUID()],
   membroId: randomUUID(),
   conviteId: randomUUID(),
+  documentoId: randomUUID(),
+  pastaId: randomUUID(),
+  outraPastaId: randomUUID(),
 });
 
 async function montarAlvo(codigo: string): Promise<{ alvo: Alvo; projeto: MontagemDeProjeto }> {
@@ -265,6 +297,9 @@ async function montarAlvo(codigo: string): Promise<{ alvo: Alvo; projeto: Montag
       disciplinas: Object.values(projeto.disciplinas),
       membroId,
       conviteId: convite.id,
+      documentoId: randomUUID(),
+      pastaId: randomUUID(),
+      outraPastaId: randomUUID(),
     },
   };
 }
@@ -273,6 +308,20 @@ const gravarPdf = async (alvo: Alvo, autorId: string, estado: "WIP" | "PUBLICADO
   const dados = { projetoId: alvo.id, disciplinaId: alvo.disciplinaDaEquipe, chavePrancha: `EST-${estado}`, autorId };
   return (await gravarDocumento(unitOfWork, { ...dados, revisoes: [{ estado }] })).arquivos[0].id;
 };
+
+/** Com duas subpastas vazias e um documento solto. `veemPlantas`: um publicado na primeira, que assim aparece a todos. */
+async function comSubpastas(alvo: Alvo, autorId: string, veemPlantas = false): Promise<Alvo> {
+  const par = { projetoId: alvo.id, disciplinaId: alvo.disciplinaDaEquipe, fase: "EXECUTIVO" as const };
+  const [plantas, cortes] = ["Plantas", "Cortes"].map((nome) => novaPasta({ ...par, maeId: null, nome }, [], AGORA));
+  await unitOfWork.run(async ({ documentos }) => {
+    for (const pasta of [plantas, cortes]) await documentos.salvarPasta(pasta);
+  });
+  const gravar = (chavePrancha: string, pastaId: string | null) =>
+    gravarDocumento(unitOfWork, { ...par, chavePrancha, pastaId, autorId, revisoes: [{ estado: "PUBLICADO" }] });
+  if (veemPlantas) await gravar("EST-EM-PLANTAS", plantas.id);
+  const { documento } = await gravar("EST-SOLTO", null);
+  return { ...alvo, documentoId: documento.id, pastaId: plantas.id, outraPastaId: cortes.id };
+}
 
 /**
  * Com um arquivo publicado e um envio de outra pessoa a confirmar. O código do projeto precisa ser o de `ARQUIVO`.
@@ -283,7 +332,8 @@ async function montarAlvoComEnvio(codigo: string) {
   const container = await criarContainer(abrirNavegador().requisicao);
   const dados = { projetoId: projeto.id, arquivo: ARQUIVO };
   const { envioId } = await iniciarEnvio({ ...container, ...autor.em() }, dados);
-  return { alvo: { ...alvo, envioId, arquivoId: await gravarPdf(alvo, autor.usuario.id, "PUBLICADO") }, projeto };
+  const arquivoId = await gravarPdf(alvo, autor.usuario.id, "PUBLICADO");
+  return { alvo: { ...(await comSubpastas(alvo, autor.usuario.id)), envioId, arquivoId }, projeto };
 }
 
 /** Tudo o que as actions de configuração alteram. */
@@ -425,6 +475,81 @@ describe("actions de documentos (C52, C53, C55)", () => {
   });
 });
 
+describe("actions de subpastas e de mover (C52, C53, C55, C58)", () => {
+  const NAO_ENCONTRADO = { ok: false, erro: { codigo: "NAO_ENCONTRADO", mensagem: "Não encontrado." } };
+  const chamarTodas = async (navegador: ReturnType<typeof abrirNavegador>, alvo: Alvo) => {
+    const respostas: Record<string, ResultadoDaAction<unknown>> = {};
+    for (const [nome, entrada] of Object.entries(DE_SUBPASTAS)) {
+      usarNavegador(navegador);
+      respostas[nome.split("#")[1]] = await actions.get(nome)!(entrada(alvo));
+    }
+    return respostas;
+  };
+  const pastasDe = async ({ id }: Alvo) =>
+    (await unitOfWork.run(({ documentos }) => documentos.semEscopo.pastas(id))).map(({ nome, maeId }) => ({ nome, maeId }));
+
+  it.each(["PROJETISTA", "COORDENADOR"])("%s da disciplina: aceitas, com a menor resposta possível", async (papel) => {
+    const { alvo: base, projeto } = await montarAlvo(`ORG${papel.slice(0, 2)}`);
+    const alvo = await comSubpastas(base, projeto.coordenador.usuario.id);
+    const navegador = await entrarNoProjeto(papel, projeto, papel === "PROJETISTA" ? alvo.equipeId : null);
+    const semMudanca = { ok: true, dados: { ganham: [], perdem: [] } };
+    expect(await chamarTodas(navegador, alvo)).toEqual({
+      criarSubpasta: { ok: true, dados: { pastaId: expect.any(String) } },
+      renomearSubpasta: { ok: true, dados: undefined },
+      moverSubpasta: semMudanca,
+      moverDocumento: semMudanca,
+      // A que foi criada dentro dela impede.
+      excluirSubpasta: { ok: false, erro: { codigo: "CONFLITO", mensagem: expect.stringMatching(/subpastas/) } },
+    });
+    usarNavegador(navegador);
+    const vazia = await actions.get(`${DOCUMENTOS}#criarSubpasta`)!({
+      projetoId: alvo.id,
+      disciplinaId: alvo.disciplinaDaEquipe,
+      fase: "EXECUTIVO",
+      maeId: null,
+      nome: "Vazia",
+    });
+    const { pastaId } = (vazia as { dados: { pastaId: string } }).dados;
+    expect(await actions.get(`${DOCUMENTOS}#excluirSubpasta`)!({ projetoId: alvo.id, pastaId })).toEqual({
+      ok: true,
+      dados: undefined,
+    });
+  });
+
+  it("quem vê e não organiza recebe NEGADO; quem não vê, nem o administrador geral, encontra algo; nada muda", async () => {
+    const { alvo: base, projeto } = await montarAlvo("ORGNEG");
+    const alvo = await comSubpastas(base, projeto.coordenador.usuario.id, true);
+    const antes = await pastasDe(alvo);
+    for (const papel of ["OBRA", "LEITOR", "PROJETISTA"]) {
+      const navegador = await entrarNoProjeto(papel, projeto, papel === "PROJETISTA" ? alvo.equipeVaziaId : null);
+      const oVisivel = Object.values(await chamarTodas(navegador, alvo));
+      expect(oVisivel.map(codigoDe), papel).toEqual(Array(5).fill("NEGADO"));
+      // "Cortes" está vazia, e só quem organiza a vê.
+      const oOculto = await chamarTodas(navegador, { ...alvo, pastaId: alvo.outraPastaId, documentoId: randomUUID() });
+      expect(oOculto, papel).toMatchObject({
+        renomearSubpasta: NAO_ENCONTRADO,
+        moverSubpasta: NAO_ENCONTRADO,
+        moverDocumento: NAO_ENCONTRADO,
+        excluirSubpasta: NAO_ENCONTRADO,
+      });
+    }
+    const { email, navegador } = await entrarComoAlguem();
+    await concederAdministrador({ unitOfWork, agora: AGORA }, email);
+    expect(Object.values(await chamarTodas(navegador, alvo))).toEqual(Array(5).fill(NAO_ENCONTRADO));
+    expect(await pastasDe(alvo)).toEqual(antes);
+  });
+
+  it("sem dizer o destino, nada é movido: só um nulo explícito é a fase", async () => {
+    const { navegador } = await entrarComoAlguem();
+    const entradas = { moverSubpasta: { pastaId: "x" }, moverDocumento: { documentoId: "x" } };
+    for (const [nome, entrada] of Object.entries(entradas)) {
+      usarNavegador(navegador);
+      const resposta = await actions.get(`${DOCUMENTOS}#${nome}`)!({ projetoId: randomUUID(), ...entrada });
+      expect(resposta, nome).toMatchObject({ ok: false, erro: { codigo: "INVALIDO", campo: "destinoId" } });
+    }
+  });
+});
+
 /** Uma cópia da entrada para cada texto dela, com `sufixo` no fim desse texto. */
 function comSufixo(entrada: unknown, sufixo: string): unknown[] {
   if (typeof entrada === "string") return [entrada + sufixo];
@@ -438,7 +563,8 @@ function comSufixo(entrada: unknown, sufixo: string): unknown[] {
 
 describe("caracteres que o banco não aceita", () => {
   it("em qualquer texto de qualquer action, não causam erro imprevisto", async () => {
-    const { alvo } = await montarAlvo("NULO");
+    const { alvo: base, projeto } = await montarAlvo("NULO");
+    const alvo = await comSubpastas(base, projeto.coordenador.usuario.id);
     const { email, navegador } = await entrarComoAlguem();
     await concederAdministrador({ unitOfWork, agora: AGORA }, email);
     const { token } = await cenario.convidar(await cenario.projeto("NULO2"), provedor.emailNovo());

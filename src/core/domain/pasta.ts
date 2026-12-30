@@ -44,7 +44,9 @@ export function nivelDaPasta(pasta: Pick<Pasta, "id" | "maeId">, pastas: readonl
 export const motivoParaNaoCriarSubpasta = (mae: Pasta, pastas: readonly Pasta[]): string | null =>
   nivelDaPasta(mae, pastas) < LIMITE_DE_NIVEIS ? null : LIMITE_ATINGIDO;
 
-const mesmoPar = (uma: Omit<Pasta, "id">, outra: Omit<Pasta, "id">) =>
+type ParDaPasta = Pick<Pasta, "projetoId" | "disciplinaId" | "fase">;
+
+const mesmoPar = (uma: ParDaPasta, outra: ParDaPasta) =>
   uma.projetoId === outra.projetoId && uma.disciplinaId === outra.disciplinaId && uma.fase === outra.fase;
 
 /** `pasta` já com a mãe e o nome novos. */
@@ -118,6 +120,14 @@ export function moverPasta(pasta: Pasta, destinoId: string | null, pastas: reado
   if (Math.max(...niveis) > LIMITE_DE_NIVEIS) throw invalido(LIMITE_ATINGIDO, "destino");
   conferirNomeEntreIrmas(movida, pastas, "destino");
   return movida;
+}
+
+/** Leva todas as revisões, que não dizem onde estão. `destino` nulo: solto na fase. */
+export function moverDocumento(documento: Documento, destino: Pasta | null): Documento {
+  if (destino === null) return { ...documento, pastaId: null };
+  if (destino.excluidaEm !== null || destino.projetoId !== documento.projetoId) throw naoEncontrado();
+  if (!mesmoPar(destino, documento)) throw invalido("Um documento não muda de disciplina nem de fase.", "destino");
+  return { ...documento, pastaId: destino.id };
 }
 
 /** Só o que está direto na pasta. Os documentos contam todos, mesmo os que a pessoa não vê. */

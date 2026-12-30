@@ -5,7 +5,7 @@ import type { Pasta } from "@/core/domain/pasta";
 import { podeVerAcessosAosArquivos, podeVerVersoesInternas } from "@/core/domain/policies";
 import type { DocumentoAberto } from "@/core/ports/documento-repository";
 import type { EventoDoHistorico } from "@/core/ports/evento-repository";
-import { acessarDocumentos, disciplinasQueOrganiza } from "./acessar-documentos";
+import { acessarDocumentos, pastasDaPessoa } from "./acessar-documentos";
 import type { Contexto } from "./contexto";
 
 interface Fato<Tipo extends string> {
@@ -72,7 +72,7 @@ export const obterHistorico = (
     const disciplina = disciplinas.find(({ id }) => id === documento.disciplinaId)!;
     const veVersoesInternas = podeVerVersoesInternas(acesso, disciplina);
     const gravados = await eventos.doDocumento(documento.id, ["ARQUIVO_ENVIADO", "DOCUMENTO_MOVIDO"]);
-    const { pastas } = await documentos.arvore(escopo, disciplinasQueOrganiza(acessado));
+    const pastas = await pastasDaPessoa(repositorios, acessado);
     const acessos = podeVerAcessosAosArquivos(acesso)
       ? await eventos.doDocumento(documento.id, ["ARQUIVO_BAIXADO", "PRANCHA_ABERTA"], ACESSOS_RECENTES)
       : null;

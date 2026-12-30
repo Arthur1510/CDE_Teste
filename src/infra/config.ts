@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { LimitesDeArquivos } from "@/core/domain/envio";
+import type { AcessoAoR2 } from "./cloud/storage-r2";
 
 const comum = {
   CONVITE_VALIDADE_DIAS: z.coerce.number().int().min(1).max(365).default(7),
@@ -66,7 +67,7 @@ export interface ConfigDeArquivos {
   readonly portaLocal: number;
 }
 
-/** Tem valores padrão em todos os modos. As credenciais do R2 entrarão aqui (F02, Estágio 6). */
+/** Tem valores padrão em todos os modos. */
 export function lerConfigDeArquivos(ambiente: Ambiente): ConfigDeArquivos {
   const valores = conferir(arquivosSchema, somentePreenchidas(ambiente));
   return {
@@ -75,6 +76,26 @@ export function lerConfigDeArquivos(ambiente: Ambiente): ConfigDeArquivos {
       espacoTotal: valores.ARQUIVOS_ESPACO_TOTAL_GB * GIGABYTE,
     },
     portaLocal: valores.APP_LOCAL_PORTA_ARQUIVOS,
+  };
+}
+
+const r2Schema = z.object({
+  R2_ACCOUNT_ID: z.string().regex(/^[0-9a-f]{32}$/),
+  R2_ACCESS_KEY_ID: z.string(),
+  R2_SECRET_ACCESS_KEY: z.string(),
+  R2_BUCKET: z.string().regex(/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/),
+});
+
+/** Nulo sem nenhuma das variáveis: a aplicação funciona, com o envio indisponível. Só com parte delas, é erro. */
+export function lerConfigDoR2(ambiente: Ambiente): AcessoAoR2 | null {
+  const preenchidas = somentePreenchidas(ambiente);
+  if (!Object.keys(r2Schema.shape).some((nome) => nome in preenchidas)) return null;
+  const valores = conferir(r2Schema, preenchidas);
+  return {
+    endereco: `https://${valores.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
+    bucket: valores.R2_BUCKET,
+    idDaChave: valores.R2_ACCESS_KEY_ID,
+    chaveSecreta: valores.R2_SECRET_ACCESS_KEY,
   };
 }
 

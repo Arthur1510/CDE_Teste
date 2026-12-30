@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ConfiguracaoInvalida, lerConfig, lerConfigDeArquivos, lerUrlDeMigracao } from "./config";
+import { ConfiguracaoInvalida, lerConfig, lerConfigDeArquivos, lerConfigDoR2, lerUrlDeMigracao } from "./config";
 
 const URL_DO_BANCO = "postgresql://usuario:segredo@exemplo.invalid:6543/postgres";
 const NUVEM = {
@@ -124,6 +124,42 @@ describe("lerConfigDeArquivos", () => {
     ["APP_LOCAL_PORTA_ARQUIVOS", "70000"],
   ])("recusa %s=%s", (variavel, valor) => {
     expect(() => lerConfigDeArquivos({ [variavel]: valor })).toThrow(variavel);
+  });
+});
+
+describe("lerConfigDoR2", () => {
+  const R2 = {
+    R2_ACCOUNT_ID: "0123456789abcdef0123456789abcdef",
+    R2_BUCKET: "cde-arquivos",
+    R2_ACCESS_KEY_ID: "id-da-chave",
+    R2_SECRET_ACCESS_KEY: "segredo-da-chave",
+  };
+
+  it("é nula sem nenhuma variável, também quando vieram vazias do .env.example", () => {
+    expect(lerConfigDoR2(NUVEM)).toBeNull();
+    expect(lerConfigDoR2({ R2_ACCOUNT_ID: "", R2_BUCKET: " " })).toBeNull();
+  });
+
+  it("monta o endereço da API S3 a partir da conta", () => {
+    expect(lerConfigDoR2(R2)).toEqual({
+      endereco: "https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com",
+      bucket: "cde-arquivos",
+      idDaChave: "id-da-chave",
+      chaveSecreta: "segredo-da-chave",
+    });
+  });
+
+  it.each(Object.keys(R2))("com só parte das variáveis, diz que falta %s", (variavel) => {
+    expect(() => lerConfigDoR2({ ...R2, [variavel]: "" })).toThrow(variavel);
+  });
+
+  it.each([
+    ["R2_ACCOUNT_ID", "https://valor-recusado.r2.cloudflarestorage.com"],
+    ["R2_BUCKET", "valor-recusado/pasta"],
+  ])("recusa %s fora do formato, sem citar o valor", (variavel, valor) => {
+    expect(() => lerConfigDoR2({ ...R2, [variavel]: valor })).toThrow(
+      new RegExp(`^(?!.*valor-recusado).*${variavel}`),
+    );
   });
 });
 

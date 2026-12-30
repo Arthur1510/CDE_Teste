@@ -1,6 +1,7 @@
 "use server";
 
 import { z } from "zod";
+import * as acesso from "@/core/use-cases/acesso-a-pasta";
 import * as entrega from "@/core/use-cases/emitir-download";
 import * as lugar from "@/core/use-cases/mover-documento";
 import * as subpastas from "@/core/use-cases/organizar-subpastas";
@@ -38,4 +39,22 @@ export const excluirSubpasta = actionAutenticada(subpasta, (dados, sessao) => su
 export const moverDocumento = actionAutenticada(
   z.object({ projetoId: id, documentoId: id, ...destino }),
   (dados, sessao) => lugar.moverDocumento(sessao, dados),
+);
+
+export const liberarAcesso = actionAutenticada(
+  z.object({
+    projetoId: id,
+    disciplinaId: id,
+    // Obrigatórios, como o destino: esquecidos, abririam a disciplina inteira ou nunca venceriam.
+    fase: id.nullable(),
+    pastaId: id.nullable(),
+    ultimoDia: id.nullable(),
+    para: z.object({ tipo: z.enum(["EQUIPE", "MEMBRO"]), id }),
+    estados: z.array(id).max(10),
+  }),
+  (dados, sessao) => acesso.liberarAcesso(sessao, dados),
+);
+
+export const removerAcesso = actionAutenticada(z.object({ projetoId: id, liberacaoId: id }), (dados, sessao) =>
+  acesso.removerAcesso(sessao, dados),
 );

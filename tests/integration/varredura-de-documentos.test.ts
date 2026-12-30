@@ -9,6 +9,7 @@ import { codigoDaRevisao } from "@/core/domain/padrao-nomenclatura";
 import { novaPasta, type Pasta } from "@/core/domain/pasta";
 import type { IStorageGateway } from "@/core/ports/storage-gateway";
 import { abrirDocumento } from "@/core/use-cases/abrir-documento";
+import { consultarAcesso, liberarAcesso, removerAcesso } from "@/core/use-cases/acesso-a-pasta";
 import { acessarDocumentos } from "@/core/use-cases/acessar-documentos";
 import { removerMembro } from "@/core/use-cases/alterar-membro";
 import { abrirPrancha, emitirDownload } from "@/core/use-cases/emitir-download";
@@ -154,7 +155,10 @@ const DE_FORA = ["administrador geral", "membro removido", "estranho"];
 let ria: MontagemDeProjeto;
 let ipe: MontagemDeProjeto;
 let ana: Pessoa;
+let equipeDeEstrutura: string;
 let pastas: Record<"plantas" | "vazia", Pasta>;
+/** A do "leitor com uma liberação", em Plantas. */
+let liberacaoId: string;
 let gravadas: Record<NomeDaPrancha, DocumentoGravado>;
 let doIpe: DocumentoGravado;
 let pessoas: Record<string, Pessoa>;
@@ -178,6 +182,7 @@ beforeEach(async () => {
   ipe = await cenario.projeto("IPE");
   const arquitetura = await cenario.equipe(ria, "Arquitetura", ["ARQ"]);
   const estrutura = await cenario.equipe(ria, "Estrutura", ["EST"]);
+  equipeDeEstrutura = estrutura.id;
   await unitOfWork.run(async ({ projetos }) => {
     const atual = await projetos.estrutura(ria.id);
     const { EST, PAI, ARQ } = ria.disciplinas;
@@ -210,10 +215,11 @@ beforeEach(async () => {
   const pasta = (nome: string) =>
     novaPasta({ projetoId: ria.id, disciplinaId: ria.disciplinas.ARQ, fase: "EXECUTIVO", maeId: null, nome }, [], AGORA);
   pastas = { plantas: pasta("Plantas"), vazia: pasta("Vazia") };
+  liberacaoId = randomUUID();
   await unitOfWork.run(async ({ documentos, projetos }) => {
     for (const nova of Object.values(pastas)) await documentos.salvarPasta(nova);
     await projetos.salvarLiberacao({
-      id: randomUUID(),
+      id: liberacaoId,
       projetoId: ria.id,
       disciplinaId: ria.disciplinas.ARQ,
       fase: "EXECUTIVO",
@@ -285,6 +291,23 @@ const mudancasDaPasta = (pessoa: Pessoa, pastaId: string, destinoId: string | nu
   renomearSubpasta(pessoa.em(), { projetoId, pastaId, nome: "Outro nome" }),
   moverSubpasta(pessoa.em(), { projetoId, pastaId, destinoId }),
   excluirSubpasta(pessoa.em(), { projetoId, pastaId }),
+];
+/** Consultar e liberar no lugar, e remover a liberação. Tudo o mais no pedido é válido. */
+const acessoAPasta = (
+  pessoa: Pessoa,
+  lugar: { disciplinaId: string; fase: string | null; pastaId: string | null },
+  aRemover: string,
+  projetoId = ria.id,
+) => [
+  consultarAcesso(pessoa.em(), { projetoId, ...lugar }),
+  liberarAcesso(pessoa.em(), {
+    projetoId,
+    ...lugar,
+    para: { tipo: "EQUIPE", id: equipeDeEstrutura },
+    estados: ["WIP"],
+    ultimoDia: null,
+  }),
+  removerAcesso(pessoa.em(), { projetoId, liberacaoId: aRemover }),
 ];
 const ENTREGAS = { baixar: emitirDownload, "abrir a prancha": abrirPrancha };
 
@@ -494,6 +517,7 @@ describe("cada papel, em cada consulta (C53 a C57)", () => {
         moverDocumento(pessoa.em(), { projetoId, documentoId, destinoId: pastas.plantas.id }),
         ...mudancasDaPasta(pessoa, pastas.vazia.id, pastas.plantas.id, projetoId),
         criarSubpasta(pessoa.em(), { projetoId, disciplinaId: ria.disciplinas.ARQ, fase: "EXECUTIVO", maeId: null, nome: "Nova" }),
+        ...acessoAPasta(pessoa, { disciplinaId: ria.disciplinas.ARQ, fase: "EXECUTIVO", pastaId: pastas.plantas.id }, liberacaoId, projetoId),
       ]) {
         expect(await recusa(acao)).toEqual(INEXISTENTE);
       }
@@ -520,6 +544,7 @@ describe("cada papel, em cada consulta (C53 a C57)", () => {
         abrirPrancha(contextoDe(coordenador), dados),
         moverDocumento(coordenador.em(), { projetoId: ria.id, documentoId, destinoId: null }),
         ...mudancasDaPasta(coordenador, documentoId, null),
+        ...acessoAPasta(coordenador, { disciplinaId: ria.disciplinas.ARQ, fase: "EXECUTIVO", pastaId: documentoId }, documentoId),
       ]) {
         expect(await recusa(acao), documentoId).toEqual(INEXISTENTE);
       }
@@ -629,6 +654,100 @@ describe("mover e organizar, por papel (C53)", () => {
       "ARQ/EXECUTIVO/Plantas/Outra 0",
       "ARQ/EXECUTIVO/Plantas/Outra/Dentro 0",
     ]);
+  });
+});
+
+describe("acesso à pasta, por papel (C53, C60)", () => {
+  it.each(PAPEIS.filter((papel) => papel !== "coordenador"))(
+    "%s: a recusa é a mesma para o que vê, o que não vê e o que não existe; nada é gravado",
+    async (papel) => {
+      const antes = await fotografar();
+      const { ARQ, EST } = ria.disciplinas;
+      const lugares = [
+        { disciplinaId: ARQ, fase: "EXECUTIVO", pastaId: pastas.plantas.id },
+        { disciplinaId: ARQ, fase: "EXECUTIVO", pastaId: pastas.vazia.id },
+        { disciplinaId: ARQ, fase: "EXECUTIVO", pastaId: randomUUID() },
+        { disciplinaId: ARQ, fase: "EXECUTIVO", pastaId: "x" },
+        { disciplinaId: ARQ, fase: "ANTEPROJETO", pastaId: null },
+        { disciplinaId: ARQ, fase: "OUTRA", pastaId: null },
+        { disciplinaId: EST, fase: null, pastaId: null },
+        { disciplinaId: ipe.disciplinas.ARQ, fase: null, pastaId: null },
+        { disciplinaId: randomUUID(), fase: null, pastaId: null },
+      ];
+      for (const lugar of lugares) {
+        for (const aRemover of [liberacaoId, randomUUID(), "x"]) {
+          for (const acao of acessoAPasta(pessoas[papel], lugar, aRemover)) {
+            expect(await recusa(acao)).toEqual({ codigo: "NEGADO", mensagem: "Só a coordenação libera o acesso a uma pasta." });
+          }
+        }
+      }
+      expect(await fotografar()).toEqual(antes);
+    },
+  );
+
+  it("a coordenação consulta, libera e remove", async () => {
+    const lugar = { disciplinaId: ria.disciplinas.ARQ, fase: "EXECUTIVO", pastaId: pastas.plantas.id };
+    const [consultado, liberado, removido] = await Promise.all(acessoAPasta(pessoas.coordenador, lugar, liberacaoId));
+    expect(consultado).toMatchObject({ liberacoes: [{ id: liberacaoId, para: { nome: "liberado" } }] });
+    expect([liberado, removido]).toEqual([{ liberacaoId: expect.any(String) }, undefined]);
+  });
+});
+
+describe("quem baixou e quem abriu (C57)", () => {
+  it("a coordenação vê os acessos gravados; para os demais, nenhuma resposta muda por causa deles", async () => {
+    const { coordenador, ...demais } = Object.fromEntries(PAPEIS.map((papel) => [papel, pessoas[papel]]));
+    const { A, C } = gravadas;
+    /** A publicada, que todos veem, e o WIP de Plantas. */
+    const abertos = [A.arquivos.find(({ revisaoId }) => revisaoId === A.revisoes[1].id)!, C.arquivos.at(-1)!];
+
+    const respostasDe = async (pessoa: Pessoa) => {
+      const respostas: unknown[] = [await listar(pessoa)];
+      for (const documentoId of [A.documento.id, C.documento.id]) {
+        respostas.push(await abrir(pessoa, documentoId).catch(() => null), await historico(pessoa, documentoId).catch(() => null));
+      }
+      return respostas;
+    };
+    const antes: Record<string, unknown> = {};
+    for (const [papel, pessoa] of Object.entries(demais)) antes[papel] = await respostasDe(pessoa);
+
+    // Pela entrega de verdade, e por quem não aparece em nenhum outro evento.
+    const visitante = await cenario.membro(ria, "visitante", "COORDENADOR");
+    const depois = new Date(AGORA.getTime() + 60_000);
+    for (const { id: arquivoId } of abertos) {
+      for (const entregar of [emitirDownload, abrirPrancha]) {
+        await entregar({ ...contextoDe(visitante), agora: depois }, { projetoId: ria.id, arquivoId });
+      }
+    }
+    const gravados = await consultar(
+      "SELECT tipo, count(*)::int AS total FROM cde.evento WHERE tipo IN ('ARQUIVO_BAIXADO', 'PRANCHA_ABERTA') AND ator_usuario_id = $1 GROUP BY tipo ORDER BY tipo",
+      [visitante.usuario.id],
+    );
+    expect(gravados).toEqual([
+      { tipo: "ARQUIVO_BAIXADO", total: 2 },
+      { tipo: "PRANCHA_ABERTA", total: 2 },
+    ]);
+
+    const acesso = (tipo: string) => ({ tipo, quem: "visitante", quando: depois, rxx: "R00", formato: "PDF", versaoInterna: 2 });
+    const daCoordenacao = await historico(coordenador, C.documento.id);
+    expect(daCoordenacao.acessos).toEqual({
+      total: 2,
+      recentes: [acesso("PRANCHA_ABERTA"), acesso("ARQUIVO_BAIXADO")],
+    });
+    expect((await historico(coordenador, A.documento.id)).acessos).toMatchObject({
+      total: 3,
+      recentes: [{ tipo: "PRANCHA_ABERTA", quem: "visitante" }, { tipo: "ARQUIVO_BAIXADO", quem: "visitante" }, { quem: "obra" }],
+    });
+    // Nem para a coordenação eles se misturam aos envios e às mudanças de lugar.
+    expect(new Set(daCoordenacao.eventos.map(({ tipo }) => tipo))).toEqual(new Set(["ARQUIVO_ENVIADO", "DOCUMENTO_MOVIDO"]));
+
+    for (const [papel, pessoa] of Object.entries(demais)) {
+      const agora = await respostasDe(pessoa);
+      expect(agora, papel).toEqual(antes[papel]);
+      expect(JSON.stringify(agora), papel).not.toMatch(/ARQUIVO_BAIXADO|PRANCHA_ABERTA|visitante|recentes/);
+      const { eventos, ...resto } = await historico(pessoa, A.documento.id);
+      expect(resto, papel).toEqual({ acessos: null });
+      expect(eventos.length, papel).toBeGreaterThan(0);
+    }
   });
 });
 

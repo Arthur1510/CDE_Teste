@@ -83,9 +83,10 @@ const fronteira = ({ files, importacoes, sintaxe = [], regras = {}, isola = [], 
 
 /**
  * Usam o que a pessoa não vê só para decidir: RXX esperado, travas, espaço, ocupação de uma pasta, quem ganha ou perde
- * acesso e o próprio escopo (ADR-004). Os demais casos de uso montam respostas e só leem documentos pelo escopo.
+ * acesso, liberação repetida e o próprio escopo (ADR-004). Os demais casos de uso montam respostas e só leem documentos pelo escopo.
  */
 const CASOS_DE_USO_SEM_ESCOPO = [
+  "acesso-a-pasta",
   "acessar-documentos",
   "conferir-lote",
   "confirmar-envio",

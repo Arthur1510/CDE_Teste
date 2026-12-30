@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ConfiguracaoInvalida, lerConfig, lerUrlDeMigracao } from "./config";
+import { ConfiguracaoInvalida, lerConfig, lerConfigDeArquivos, lerUrlDeMigracao } from "./config";
 
 const URL_DO_BANCO = "postgresql://usuario:segredo@exemplo.invalid:6543/postgres";
 const NUVEM = {
@@ -99,6 +99,31 @@ describe("lerConfig (C03)", () => {
 
   it.each(["0", "-1", "1.5", "sete", "366"])("recusa validade do convite igual a %s", (valor) => {
     expect(erroDe({ APP_RUNTIME: "local", CONVITE_VALIDADE_DIAS: valor }).message).toContain("CONVITE_VALIDADE_DIAS");
+  });
+});
+
+describe("lerConfigDeArquivos", () => {
+  it("dispensa variáveis, também na nuvem: 500 MB por arquivo e 10 GB no total", () => {
+    const { limites, portaLocal } = lerConfigDeArquivos({ ...NUVEM, ARQUIVO_TAMANHO_MAXIMO_MB: "" });
+    expect(limites).toEqual({ tamanhoMaximo: 500 * 1024 * 1024, espacoTotal: 10_000_000_000 });
+    expect(portaLocal).toBe(3900);
+  });
+
+  it("lê os limites e a porta informados", () => {
+    const ambiente = { ARQUIVO_TAMANHO_MAXIMO_MB: "20", ARQUIVOS_ESPACO_TOTAL_GB: "2", APP_LOCAL_PORTA_ARQUIVOS: "4001" };
+    expect(lerConfigDeArquivos(ambiente)).toEqual({
+      limites: { tamanhoMaximo: 20 * 1024 * 1024, espacoTotal: 2_000_000_000 },
+      portaLocal: 4001,
+    });
+  });
+
+  it.each([
+    ["ARQUIVO_TAMANHO_MAXIMO_MB", "0"],
+    ["ARQUIVO_TAMANHO_MAXIMO_MB", "muito"],
+    ["ARQUIVOS_ESPACO_TOTAL_GB", "-1"],
+    ["APP_LOCAL_PORTA_ARQUIVOS", "70000"],
+  ])("recusa %s=%s", (variavel, valor) => {
+    expect(() => lerConfigDeArquivos({ [variavel]: valor })).toThrow(variavel);
   });
 });
 

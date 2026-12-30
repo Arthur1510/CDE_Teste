@@ -20,11 +20,12 @@ async function Lista({ aberto: { projeto } }: { aberto: ProjetoAberto }) {
       limite={LIMITE_POR_CADASTRO}
       sugestoes={SUGESTOES_DE_DISCIPLINAS}
       equipes={equipes.map(({ id, nome }) => ({ id, nome }))}
-      disciplinas={disciplinas.map(({ disciplina: { id, codigo, nome }, equipe, allowedActions: acoes }) => ({
+      disciplinas={disciplinas.map(({ disciplina: { id, codigo, nome }, equipe, travaDoCodigo, allowedActions: acoes }) => ({
         id,
         codigo,
         nome,
         equipe: equipe && { id: equipe.id, nome: equipe.nome },
+        travaDoCodigo,
         acoes,
       }))}
     />

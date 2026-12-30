@@ -28,6 +28,7 @@
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "drizzle-orm": "^0.45.4",
+    "hash-wasm": "^4.13.0",
     "lucide-react": "^1.96.0",
     "next": "16.5.3",
     "postgres": "^3.4.12",

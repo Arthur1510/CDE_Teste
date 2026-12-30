@@ -7,7 +7,8 @@ import nextTs from "eslint-config-next/typescript";
  * Fronteiras da seção 8 de docs/ARCHITECTURE.md, provadas em tests/estatico/fronteiras.test.ts.
  *
  * No flat config, um bloco posterior que configura a mesma regra substitui o anterior, sem somar.
- * Por isso cada camada tem um único bloco, com todas as suas restrições.
+ * Por isso cada camada tem um único bloco, com todas as suas restrições, e o módulo que isola uma biblioteca tem outro,
+ * que repete as da camada e libera só essa biblioteca.
  */
 const arquivosDe = (pasta) => `src/${pasta}/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}`;
 
@@ -28,23 +29,80 @@ const SDKS_DE_INFRA = importaPacote(
   "resend",
 );
 
+/** Trocar uma destas bibliotecas deve ficar restrito ao seu módulo (F02, decisão 13). */
+const PDF_JS = { pacote: "pdfjs-dist", modulo: "src/components/lib/leitor-de-pdf.ts" };
+const HASH_WASM = { pacote: "hash-wasm", modulo: "src/app/(sessao)/p/[projetoId]/enviar/worker-de-hash.ts" };
+const BIBLIOTECAS_ISOLADAS = [PDF_JS, HASH_WASM];
+
+const soNoSeuModulo = ({ pacote, modulo }) => ({
+  regex: `(^|/)${pacote}(/|$)`,
+  message: `\`${pacote}\` só entra em ${modulo}. Use o que esse módulo exporta.`,
+});
+
+const comoCaminhoExato = (caminho) => caminho.replace(/[[\]()]/g, "\\$&");
+
 /** `no-restricted-imports` não enxerga `import()` nem `typeof import()`; estes seletores cobrem os dois. */
 const importacaoDinamica = ({ regex, message, allowTypeImports }) => {
-  const caminho = `Literal[value=/${regex.replaceAll("/", "\\u002F")}/i]`;
+  const padrao = `/${regex.replaceAll("/", "\\u002F")}/i`;
+  const caminho = `Literal[value=${padrao}]`;
   return [
     { selector: `ImportExpression > ${caminho}`, message },
+    { selector: `ImportExpression > TemplateLiteral[quasis.0.value.raw=${padrao}]`, message },
     ...(allowTypeImports ? [] : [{ selector: `TSImportType ${caminho}`, message }]),
   ];
 };
 
-const fronteira = ({ files, importacoes, sintaxe = [], regras = {} }) => ({
-  files,
-  rules: {
-    "@typescript-eslint/no-restricted-imports": ["error", { patterns: importacoes }],
-    "no-restricted-syntax": ["error", ...importacoes.flatMap(importacaoDinamica), ...sintaxe],
-    ...regras,
-  },
-});
+/**
+ * `isola`: as bibliotecas cujo módulo fica nesta camada. `restringe`: uma parte da camada, `files` menos `ignores`, com
+ * `sintaxe` a mais.
+ */
+const fronteira = ({ files, importacoes, sintaxe = [], regras = {}, isola = [], restringe = [] }) => {
+  const bloco = (arquivos, proibidas, parte = {}) => {
+    const todas = [...importacoes, ...proibidas.map(soNoSeuModulo)];
+    return {
+      files: arquivos,
+      ...(parte.ignores && { ignores: parte.ignores }),
+      rules: {
+        "@typescript-eslint/no-restricted-imports": ["error", { patterns: todas }],
+        "no-restricted-syntax": ["error", ...todas.flatMap(importacaoDinamica), ...sintaxe, ...(parte.sintaxe ?? [])],
+        ...regras,
+      },
+    };
+  };
+  return [
+    bloco(files, BIBLIOTECAS_ISOLADAS),
+    ...isola.map((biblioteca) =>
+      bloco(
+        [comoCaminhoExato(biblioteca.modulo)],
+        BIBLIOTECAS_ISOLADAS.filter((outra) => outra !== biblioteca),
+      ),
+    ),
+    ...restringe.map((parte) => bloco(parte.files, BIBLIOTECAS_ISOLADAS, parte)),
+  ];
+};
+
+/**
+ * Usam o que a pessoa não vê só para decidir: RXX esperado, travas, espaço e o próprio escopo (ADR-004). Os demais casos
+ * de uso montam respostas e só leem documentos pelo escopo.
+ */
+const CASOS_DE_USO_SEM_ESCOPO = [
+  "acessar-documentos",
+  "conferir-lote",
+  "confirmar-envio",
+  "consultar-armazenamento",
+  "consultar-configuracoes",
+  "definir-estrutura-pastas",
+  "definir-padrao",
+  "gerenciar-disciplinas",
+  "iniciar-envio",
+].map((nome) => `src/core/use-cases/${nome}.ts`);
+
+const leituraSemEscopo = ["Identifier[name='semEscopo']", "Literal[value='semEscopo']"].map((selector) => ({
+  selector,
+  message:
+    "`semEscopo` traz o que a pessoa não pode ver. Leia pelo escopo de `acessarDocumentos`; se for só para decidir, " +
+    "inclua o arquivo em CASOS_DE_USO_SEM_ESCOPO, no eslint.config.mjs.",
+}));
 
 const ACESSO_AO_PAPEL =
   ":matches(Identifier[name=/^(papel|role)$/], MemberExpression[property.name=/^(papel|role)$/], MemberExpression[property.value=/^(papel|role)$/])";
@@ -81,8 +139,11 @@ const corDaPaleta = [
 }));
 
 const fronteiras = [
-  fronteira({
+  ...fronteira({
     files: [arquivosDe("core")],
+    restringe: [
+      { files: [arquivosDe("core/use-cases")], ignores: CASOS_DE_USO_SEM_ESCOPO, sintaxe: leituraSemEscopo },
+    ],
     importacoes: [
       {
         regex: `${importaPacote("next", "react", "react-dom")}|${SDKS_DE_INFRA}|${importaCamada("(infra|app|components)")}`,
@@ -109,7 +170,7 @@ const fronteiras = [
       ],
     },
   }),
-  fronteira({
+  ...fronteira({
     files: [arquivosDe("infra")],
     importacoes: [
       {
@@ -118,8 +179,9 @@ const fronteiras = [
       },
     ],
   }),
-  fronteira({
+  ...fronteira({
     files: [arquivosDe("components")],
+    isola: [PDF_JS],
     importacoes: [
       {
         regex: `${SDKS_DE_INFRA}|${importaCamada("infra")}`,
@@ -138,8 +200,9 @@ const fronteiras = [
     ],
     sintaxe: [...comparacaoDePapel, ...corDaPaleta],
   }),
-  fronteira({
+  ...fronteira({
     files: [arquivosDe("app"), "src/*.{ts,tsx}"],
+    isola: [HASH_WASM],
     importacoes: [
       {
         regex: importaCamada("infra(?!/container$)"),

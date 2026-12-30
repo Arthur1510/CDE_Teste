@@ -15,6 +15,9 @@ export const ehRemovivel = (tipo: Tipo): tipo is CampoRemovivel =>
 
 export const AVISO_SEM_TIPO = "Sem o tipo, planta e corte não podem ter o mesmo número de folha na mesma disciplina.";
 
+export const AVISO_ANTES_DO_PRIMEIRO_ENVIO =
+  "Confira o Tipo, os campos extras e o formato da folha agora: depois do primeiro arquivo enviado, eles não mudam mais.";
+
 export const EXPLICACOES: Readonly<Record<Tipo, string>> = {
   OBRA: "O código do projeto. É o mesmo em todos os arquivos.",
   DISCIPLINA: "Os códigos são os da aba Disciplinas.",

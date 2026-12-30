@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, foreignKey, integer, jsonb, primaryKey, text, uuid } from "drizzle-orm/pg-core";
+import { check, foreignKey, integer, jsonb, primaryKey, text, unique, uuid } from "drizzle-orm/pg-core";
 import type { OrdemDosNiveis } from "@/core/domain/estrutura-pastas";
 import type { Fase } from "@/core/domain/fase";
 import type { DefinicaoAIdentificar } from "@/core/domain/padrao-nomenclatura";
@@ -45,7 +45,7 @@ export const estruturaPastas = cde
   )
   .enableRLS();
 
-/** As fases previstas de cada disciplina. Na F02, o documento aponta para cá. */
+/** As fases previstas de cada disciplina. Documentos, subpastas e liberações apontam para cá. */
 export const disciplinaFase = cde
   .table(
     "disciplina_fase",
@@ -56,6 +56,7 @@ export const disciplinaFase = cde
     },
     (t) => [
       primaryKey({ name: "disciplina_fase_pk", columns: [t.disciplinaId, t.fase] }),
+      unique("disciplina_fase_projeto_unica").on(t.projetoId, t.disciplinaId, t.fase),
       check("disciplina_fase_valida", sql`${t.fase} in (${FASES})`),
       foreignKey({
         name: "disciplina_fase_do_projeto",

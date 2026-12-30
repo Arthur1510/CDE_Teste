@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { AvisoDeFalha, DataTable, DataTableCarregando, type Coluna } from "./DataTable";
+import { AvisoDeFalha, DataTable, DataTableCarregando, PaginasDaTabela, type Coluna } from "./DataTable";
 
 const COLUNAS: readonly Coluna<string>[] = [{ titulo: "Nome", celula: (nome) => nome, ordenarPor: (nome) => nome }];
 const tabela = (itens: readonly string[], selecionado?: string) =>
@@ -37,5 +37,36 @@ describe("os quatro estados da tabela", () => {
     const html = renderToStaticMarkup(<AvisoDeFalha tentarDeNovo={() => undefined} />);
     expect(html).toContain('role="alert"');
     expect(html).toContain("Tentar de novo");
+  });
+});
+
+describe("quando quem ordena e pagina é o servidor", () => {
+  const comOrdem = (direcao: "ascending" | "descending" | null) =>
+    renderToStaticMarkup(
+      <DataTable
+        rotulo="Nomes"
+        colunas={[{ titulo: "Nome", celula: (nome: string) => nome, ordemNoServidor: { direcao, endereco: "/x?ordem=NOME" } }]}
+        itens={["Bruno", "Ana"]}
+        chave={(nome) => nome}
+        vazio={null}
+      />,
+    );
+
+  it("o cabeçalho é um link, com a direção atual, e as linhas ficam na ordem recebida", () => {
+    const html = comOrdem("descending");
+    expect(html).toContain('href="/x?ordem=NOME"');
+    expect(html).toContain('aria-sort="descending"');
+    expect(html).not.toContain("<button");
+    expect(html.indexOf("Bruno")).toBeLessThan(html.indexOf("Ana"));
+    expect(comOrdem(null)).not.toContain("aria-sort");
+  });
+
+  it("o rodapé só oferece as páginas que existem", () => {
+    const paginas = (anterior: string | null, proxima: string | null) =>
+      renderToStaticMarkup(<PaginasDaTabela resumo="51 a 60 de 60 documentos" anterior={anterior} proxima={proxima} />);
+    expect(paginas(null, null)).not.toContain("<nav");
+    expect(paginas("/a", null)).toContain("Anterior");
+    expect(paginas("/a", null)).not.toContain("Próxima");
+    expect(paginas(null, "/b")).toContain("51 a 60 de 60 documentos");
   });
 });

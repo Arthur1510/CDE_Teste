@@ -5,7 +5,12 @@ import { useOptimistic, useState } from "react";
 import { toast } from "sonner";
 import { TituloDoCartao } from "@/components/domain/Cartao";
 import { Formulario } from "@/components/domain/Formulario";
-import { exemploDeNome, exemploPorCampo, type DefinicaoDoPadrao } from "@/core/domain/padrao-nomenclatura";
+import {
+  exemploDeNome,
+  exemploPorCampo,
+  type DefinicaoDoPadrao,
+  type TravasDoPadrao,
+} from "@/core/domain/padrao-nomenclatura";
 import type { ResultadoDaAction } from "@/core/domain/erros";
 import type { EstadoDaAcao } from "@/core/domain/policies";
 import { definirPadrao } from "../actions";
@@ -21,12 +26,14 @@ export function Nomenclatura({
   definir,
   versao,
   definicao,
+  travas,
   codigosDoExemplo,
 }: {
   projetoId: string;
   definir: EstadoDaAcao;
   versao: number;
   definicao: DefinicaoDoPadrao;
+  travas: TravasDoPadrao;
   codigosDoExemplo: { obra: string; disciplina: string };
 }) {
   const router = useRouter();
@@ -47,6 +54,7 @@ export function Nomenclatura({
     setEscolhido(undefined);
     setComErro(undefined);
   }
+  const situacao = { travas, salvo, rascunho };
   const naTela = definicaoDoRascunho(rascunho);
   const pendente = JSON.stringify(naTela) !== JSON.stringify(definicaoDoRascunho(salvo));
   const exemplos = exemploPorCampo(naTela, codigosDoExemplo);
@@ -91,7 +99,10 @@ export function Nomenclatura({
           acaoSempreVisivel
           enviar={async () => {
             marcarSalvando(true);
-            return mostrarErro(await definirPadrao({ projetoId, versaoBase: versaoNaTela, definicao: naTela }));
+            const resultado = await definirPadrao({ projetoId, versaoBase: versaoNaTela, definicao: naTela });
+            // Um conflito em um campo é uma trava, de um documento que chegou depois: a tela passa a mostrá-la.
+            if (!resultado.ok && resultado.erro.codigo === "CONFLITO" && resultado.erro.campo) router.refresh();
+            return mostrarErro(resultado);
           }}
           aoConcluir={({ versao: nova, definicao: salva }) => {
             setVersaoNaTela(nova);
@@ -104,7 +115,7 @@ export function Nomenclatura({
           }}
         >
           <CamposDoNome
-            campos={rascunho.campos}
+            situacao={situacao}
             exemplos={exemplos}
             aberto={aberto.chave}
             comErro={comErro}
@@ -112,7 +123,7 @@ export function Nomenclatura({
             aoMudar={mudar}
           />
           <AjustesDoCampo
-            rascunho={rascunho}
+            situacao={situacao}
             aberto={aberto}
             exemplo={exemplos[rascunho.campos.indexOf(aberto)]}
             aoAbrir={setEscolhido}

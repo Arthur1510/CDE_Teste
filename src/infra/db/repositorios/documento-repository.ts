@@ -1,0 +1,505 @@
+import {
+  and,
+  asc,
+  count,
+  countDistinct,
+  desc,
+  eq,
+  gt,
+  ilike,
+  inArray,
+  isNull,
+  ne,
+  or,
+  sql,
+  type SQL,
+} from "drizzle-orm";
+import { unionAll } from "drizzle-orm/pg-core";
+import {
+  arquivosDaVersao,
+  ESTADOS,
+  type Arquivo,
+  type Documento,
+  type EstadoDaRevisao,
+  type Revisao,
+} from "@/core/domain/documento";
+import type { Envio, PranchaNaFase } from "@/core/domain/envio";
+import type { FaseComDocumentos } from "@/core/domain/estrutura-pastas";
+import type { ArquivoDoDocumento } from "@/core/domain/eventos";
+import { FASES } from "@/core/domain/fase";
+import { falhaDoTexto, formaComparavel } from "@/core/domain/nome";
+import { lerDescricao } from "@/core/domain/padrao-nomenclatura";
+import type { Pasta } from "@/core/domain/pasta";
+import type { EscopoDeVisibilidade } from "@/core/domain/visibilidade";
+import type {
+  ArquivoAlcancado,
+  ArquivoVisivel,
+  ArvoreVisivel,
+  ContagemDoLugar,
+  DocumentoAberto,
+  DocumentoVisivel,
+  FiltrosDaLista,
+  IDocumentoRepository,
+  LeiturasSemEscopo,
+  OrdemDaLista,
+  PaginaDaLista,
+  PaginaPedida,
+  RevisaoComVersoes,
+  RevisaoVisivel,
+} from "@/core/ports/documento-repository";
+import type { Banco } from "../banco";
+import { escopoEmSql } from "../escopo-em-sql";
+import { idValido } from "../id-valido";
+import {
+  arquivo as tabelaDeArquivos,
+  documento as tabelaDeDocumentos,
+  envio as tabelaDeEnvios,
+  pasta as tabelaDePastas,
+  revisao as tabelaDeRevisoes,
+} from "../schema/f02-documentos";
+
+const COLUNAS_DA_REVISAO = {
+  id: tabelaDeRevisoes.id,
+  documentoId: tabelaDeRevisoes.documentoId,
+  numero: tabelaDeRevisoes.numero,
+  estado: tabelaDeRevisoes.estado,
+  versaoAtual: tabelaDeRevisoes.versaoAtual,
+  versaoDoPadrao: tabelaDeRevisoes.versaoDoPadrao,
+  codigo: tabelaDeRevisoes.codigo,
+  descricao: tabelaDeRevisoes.descricao,
+  titulo: tabelaDeRevisoes.titulo,
+  criadaEm: tabelaDeRevisoes.criadaEm,
+};
+
+const COLUNAS_DO_ARQUIVO = {
+  id: tabelaDeArquivos.id,
+  revisaoId: tabelaDeArquivos.revisaoId,
+  versaoInterna: tabelaDeArquivos.versaoInterna,
+  formato: tabelaDeArquivos.formato,
+  tamanho: tabelaDeArquivos.tamanho,
+  sha256: tabelaDeArquivos.sha256,
+  nomeOriginal: tabelaDeArquivos.nomeOriginal,
+  chaveStorage: tabelaDeArquivos.chaveStorage,
+  autorId: tabelaDeArquivos.autorId,
+  criadoEm: tabelaDeArquivos.criadoEm,
+};
+
+const COLUNAS_DA_PASTA = {
+  id: tabelaDePastas.id,
+  projetoId: tabelaDePastas.projetoId,
+  disciplinaId: tabelaDePastas.disciplinaId,
+  fase: tabelaDePastas.fase,
+  maeId: tabelaDePastas.maeId,
+  nome: tabelaDePastas.nome,
+  criadaEm: tabelaDePastas.criadaEm,
+  excluidaEm: tabelaDePastas.excluidaEm,
+};
+
+// Campo a campo: com o resto da linha, a versão interna e a chave no storage iriam junto.
+const mostrarRevisao = (revisao: Revisao): RevisaoVisivel => ({
+  id: revisao.id,
+  documentoId: revisao.documentoId,
+  numero: revisao.numero,
+  estado: revisao.estado,
+  versaoDoPadrao: revisao.versaoDoPadrao,
+  codigo: revisao.codigo,
+  descricao: revisao.descricao,
+  titulo: revisao.titulo,
+  criadaEm: revisao.criadaEm,
+});
+
+const mostrarArquivo = (arquivo: Arquivo): ArquivoVisivel => ({
+  id: arquivo.id,
+  revisaoId: arquivo.revisaoId,
+  formato: arquivo.formato,
+  tamanho: arquivo.tamanho,
+  sha256: arquivo.sha256,
+  nomeOriginal: arquivo.nomeOriginal,
+  autorId: arquivo.autorId,
+  criadoEm: arquivo.criadoEm,
+});
+
+const NADA = sql`false`;
+
+/** Um número qualquer, desde que só esta trava o use neste banco. */
+const TRAVA_DO_ESPACO = 7_302_001;
+
+/** As revisões que `revisaoExibida` considera. Em "Todos", a arquivada nunca representa o documento. */
+const candidataEm = (estado: EstadoDaRevisao | undefined): SQL =>
+  estado ? eq(tabelaDeRevisoes.estado, estado) : ne(tabelaDeRevisoes.estado, "ARQUIVADO");
+
+/** Entre as candidatas, a primeira é a exibida: o WIP só na falta de uma vigente. */
+const PREFERENCIA = [asc(sql`${tabelaDeRevisoes.estado} = 'WIP'`), desc(tabelaDeRevisoes.numero)];
+
+/** Com a ordem de cada texto declarada, o banco local e o da nuvem listam igual. */
+const ORDENACAO: Readonly<Record<OrdemDaLista, SQL>> = {
+  CODIGO: sql`${tabelaDeRevisoes.codigo} collate "C"`,
+  TITULO: sql`${tabelaDeRevisoes.titulo} collate "und-x-icu"`,
+  REVISAO: sql`${tabelaDeRevisoes.numero}`,
+  DATA: sql`${tabelaDeRevisoes.criadaEm}`,
+};
+
+function doLugar({ disciplinaId, fase, pastas }: FiltrosDaLista): SQL | undefined {
+  return and(
+    disciplinaId === undefined ? undefined : inArray(tabelaDeDocumentos.disciplinaId, [disciplinaId].filter(idValido)),
+    fase && eq(tabelaDeDocumentos.fase, fase),
+    pastas &&
+      or(
+        inArray(
+          tabelaDeDocumentos.pastaId,
+          pastas.filter((id) => id !== null).filter(idValido),
+        ),
+        pastas.includes(null) ? isNull(tabelaDeDocumentos.pastaId) : undefined,
+      ),
+  );
+}
+
+function daBusca(busca = ""): SQL | undefined {
+  const texto = lerDescricao(busca);
+  if (texto === "") return undefined;
+  // O PostgreSQL recusa o caractere nulo, e nenhum título ou código tem caracteres proibidos.
+  if (falhaDoTexto(texto) === "PROIBIDO") return NADA;
+  const padrao = `%${texto.replace(/[\\%_]/g, "\\$&")}%`;
+  return or(ilike(tabelaDeRevisoes.codigo, padrao), ilike(tabelaDeRevisoes.titulo, padrao));
+}
+
+class LeiturasSemEscopoNoBanco implements LeiturasSemEscopo {
+  constructor(private readonly banco: Banco) {}
+
+  pastas(projetoId: string): Promise<Pasta[]> {
+    return this.banco
+      .select(COLUNAS_DA_PASTA)
+      .from(tabelaDePastas)
+      .where(and(eq(tabelaDePastas.projetoId, projetoId), isNull(tabelaDePastas.excluidaEm)))
+      .orderBy(sql`${tabelaDePastas.nome} collate "und-x-icu"`, asc(tabelaDePastas.id));
+  }
+
+  async pranchas(projetoId: string, pedidas: readonly PranchaNaFase[]) {
+    if (pedidas.length === 0) return [];
+    const porFase = [...Map.groupBy(pedidas, ({ fase }) => fase)].map(([fase, daFase]) =>
+      and(
+        eq(tabelaDeDocumentos.fase, fase),
+        inArray(
+          tabelaDeDocumentos.chavePrancha,
+          daFase.map(({ chavePrancha }) => chavePrancha),
+        ),
+      ),
+    );
+    const linhas = await this.banco
+      .select({
+        id: tabelaDeDocumentos.id,
+        fase: tabelaDeDocumentos.fase,
+        chavePrancha: tabelaDeDocumentos.chavePrancha,
+        numero: tabelaDeRevisoes.numero,
+        estado: tabelaDeRevisoes.estado,
+      })
+      .from(tabelaDeDocumentos)
+      .innerJoin(tabelaDeRevisoes, eq(tabelaDeRevisoes.documentoId, tabelaDeDocumentos.id))
+      .where(and(eq(tabelaDeDocumentos.projetoId, projetoId), or(...porFase)))
+      .orderBy(desc(tabelaDeRevisoes.numero));
+    return [...Map.groupBy(linhas, ({ id }) => id).values()].map((doDocumento) => ({
+      fase: doDocumento[0].fase,
+      chavePrancha: doDocumento[0].chavePrancha,
+      revisoes: doDocumento.map(({ numero, estado }) => ({ numero, estado })),
+    }));
+  }
+
+  async revisoes(documentoId: string): Promise<RevisaoComVersoes[]> {
+    const revisoes = await this.banco
+      .select(COLUNAS_DA_REVISAO)
+      .from(tabelaDeRevisoes)
+      .where(eq(tabelaDeRevisoes.documentoId, documentoId))
+      .orderBy(desc(tabelaDeRevisoes.numero));
+    return juntarArquivos(this.banco, revisoes);
+  }
+
+  fasesComDocumentos(projetoId: string): Promise<FaseComDocumentos[]> {
+    return this.banco
+      .selectDistinct({ disciplinaId: tabelaDeDocumentos.disciplinaId, fase: tabelaDeDocumentos.fase })
+      .from(tabelaDeDocumentos)
+      .where(eq(tabelaDeDocumentos.projetoId, projetoId));
+  }
+
+  async chavesEmUso(projetoId: string): Promise<string[]> {
+    const linhas = await this.banco
+      .selectDistinct({ chave: tabelaDeDocumentos.chavePrancha })
+      .from(tabelaDeDocumentos)
+      .where(eq(tabelaDeDocumentos.projetoId, projetoId));
+    return linhas.map(({ chave }) => chave);
+  }
+
+  async arquivoGravado(arquivoId: string): Promise<ArquivoDoDocumento | null> {
+    const [linha] = await this.banco
+      .select({ documento: tabelaDeDocumentos, revisao: COLUNAS_DA_REVISAO, arquivo: COLUNAS_DO_ARQUIVO })
+      .from(tabelaDeArquivos)
+      .innerJoin(tabelaDeRevisoes, eq(tabelaDeRevisoes.id, tabelaDeArquivos.revisaoId))
+      .innerJoin(tabelaDeDocumentos, eq(tabelaDeDocumentos.id, tabelaDeRevisoes.documentoId))
+      .where(eq(tabelaDeArquivos.id, arquivoId));
+    return linha ?? null;
+  }
+
+  async espacoEmUso(agora: Date): Promise<number> {
+    const gravados = this.banco.select({ tamanho: tabelaDeArquivos.tamanho }).from(tabelaDeArquivos);
+    const reservados = this.banco
+      .select({ tamanho: tabelaDeEnvios.tamanho })
+      .from(tabelaDeEnvios)
+      .where(and(eq(tabelaDeEnvios.situacao, "AGUARDANDO"), gt(tabelaDeEnvios.validoAte, agora)));
+    // Em uma só consulta: entre duas, uma confirmação faria o mesmo arquivo contar duas vezes ou nenhuma.
+    const ocupados = unionAll(gravados, reservados).as("ocupados");
+    const [{ total }] = await this.banco
+      .select({ total: sql`coalesce(sum(${ocupados.tamanho}), 0)`.mapWith(Number) })
+      .from(ocupados);
+    return total;
+  }
+}
+
+/** Não filtra: só recebe revisões que quem chama já pôde ler. */
+async function juntarArquivos(banco: Banco, revisoes: readonly Revisao[]): Promise<RevisaoComVersoes[]> {
+  if (revisoes.length === 0) return [];
+  const arquivos = await banco
+    .select(COLUNAS_DO_ARQUIVO)
+    .from(tabelaDeArquivos)
+    .where(
+      inArray(
+        tabelaDeArquivos.revisaoId,
+        revisoes.map(({ id }) => id),
+      ),
+    )
+    .orderBy(asc(tabelaDeArquivos.versaoInterna), asc(tabelaDeArquivos.formato));
+  const porRevisao = Map.groupBy(arquivos, ({ revisaoId }) => revisaoId);
+  return revisoes.map((revisao) => ({ revisao, arquivos: porRevisao.get(revisao.id) ?? [] }));
+}
+
+const arquivosAtuais = ({ revisao, arquivos }: RevisaoComVersoes) => arquivosDaVersao(arquivos, revisao.versaoAtual);
+
+/** As que têm documentos e as que as contêm. */
+function comAscendentes(contagens: readonly ContagemDoLugar[], pastas: readonly Pasta[]): ReadonlySet<string> {
+  const porId = new Map(pastas.map((pasta) => [pasta.id, pasta]));
+  const alcancadas = new Set<string>();
+  for (const { pastaId } of contagens) {
+    for (let id = pastaId; id !== null && !alcancadas.has(id); id = porId.get(id)?.maeId ?? null) alcancadas.add(id);
+  }
+  return alcancadas;
+}
+
+export class DocumentoRepository implements IDocumentoRepository {
+  readonly semEscopo: LeiturasSemEscopo;
+
+  constructor(private readonly banco: Banco) {
+    this.semEscopo = new LeiturasSemEscopoNoBanco(banco);
+  }
+
+  async listar(
+    escopo: EscopoDeVisibilidade,
+    filtros: FiltrosDaLista,
+    { ordem, sentido, pagina, porPagina }: PaginaPedida,
+  ): Promise<PaginaDaLista> {
+    const exibida = this.banco
+      .selectDistinctOn([tabelaDeDocumentos.id], { id: sql<string>`${tabelaDeRevisoes.id}`.as("revisao_exibida") })
+      .from(tabelaDeDocumentos)
+      .innerJoin(tabelaDeRevisoes, eq(tabelaDeRevisoes.documentoId, tabelaDeDocumentos.id))
+      .where(and(escopoEmSql(escopo), candidataEm(filtros.estado), doLugar(filtros)))
+      .orderBy(asc(tabelaDeDocumentos.id), ...PREFERENCIA)
+      .as("exibida");
+    // Só depois de escolhida a exibida: antes, a busca acharia o documento por outra revisão dele.
+    const encontrada = daBusca(filtros.busca);
+
+    const [{ total }] = await this.banco
+      .select({ total: count() })
+      .from(exibida)
+      .innerJoin(tabelaDeRevisoes, eq(tabelaDeRevisoes.id, exibida.id))
+      .where(encontrada);
+    const linhas = await this.banco
+      .select({ documento: tabelaDeDocumentos, revisao: COLUNAS_DA_REVISAO })
+      .from(exibida)
+      .innerJoin(tabelaDeRevisoes, eq(tabelaDeRevisoes.id, exibida.id))
+      .innerJoin(tabelaDeDocumentos, eq(tabelaDeDocumentos.id, tabelaDeRevisoes.documentoId))
+      .where(encontrada)
+      .orderBy(
+        sentido === "CRESCENTE" ? asc(ORDENACAO[ordem]) : desc(ORDENACAO[ordem]),
+        asc(ORDENACAO.CODIGO),
+        asc(tabelaDeDocumentos.id),
+      )
+      .limit(porPagina)
+      .offset((pagina - 1) * porPagina);
+    if (linhas.length === 0) return { total, linhas: [] };
+
+    const daPagina = linhas.map(({ documento }) => documento.id);
+    const visiveis = Map.groupBy(
+      await this.visiveis(escopo, inArray(tabelaDeDocumentos.id, daPagina)),
+      ({ documento }) => documento.id,
+    );
+    const comArquivos = await juntarArquivos(
+      this.banco,
+      linhas.map(({ revisao }) => revisao),
+    );
+    return {
+      total,
+      linhas: linhas.map(({ documento, revisao }, indice) => ({
+        documento,
+        exibida: mostrarRevisao(revisao),
+        formatos: arquivosAtuais(comArquivos[indice]).map(({ formato }) => formato),
+        visiveis: (visiveis.get(documento.id) ?? []).map(({ revisao: { numero, estado } }) => ({ numero, estado })),
+      })),
+    };
+  }
+
+  async arvore(escopo: EscopoDeVisibilidade, vaziasDe: readonly string[]): Promise<ArvoreVisivel> {
+    const contar = (estado?: EstadoDaRevisao) =>
+      sql`${countDistinct(tabelaDeDocumentos.id)} filter (where ${candidataEm(estado)})`.mapWith(Number);
+    const contagens = await this.banco
+      .select({
+        disciplinaId: tabelaDeDocumentos.disciplinaId,
+        fase: tabelaDeDocumentos.fase,
+        pastaId: tabelaDeDocumentos.pastaId,
+        todos: contar(),
+        porEstado: Object.fromEntries(ESTADOS.map((estado) => [estado, contar(estado)])) as Record<
+          EstadoDaRevisao,
+          ReturnType<typeof contar>
+        >,
+      })
+      .from(tabelaDeDocumentos)
+      .innerJoin(tabelaDeRevisoes, eq(tabelaDeRevisoes.documentoId, tabelaDeDocumentos.id))
+      .where(escopoEmSql(escopo))
+      .groupBy(tabelaDeDocumentos.disciplinaId, tabelaDeDocumentos.fase, tabelaDeDocumentos.pastaId);
+
+    const pastas = await this.semEscopo.pastas(escopo.projetoId);
+    const comDocumentos = comAscendentes(contagens, pastas);
+    return {
+      contagens,
+      pastas: pastas.filter(({ id, disciplinaId }) => comDocumentos.has(id) || vaziasDe.includes(disciplinaId)),
+    };
+  }
+
+  async abrir(escopo: EscopoDeVisibilidade, documentoId: string): Promise<DocumentoAberto | null> {
+    const visiveis = await this.doDocumento(escopo, documentoId);
+    if (visiveis.length === 0) return null;
+    const comArquivos = await juntarArquivos(
+      this.banco,
+      visiveis.map(({ revisao }) => revisao),
+    );
+    return {
+      documento: visiveis[0].documento,
+      revisoes: comArquivos.map((comVersoes) => ({
+        ...mostrarRevisao(comVersoes.revisao),
+        arquivos: arquivosAtuais(comVersoes).map(mostrarArquivo),
+      })),
+    };
+  }
+
+  async fasesDaPrancha(escopo: EscopoDeVisibilidade, chavePrancha: string): Promise<DocumentoVisivel[]> {
+    const visiveis = await this.visiveis(escopo, eq(tabelaDeDocumentos.chavePrancha, chavePrancha));
+    const porFase = Map.groupBy(visiveis, ({ documento }) => documento.fase);
+    return FASES.flatMap((fase) => {
+      const daFase = porFase.get(fase);
+      if (!daFase) return [];
+      return [{ documento: daFase[0].documento, revisoes: daFase.map(({ revisao }) => mostrarRevisao(revisao)) }];
+    });
+  }
+
+  async versoesInternas(escopo: EscopoDeVisibilidade, documentoId: string): Promise<RevisaoComVersoes[]> {
+    const visiveis = await this.doDocumento(escopo, documentoId);
+    return juntarArquivos(
+      this.banco,
+      visiveis.map(({ revisao }) => revisao),
+    );
+  }
+
+  async arquivo(escopo: EscopoDeVisibilidade, arquivoId: string): Promise<ArquivoAlcancado | null> {
+    if (!idValido(arquivoId)) return null;
+    const revisaoDele = this.banco
+      .select({ id: tabelaDeArquivos.revisaoId })
+      .from(tabelaDeArquivos)
+      .where(eq(tabelaDeArquivos.id, arquivoId));
+    const [visivel] = await this.visiveis(escopo, inArray(tabelaDeRevisoes.id, revisaoDele));
+    if (!visivel) return null;
+    const [comVersoes] = await juntarArquivos(this.banco, [visivel.revisao]);
+    return {
+      ...visivel,
+      arquivo: comVersoes.arquivos.find(({ id }) => id === arquivoId)!,
+      daVersaoAtual: arquivosAtuais(comVersoes).some(({ id }) => id === arquivoId),
+    };
+  }
+
+  async criarOuBloquear(documento: Documento): Promise<Documento> {
+    const { projetoId, fase, chavePrancha } = tabelaDeDocumentos;
+    await this.banco
+      .insert(tabelaDeDocumentos)
+      .values(documento)
+      .onConflictDoNothing({ target: [projetoId, fase, chavePrancha] });
+    const [gravado] = await this.banco
+      .select()
+      .from(tabelaDeDocumentos)
+      .where(
+        and(
+          eq(projetoId, documento.projetoId),
+          eq(fase, documento.fase),
+          eq(chavePrancha, documento.chavePrancha),
+        ),
+      )
+      .for("update");
+    return gravado;
+  }
+
+  async salvarRevisao({ projetoId }: Documento, revisao: Revisao): Promise<void> {
+    const { estado, versaoAtual, versaoDoPadrao, codigo, descricao, titulo } = revisao;
+    await this.banco
+      .insert(tabelaDeRevisoes)
+      .values({ ...revisao, projetoId })
+      .onConflictDoUpdate({
+        target: tabelaDeRevisoes.id,
+        set: { estado, versaoAtual, versaoDoPadrao, codigo, descricao, titulo },
+      });
+  }
+
+  async acrescentarArquivo({ projetoId }: Documento, arquivo: Arquivo): Promise<void> {
+    await this.banco.insert(tabelaDeArquivos).values({ ...arquivo, projetoId });
+  }
+
+  async salvarPasta(pasta: Pasta): Promise<void> {
+    const { maeId, nome, excluidaEm } = pasta;
+    const nomeComparavel = formaComparavel(nome);
+    await this.banco
+      .insert(tabelaDePastas)
+      .values({ ...pasta, nomeComparavel })
+      .onConflictDoUpdate({ target: tabelaDePastas.id, set: { maeId, nome, nomeComparavel, excluidaEm } });
+  }
+
+  async bloquearEspaco(): Promise<void> {
+    await this.banco.execute(sql`select pg_advisory_xact_lock(${TRAVA_DO_ESPACO})`);
+  }
+
+  async envioDoAutor(autorId: string, envioId: string): Promise<Envio | null> {
+    if (!idValido(envioId)) return null;
+    const [envio] = await this.banco
+      .select()
+      .from(tabelaDeEnvios)
+      .where(and(eq(tabelaDeEnvios.id, envioId), eq(tabelaDeEnvios.autorId, autorId)));
+    return envio ?? null;
+  }
+
+  async bloquearEnvio({ id }: Pick<Envio, "id">): Promise<Envio> {
+    const [envio] = await this.banco.select().from(tabelaDeEnvios).where(eq(tabelaDeEnvios.id, id)).for("update");
+    return envio;
+  }
+
+  async salvarEnvio(envio: Envio): Promise<void> {
+    const { situacao, motivoDaRecusa, arquivoId, validoAte } = envio;
+    await this.banco
+      .insert(tabelaDeEnvios)
+      .values(envio)
+      .onConflictDoUpdate({ target: tabelaDeEnvios.id, set: { situacao, motivoDaRecusa, arquivoId, validoAte } });
+  }
+
+  private readonly doDocumento = async (escopo: EscopoDeVisibilidade, documentoId: string) =>
+    idValido(documentoId) ? this.visiveis(escopo, eq(tabelaDeDocumentos.id, documentoId)) : [];
+
+  /** Cada revisão que a pessoa vê, da mais nova à mais antiga em cada documento. */
+  private readonly visiveis = (escopo: EscopoDeVisibilidade, condicao: SQL) =>
+    this.banco
+      .select({ documento: tabelaDeDocumentos, revisao: COLUNAS_DA_REVISAO })
+      .from(tabelaDeDocumentos)
+      .innerJoin(tabelaDeRevisoes, eq(tabelaDeRevisoes.documentoId, tabelaDeDocumentos.id))
+      .where(and(escopoEmSql(escopo), condicao))
+      .orderBy(desc(tabelaDeRevisoes.numero));
+}

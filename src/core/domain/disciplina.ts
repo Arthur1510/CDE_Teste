@@ -1,4 +1,4 @@
-import { conferirSaidaDaEquipe, type DivisaoDoProjeto } from "./equipe";
+import { conferirSaidaDaEquipe, motivoParaManterNaEquipe, type DivisaoDoProjeto } from "./equipe";
 import { conflito, invalido, naoEncontrado } from "./erros";
 import { lerNome } from "./nome";
 
@@ -105,11 +105,35 @@ export function conferirOrigemDaDisciplina(atual: Disciplina, origem: OrigemDaDi
   }
 }
 
+/** O código está no nome e na chave de cada prancha: com outro, as próximas revisões criariam documentos novos. */
+export const motivoParaManterCodigo = ({ nome }: Disciplina, temDocumentos: boolean): string | null =>
+  temDocumentos ? `${nome} já tem documentos enviados, e o código faz parte do nome deles.` : null;
+
+export const motivoParaNaoExcluirDisciplina = (
+  disciplina: Disciplina,
+  divisao: DivisaoDoProjeto,
+  temDocumentos: boolean,
+): string | null =>
+  temDocumentos
+    ? `${disciplina.nome} já tem documentos enviados e não pode ser excluída.`
+    : motivoParaManterNaEquipe(disciplina, divisao);
+
+/** `temDocumentos` precisa ter sido lido depois de `IProjetoRepository.bloquear`, também ao editar. */
+export function conferirExclusaoDaDisciplina(
+  disciplina: Disciplina,
+  divisao: DivisaoDoProjeto,
+  temDocumentos: boolean,
+): void {
+  const motivo = motivoParaNaoExcluirDisciplina(disciplina, divisao, temDocumentos);
+  if (motivo) throw conflito(motivo);
+}
+
 /** O código repetido só é recusado ao gravar, pelo banco. */
 export function editarDisciplina(
   disciplina: Disciplina,
   dados: DisciplinaInformada,
   divisao: DivisaoDoProjeto,
+  temDocumentos = false,
 ): Disciplina {
   const editada = {
     ...disciplina,
@@ -117,6 +141,8 @@ export function editarDisciplina(
     nome: lerNome(dados.nome),
     equipeId: lerEquipe(dados.equipeId, divisao.equipesDoProjeto),
   };
+  const motivo = editada.codigo === disciplina.codigo ? null : motivoParaManterCodigo(disciplina, temDocumentos);
+  if (motivo) throw conflito(motivo, "codigo");
   if (editada.equipeId !== disciplina.equipeId) conferirSaidaDaEquipe(disciplina, divisao, "equipeId");
   return editada;
 }

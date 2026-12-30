@@ -6,6 +6,7 @@ import { z } from "zod";
 import { actionAutenticada } from "@/app/_servidor/criar-action";
 import type { ResultadoDaAction } from "@/core/domain/erros";
 import { abrirProjeto, listarPessoas } from "@/core/use-cases/abrir-projeto";
+import { FORMATOS_INICIAIS } from "@/core/domain/formato";
 import { PADRAO_INICIAL } from "@/core/domain/padrao-nomenclatura";
 import { concederAdministrador } from "@/core/use-cases/conceder-administrador";
 import { listarMeusProjetos } from "@/core/use-cases/listar-meus-projetos";
@@ -13,7 +14,10 @@ import type { IUnitOfWork } from "@/core/ports/unit-of-work";
 import { criarContainer, encerrarContainer } from "@/infra/container";
 import { ContasEmArquivo } from "@/infra/local/contas-em-arquivo";
 import { SENHA_DE_TESTE } from "@/infra/local/usuarios-de-teste";
+import { iniciarEnvio } from "@/core/use-cases/iniciar-envio";
 import { AGORA, criarCenario, type Cenario, type MontagemDeProjeto } from "../apoio/cenario";
+import { arquivoCom } from "../apoio/envio";
+import { gravarDocumento } from "./apoio/documentos";
 import { abrirNavegador } from "./apoio/navegador";
 import { terminarOQueFicouParaDepois, usarNavegador } from "./apoio/next-de-teste";
 import { provedorLocal } from "./apoio/provedores-de-auth";
@@ -44,6 +48,10 @@ const SEM_PROJETO = [
 
 /** Tudo existe no projeto: a entrada só falha por causa de quem a envia. */
 interface Alvo {
+  /** De um projetista do projeto, com o arquivo já no armazenamento. */
+  readonly envioId: string;
+  /** PDF de uma revisão publicada, que todo membro vê. */
+  readonly arquivoId: string;
   readonly id: string;
   readonly equipeId: string;
   readonly equipeVaziaId: string;
@@ -58,8 +66,8 @@ interface Alvo {
 const CONFIGURACOES = "app/(sessao)/p/[projetoId]/configuracoes/actions.ts";
 
 /**
- * Todas as demais: uma entrada válida para o projeto recebido. Toda action nova precisa entrar em uma das
- * três listas, ou o teste falha. Na ordem em que podem ser executadas uma depois da outra.
+ * Todas as demais, menos as de envio e de documentos: uma entrada válida para o projeto recebido. Toda action nova
+ * precisa entrar em uma das cinco listas, ou o teste falha. Na ordem em que podem ser executadas uma depois da outra.
  */
 const DE_PROJETO: Record<string, (alvo: Alvo) => unknown> = {
   [`${CONFIGURACOES}#alterarProjeto`]: ({ id }) => ({ projetoId: id, nome: "Outro nome" }),
@@ -116,7 +124,31 @@ const DE_PROJETO: Record<string, (alvo: Alvo) => unknown> = {
     disciplinaId: disciplinaDaEquipe,
   }),
   [`${CONFIGURACOES}#testarNome`]: ({ id }) => ({ projetoId: id, nome: "planta.pdf" }),
+  ["app/(sessao)/p/[projetoId]/configuracoes/projeto/actions.ts#definirFormatos"]: ({ id }) => ({
+    projetoId: id,
+    formatos: ["PDF"],
+    origem: FORMATOS_INICIAIS,
+  }),
 };
+
+const ENVIAR = "app/(sessao)/p/[projetoId]/enviar/actions.ts";
+const ARQUIVO = arquivoCom("RIA-EST-EX-PL-F001-R00.pdf");
+
+/** Ao contrário das de `DE_PROJETO`, são do projetista, e não da coordenação. */
+const DE_ENVIO: Record<string, (alvo: Alvo) => unknown> = {
+  [`${ENVIAR}#conferirLote`]: ({ id }) => ({ projetoId: id, arquivos: [{ nome: ARQUIVO.nome, tamanho: ARQUIVO.tamanho }] }),
+  [`${ENVIAR}#iniciarEnvio`]: ({ id }) => ({ projetoId: id, arquivo: ARQUIVO }),
+  [`${ENVIAR}#confirmarEnvio`]: ({ envioId }) => ({ envioId }),
+};
+
+const DOCUMENTOS = "app/(sessao)/p/[projetoId]/documentos/actions.ts";
+
+/** De qualquer membro que veja o arquivo. */
+const DE_DOCUMENTOS: Record<string, (alvo: Alvo) => unknown> = {
+  [`${DOCUMENTOS}#baixarArquivo`]: ({ id, arquivoId }) => ({ projetoId: id, arquivoId }),
+  [`${DOCUMENTOS}#abrirPrancha`]: ({ id, arquivoId }) => ({ projetoId: id, arquivoId }),
+};
+const COM_PROJETO = { ...DE_PROJETO, ...DE_ENVIO, ...DE_DOCUMENTOS };
 
 let provedor: Awaited<ReturnType<typeof provedorLocal>>;
 let actions: Map<string, Action>;
@@ -158,7 +190,7 @@ async function entrarComoAlguem() {
 
 describe("todas as actions (C39)", () => {
   it("cada uma está em exatamente uma das listas deste arquivo", () => {
-    expect([...PUBLICAS, ...SEM_PROJETO, ...Object.keys(DE_PROJETO)].sort()).toEqual([...actions.keys()].sort());
+    expect([...PUBLICAS, ...SEM_PROJETO, ...Object.keys(COM_PROJETO)].sort()).toEqual([...actions.keys()].sort());
   });
 
   it("sem sessão, ou com uma sessão inválida, as que não são públicas devolvem NAO_AUTENTICADO", async () => {
@@ -168,7 +200,7 @@ describe("todas as actions (C39)", () => {
     for (const [nome, action] of actions) {
       if (PUBLICAS.includes(nome)) continue;
       for (const navegador of [abrirNavegador(), adulterado]) {
-        for (const entrada of [undefined, {}, DE_PROJETO[nome]?.(projeto)]) {
+        for (const entrada of [undefined, {}, COM_PROJETO[nome]?.(projeto)]) {
           usarNavegador(navegador);
           expect(codigoDe(await action(entrada)), nome).toBe("NAO_AUTENTICADO");
         }
@@ -188,14 +220,14 @@ describe("todas as actions (C39)", () => {
   const NAO_ENCONTRADO = { ok: false, erro: { codigo: "NAO_ENCONTRADO", mensagem: "Não encontrado." } };
 
   it("sobre projeto alheio, as de projeto respondem o mesmo que sobre um inexistente", async () => {
-    const { alvo } = await montarAlvo("RIA");
+    const { alvo } = await montarAlvoComEnvio("RIA");
     // Leitura também: nenhuma das actions de hoje é só de consulta.
     const exemplo = actionAutenticada(z.object({ projetoId: z.string() }), (dados, sessao) =>
       abrirProjeto(sessao, dados),
     ) as Action;
     expect(await respostas(exemplo, ({ id }) => ({ projetoId: id }), alvo)).toEqual(Array(3).fill(NAO_ENCONTRADO));
 
-    for (const [nome, entrada] of Object.entries(DE_PROJETO)) {
+    for (const [nome, entrada] of Object.entries(COM_PROJETO)) {
       expect(await respostas(actions.get(nome)!, entrada, alvo), nome).toEqual(Array(3).fill(NAO_ENCONTRADO));
     }
   });
@@ -203,6 +235,8 @@ describe("todas as actions (C39)", () => {
 
 const alvoInexistente = (id: string): Alvo => ({
   id,
+  envioId: id,
+  arquivoId: id,
   equipeId: randomUUID(),
   equipeVaziaId: randomUUID(),
   disciplinaDaEquipe: randomUUID(),
@@ -222,6 +256,8 @@ async function montarAlvo(codigo: string): Promise<{ alvo: Alvo; projeto: Montag
     projeto,
     alvo: {
       id: projeto.id,
+      envioId: randomUUID(),
+      arquivoId: randomUUID(),
       equipeId: equipe.id,
       equipeVaziaId: vazia.id,
       disciplinaDaEquipe: projeto.disciplinas.EST,
@@ -233,21 +269,38 @@ async function montarAlvo(codigo: string): Promise<{ alvo: Alvo; projeto: Montag
   };
 }
 
+const gravarPdf = async (alvo: Alvo, autorId: string, estado: "WIP" | "PUBLICADO") => {
+  const dados = { projetoId: alvo.id, disciplinaId: alvo.disciplinaDaEquipe, chavePrancha: `EST-${estado}`, autorId };
+  return (await gravarDocumento(unitOfWork, { ...dados, revisoes: [{ estado }] })).arquivos[0].id;
+};
+
+/**
+ * Com um arquivo publicado e um envio de outra pessoa a confirmar. O código do projeto precisa ser o de `ARQUIVO`.
+ */
+async function montarAlvoComEnvio(codigo: string) {
+  const { alvo, projeto } = await montarAlvo(codigo);
+  const autor = await cenario.membro(projeto, `autor-${codigo.toLowerCase()}`, "PROJETISTA", alvo.equipeId);
+  const container = await criarContainer(abrirNavegador().requisicao);
+  const dados = { projetoId: projeto.id, arquivo: ARQUIVO };
+  const { envioId } = await iniciarEnvio({ ...container, ...autor.em() }, dados);
+  return { alvo: { ...alvo, envioId, arquivoId: await gravarPdf(alvo, autor.usuario.id, "PUBLICADO") }, projeto };
+}
+
 /** Tudo o que as actions de configuração alteram. */
 const fotografar = (projeto: MontagemDeProjeto) =>
   Promise.all([abrirProjeto(projeto.coordenador.em(), { projetoId: projeto.id }), listarPessoas(projeto.coordenador.em(), projeto.id)]);
 
-describe("actions de projeto por papel (C40)", () => {
-  async function entrarComo(papel: string, projeto: MontagemDeProjeto, equipeId: string | null = null) {
-    const { token } = await cenario.convidar(projeto, provedor.emailNovo(), papel, equipeId);
-    const navegador = usarNavegador();
-    expect(await chamar("criarContaDoConvite", { token, nome: papel, senha: SENHA })).toMatchObject({ ok: true });
-    return navegador;
-  }
+async function entrarNoProjeto(papel: string, projeto: MontagemDeProjeto, equipeId: string | null = null) {
+  const { token } = await cenario.convidar(projeto, provedor.emailNovo(), papel, equipeId);
+  const navegador = usarNavegador();
+  expect(await chamar("criarContaDoConvite", { token, nome: papel, senha: SENHA })).toMatchObject({ ok: true });
+  return navegador;
+}
 
+describe("actions de projeto por papel (C40)", () => {
   it.each(["PROJETISTA", "OBRA", "LEITOR"])("%s recebe NEGADO em todas, e nada é gravado", async (papel) => {
     const { alvo, projeto } = await montarAlvo(papel.slice(0, 6));
-    const navegador = await entrarComo(papel, projeto, papel === "PROJETISTA" ? alvo.equipeId : null);
+    const navegador = await entrarNoProjeto(papel, projeto, papel === "PROJETISTA" ? alvo.equipeId : null);
     const antes = await fotografar(projeto);
     for (const [nome, entrada] of Object.entries(DE_PROJETO)) {
       usarNavegador(navegador);
@@ -258,7 +311,7 @@ describe("actions de projeto por papel (C40)", () => {
 
   it("as mesmas entradas, enviadas pelo coordenador, são aceitas e não devolvem dados internos", async () => {
     const { alvo, projeto } = await montarAlvo("COORD");
-    const navegador = await entrarComo("COORDENADOR", projeto);
+    const navegador = await entrarNoProjeto("COORDENADOR", projeto);
     const links = [];
     for (const [nome, entrada] of Object.entries(DE_PROJETO)) {
       usarNavegador(navegador);
@@ -285,7 +338,7 @@ describe("actions de projeto por papel (C40)", () => {
 
   it("quem não é administrador recebe NEGADO ao criar projeto, e ele não é criado", async () => {
     const { projeto } = await montarAlvo("CRIAR");
-    const navegador = await entrarComo("COORDENADOR", projeto);
+    const navegador = await entrarNoProjeto("COORDENADOR", projeto);
     const criar = actions.get("app/(sessao)/projetos/actions.ts#criarProjeto")!;
     usarNavegador(navegador);
     const dados = { codigo: "NEGADO", nome: "Negado", emailDoCoordenador: "ana@exemplo.com" };
@@ -293,6 +346,82 @@ describe("actions de projeto por papel (C40)", () => {
 
     const { projetos } = await listarMeusProjetos((await cenario.administrador()).em());
     expect(projetos.map((item) => item.projeto.codigo)).not.toContain("NEGADO");
+  });
+});
+
+describe("actions de envio (C52, C56)", () => {
+  const chamarDeEnvio = (nome: string, entrada: unknown) => actions.get(`${ENVIAR}#${nome}`)!(entrada);
+
+  it("fora do projetista da equipe, conferir e iniciar são NEGADO, e o envio alheio não existe", async () => {
+    const { alvo, projeto } = await montarAlvo("ENVIO");
+    const nome = "ENVIO-EST-EX-PL-F001-R00.pdf";
+    const autor = await entrarNoProjeto("PROJETISTA", projeto, alvo.equipeId);
+    usarNavegador(autor);
+    const iniciado = await chamarDeEnvio("iniciarEnvio", { projetoId: alvo.id, arquivo: arquivoCom(nome) });
+    expect(iniciado).toMatchObject({ ok: true, dados: { url: expect.stringContaining("/pendentes/") } });
+    const { envioId } = (iniciado as { dados: { envioId: string } }).dados;
+
+    for (const papel of ["COORDENADOR", "OBRA", "LEITOR"]) {
+      usarNavegador(await entrarNoProjeto(papel, projeto));
+      expect(codigoDe(await chamarDeEnvio("conferirLote", { projetoId: alvo.id, arquivos: [{ nome, tamanho: 1 }] })), papel).toBe("NEGADO");
+      expect(codigoDe(await chamarDeEnvio("iniciarEnvio", { projetoId: alvo.id, arquivo: arquivoCom(nome) })), papel).toBe("NEGADO");
+      expect(codigoDe(await chamarDeEnvio("confirmarEnvio", { envioId })), papel).toBe("NAO_ENCONTRADO");
+    }
+
+    // De quem o iniciou, ele existe: só falta o arquivo.
+    usarNavegador(autor);
+    expect(await chamarDeEnvio("confirmarEnvio", { envioId })).toMatchObject({
+      ok: false,
+      erro: { codigo: "CONFLITO", mensagem: expect.stringContaining("não chegou") },
+    });
+  });
+
+  it("lote, textos e quantidade de campos acima do limite são recusados antes do caso de uso", async () => {
+    await entrarComoAlguem();
+    const lote = (arquivos: unknown) => chamarDeEnvio("conferirLote", { projetoId: randomUUID(), arquivos });
+    const valido = { nome: "a.pdf", tamanho: 1 };
+    const campos = (quantidade: number) => Object.fromEntries(Array.from({ length: quantidade }, (_, indice) => [`EXTRA:${indice}`, "A"]));
+    expect(codigoDe(await lote([valido]))).toBe("NAO_ENCONTRADO");
+    for (const arquivos of [
+      Array(201).fill(valido),
+      [{ ...valido, nome: "a".repeat(1_001) }],
+      [{ ...valido, titulo: "a".repeat(1_001) }],
+      [{ ...valido, tamanho: "1" }],
+      [{ ...valido, correcoes: { FASE: "a".repeat(1_001) } }],
+      [{ ...valido, correcoes: campos(31) }],
+    ]) {
+      expect(codigoDe(await lote(arquivos))).toBe("INVALIDO");
+    }
+  });
+});
+
+describe("actions de documentos (C52, C53, C55)", () => {
+  const chamarTodas = async (navegador: ReturnType<typeof abrirNavegador>, alvo: Alvo) => {
+    const respostas = [];
+    for (const [nome, entrada] of Object.entries(DE_DOCUMENTOS)) {
+      usarNavegador(navegador);
+      respostas.push(await actions.get(nome)!(entrada(alvo)));
+    }
+    return respostas;
+  };
+  const NAO_ENCONTRADO = { ok: false, erro: { codigo: "NAO_ENCONTRADO", mensagem: "Não encontrado." } };
+
+  it("cada papel recebe só a URL do que vê; o WIP oculto e o projeto de fora são inexistentes", async () => {
+    const { alvo, projeto } = await montarAlvo("DOCS");
+    const autorId = projeto.coordenador.usuario.id;
+    const publicado = { ...alvo, arquivoId: await gravarPdf(alvo, autorId, "PUBLICADO") };
+    const emWip = { ...alvo, arquivoId: await gravarPdf(alvo, autorId, "WIP") };
+    const soAUrl = { ok: true, dados: { url: expect.stringMatching(/^http:\/\/127\.0\.0\.1:\d+\/projetos\//) } };
+
+    for (const [papel, veWip] of [["COORDENADOR", true], ["PROJETISTA", true], ["OBRA", false], ["LEITOR", false]] as const) {
+      const navegador = await entrarNoProjeto(papel, projeto, papel === "PROJETISTA" ? alvo.equipeId : null);
+      expect(await chamarTodas(navegador, publicado), papel).toEqual([soAUrl, soAUrl]);
+      expect(await chamarTodas(navegador, emWip), papel).toEqual(Array(2).fill(veWip ? soAUrl : NAO_ENCONTRADO));
+    }
+
+    const { email, navegador } = await entrarComoAlguem();
+    await concederAdministrador({ unitOfWork, agora: AGORA }, email);
+    expect(await chamarTodas(navegador, publicado)).toEqual([NAO_ENCONTRADO, NAO_ENCONTRADO]);
   });
 });
 
@@ -325,7 +454,7 @@ describe("caracteres que o banco não aceita", () => {
     };
     const entradas: Record<string, unknown> = {
       ...Object.fromEntries(Object.entries(conta).map(([nome, entrada]) => [`app/(conta)/actions.ts#${nome}`, entrada])),
-      ...Object.fromEntries(Object.entries(DE_PROJETO).map(([nome, entrada]) => [nome, entrada(alvo)])),
+      ...Object.fromEntries(Object.entries(COM_PROJETO).map(([nome, entrada]) => [nome, entrada(alvo)])),
       "app/(sessao)/perfil/actions.ts#alterarPerfil": { nome: "Ana" },
       "app/(sessao)/perfil/actions.ts#alterarSenha": { senhaAtual: SENHA, novaSenha: "curta" },
       "app/(sessao)/projetos/actions.ts#criarProjeto": { codigo: "NUL3", nome: "Obra", emailDoCoordenador: email },

@@ -14,25 +14,31 @@ const TELA_LARGA = "(min-width: 1024px)";
 interface Propriedades {
   readonly titulo: string;
   readonly aoFechar: () => void;
+  /** Fica à vista enquanto o resto rola. */
+  readonly topo?: ReactNode;
   readonly children: ReactNode;
 }
 
-/** Ao lado da lista; em telas estreitas, por cima dela. Fecha com Esc e devolve o foco a quem o abriu. */
+/**
+ * Ao lado da lista; em telas estreitas, por cima dela. Fecha com Esc e devolve o foco a quem o abriu. O servidor não sabe
+ * a largura e desenha o fixo, que o CSS esconde nas estreitas até o navegador trocá-lo.
+ */
 export function InspectorPanel(propriedades: Propriedades) {
   return useConsultaDeMidia(TELA_LARGA) ? <PainelFixo {...propriedades} /> : <PainelSobreposto {...propriedades} />;
 }
 
 const TITULO = "min-w-0 pt-1.5 text-lg font-bold outline-none wrap-anywhere";
+const TOPO = "grid shrink-0 grid-cols-1 gap-3 px-4 pb-3 lg:px-5";
 const CORPO = "grid grid-cols-1 content-start gap-4 overflow-auto px-4 pt-1 pb-6 lg:px-5 lg:pb-5";
 
-function PainelFixo({ titulo, aoFechar, children }: Propriedades) {
+function PainelFixo({ titulo, aoFechar, topo, children }: Propriedades) {
   const id = useId();
   const cabecalho = useFocoEmprestado<HTMLHeadingElement>();
   return (
     <aside
       aria-labelledby={id}
       onKeyDown={(evento) => evento.key === "Escape" && aoFechar()}
-      className={cn(SUPERFICIE, "flex max-h-full w-90 shrink-0 flex-col amplo:w-105")}
+      className={cn(SUPERFICIE, "flex max-h-full w-90 shrink-0 flex-col max-lg:hidden amplo:w-105")}
     >
       <div className="flex items-start justify-between gap-2 pt-4 pr-3 pb-2 pl-5">
         <h2 id={id} ref={cabecalho} tabIndex={-1} className={TITULO}>
@@ -42,12 +48,13 @@ function PainelFixo({ titulo, aoFechar, children }: Propriedades) {
           <X />
         </Button>
       </div>
+      {topo && <div className={TOPO}>{topo}</div>}
       <div className={CORPO}>{children}</div>
     </aside>
   );
 }
 
-function PainelSobreposto({ titulo, aoFechar, children }: Propriedades) {
+function PainelSobreposto({ titulo, aoFechar, topo, children }: Propriedades) {
   return (
     <Sheet open onOpenChange={(aberto) => !aberto && aoFechar()}>
       <SheetContent
@@ -60,6 +67,7 @@ function PainelSobreposto({ titulo, aoFechar, children }: Propriedades) {
             <X />
           </Button>
         </div>
+        {topo && <div className={TOPO}>{topo}</div>}
         <div className={CORPO}>{children}</div>
       </SheetContent>
     </Sheet>

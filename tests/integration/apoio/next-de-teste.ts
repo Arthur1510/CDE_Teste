@@ -8,6 +8,7 @@ const depois: Promise<unknown>[] = [];
 export const nextHeaders = {
   headers: async () => new Headers({ host: "localhost:3000" }),
   cookies: async () => ({
+    get: (nome: string) => atual.requisicao.cookies.ler().find(({ name }) => name === nome),
     getAll: () => atual.requisicao.cookies.ler(),
     set: (name: string, value: string, options: CookieGravado["options"]) =>
       atual.requisicao.cookies.gravar([{ name, value, options }]),

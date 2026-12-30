@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { LimitesDeArquivos } from "@/core/domain/envio";
 
 const comum = {
   CONVITE_VALIDADE_DIAS: z.coerce.number().int().min(1).max(365).default(7),
@@ -47,6 +48,34 @@ function conferir<T>(schema: z.ZodType<T>, preenchidas: Ambiente): T {
   // Só o nome da variável: as mensagens do Zod podem mudar e passar a citar o valor recebido.
   const variaveis = [...new Set(resultado.error.issues.map((issue) => issue.path.join(".")))];
   throw new ConfiguracaoInvalida(`Variável ausente ou com valor não reconhecido: ${variaveis.join(", ")}.`);
+}
+
+const MEGABYTE = 1024 ** 2;
+/** Decimal, o menor dos dois sentidos: o R2 cobra o que passar de 10 GB, e na dúvida é melhor parar antes. */
+const GIGABYTE = 1000 ** 3;
+
+const arquivosSchema = z.object({
+  ARQUIVO_TAMANHO_MAXIMO_MB: z.coerce.number().int().min(1).max(5_000).default(500),
+  ARQUIVOS_ESPACO_TOTAL_GB: z.coerce.number().int().min(1).max(100_000).default(10),
+  APP_LOCAL_PORTA_ARQUIVOS: z.coerce.number().int().min(1).max(65_535).default(3900),
+});
+
+export interface ConfigDeArquivos {
+  readonly limites: LimitesDeArquivos;
+  /** A do servidor de arquivos do modo local. */
+  readonly portaLocal: number;
+}
+
+/** Tem valores padrão em todos os modos. As credenciais do R2 entrarão aqui (F02, Estágio 6). */
+export function lerConfigDeArquivos(ambiente: Ambiente): ConfigDeArquivos {
+  const valores = conferir(arquivosSchema, somentePreenchidas(ambiente));
+  return {
+    limites: {
+      tamanhoMaximo: valores.ARQUIVO_TAMANHO_MAXIMO_MB * MEGABYTE,
+      espacoTotal: valores.ARQUIVOS_ESPACO_TOTAL_GB * GIGABYTE,
+    },
+    portaLocal: valores.APP_LOCAL_PORTA_ARQUIVOS,
+  };
 }
 
 /** À parte de `lerConfig`: a aplicação não migra o banco da nuvem e não deve receber esta conexão. */

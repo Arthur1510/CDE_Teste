@@ -272,7 +272,7 @@ A herança de formatos entre versões não duplica linhas: o arquivo atual de ca
 ## 8. Riscos e Pontos de Atenção
 
 - **É a maior feature do MVP.** O plano a divide em duas entregas, com um PR cada.
-- **PDF.js ainda não foi testado no celular.** Por decisão de 2026-12-29, o teste no Android e no iPhone fica para depois, mas antes da etapa 4c. Se falhar, parar e rever a decisão 6; os Estágios 1 a 3 não dependem dela.
+- **PDF.js ainda não foi testado no celular.** Por decisão de 2026-12-29, o teste em aparelhos Android e iPhone foi adiado, sem data, e não impede a etapa 4c nem a entrega. O botão de baixar fica sempre à mão. Se um teste futuro falhar, rever a decisão 6.
 - **Prova no computador, aprovada em 2026-12-29:** PDF.js 6.5.438, *build* legado, no Chromium sem interface, com duas revisões de uma prancha A0 real (1,3 MB e mais de 700 mil operações de desenho cada).
   - Abre em 1,5 a 3 s. Depois do zoom, fica nítida em 1 a 2,5 s, e a página segue respondendo.
   - A marca em fração da página fica no lugar de 100% a 800%, nos quatro giros e em PDF que já vem girado. Ela precisa ser posicionada em porcentagem do elemento da página, cujo tamanho o PDF.js arredonda, e recolocada a cada redesenho, que a remove.

@@ -10,14 +10,18 @@ export interface Aba {
 }
 
 /**
- * Em telas estreitas as abas rolam, e a atual poderia começar fora da vista. O respiro no fim compensa a
+ * Em telas estreitas as abas rolam, e a atual poderia ficar fora da vista, também ao estreitar a janela. O respiro no fim compensa a
  * rolagem, que só para em pixels inteiros e cortaria uma fração da última.
  */
 export function Abas({ rotulo, abas }: { rotulo: string; abas: readonly Aba[] }) {
   const navegacao = useRef<HTMLElement>(null);
   const atual = abas.find((aba) => aba.atual)?.endereco;
   useEffect(() => {
-    navegacao.current?.querySelector("[aria-current]")?.scrollIntoView({ inline: "center", block: "nearest" });
+    const aoMudarDeLargura = new ResizeObserver(([{ target }]) =>
+      target.querySelector("[aria-current]")?.scrollIntoView({ inline: "center", block: "nearest" }),
+    );
+    aoMudarDeLargura.observe(navegacao.current!);
+    return () => aoMudarDeLargura.disconnect();
   }, [atual]);
 
   return (

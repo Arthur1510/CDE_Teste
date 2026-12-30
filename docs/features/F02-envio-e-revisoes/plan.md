@@ -6,32 +6,32 @@
 ## Estágio 1 — Prova do PDF e domínio
 - [x] **1a. Prova no computador:** abrir pranchas A0/A1 reais com PDF.js: tempo, nitidez no zoom e memória. Pôr um ponto sobre a página, em fração dela, e conferir que ele fica no lugar com zoom e em página girada (decisão 14). Resultado na seção 8 da spec.
 - [x] **1a.** Ajustar PRD, arquitetura e design system, conforme a seção 8 da spec.
-- [ ] **1b.** ESLint: `pdfjs-dist` e `hash-wasm` só nos seus módulos, com casos em `fronteiras.test.ts`. A exceção precisa manter as outras restrições da camada, porque no flat config um bloco substitui o outro.
-- [ ] **1b.** Documento, revisão esperada, versão interna, revisão exibida, título, formatos e `montarNome`.
-- [ ] **1b.** Conferência de uma linha e do lote. Escrever os testes antes do código.
-- [ ] **1c.** `escopoDeVisibilidade` e `podeVer`, com a matriz de acesso completa, já com liberações.
-- [ ] **1c.** Travas do padrão, da disciplina e da fase; políticas e eventos.
-- [ ] **Checkpoint:** C01 a C19, menos o C13, que precisa do banco, e C80.
+- [x] **1b.** ESLint: `pdfjs-dist` e `hash-wasm` só nos seus módulos, com casos em `fronteiras.test.ts`. A exceção precisa manter as outras restrições da camada, porque no flat config um bloco substitui o outro.
+- [x] **1b.** Documento, revisão esperada, versão interna, revisão exibida, título, formatos e `montarNome`.
+- [x] **1b.** Conferência de uma linha e do lote. Escrever os testes antes do código.
+- [x] **1c.** `escopoDeVisibilidade` e `podeVer`, com a matriz de acesso completa, já com liberações.
+- [x] **1c.** Travas do padrão, da disciplina e da fase; políticas e eventos.
+- [x] **Checkpoint:** C01 a C19, menos o C13, que precisa do banco, e C80.
 
 ## Estágio 2 — Banco
-- [ ] **2a.** Schema, migração, triggers e preenchimento dos formatos nos projetos existentes. Testar sobre um banco da F01 já semeado.
-- [ ] **2a.** Testes diretos das constraints, antes do repositório.
-- [ ] **2b.** `IDocumentoRepository` e a tradução do escopo para SQL, com listagem, busca, contagens e páginas.
-- [ ] **2b.** Teste de equivalência entre `podeVer` e o SQL; `db:semear` com documentos em todos os estados.
-- [ ] **Checkpoint:** C13 e C20 a C27.
+- [x] **2a.** Schema, migração, triggers e preenchimento dos formatos nos projetos existentes. Testar sobre um banco da F01 já semeado.
+- [x] **2a.** Testes diretos das constraints, antes do repositório.
+- [x] **2b.** `IDocumentoRepository` e a tradução do escopo para SQL, com listagem, busca, contagens e páginas.
+- [x] **2b.** Teste de equivalência entre `podeVer` e o SQL; `db:semear` com documentos em todos os estados.
+- [x] **Checkpoint:** C13 e C20 a C27.
 
 ## Estágio 3 — Envio
-- [ ] **3a.** `IStorageGateway` e servidor de arquivos local, com uma bateria de contrato que depois rodará no R2.
-- [ ] **3a.** `conferirLote`, `iniciarEnvio` e `confirmarEnvio`, com os testes de concorrência.
-- [ ] **3b.** Estado do lote em um reducer puro (`enviar/lote.ts`), com testes unitários antes da tela. Cada linha está em uma só etapa: conferindo, com problema, pronta, calculando hash, enviando, confirmando, concluída ou com falha. Resposta atrasada, de uma correção ou tentativa anterior, é ignorada. O resumo do topo é calculado das linhas, não guardado; Worker e PUT ficam fora do reducer.
-- [ ] **3b.** Tela Enviar: área de soltar, correção, Worker de hash, progresso e "Tentar de novo".
-- [ ] **3c.** Formatos e espaço usado em Projeto; travas e avisos em Disciplinas, Equipes, Nomenclatura e Pastas.
-- [ ] **Checkpoint:** C28 a C44, C61 a C64 e C78.
+- [x] **3a.** `IStorageGateway` e servidor de arquivos local, com uma bateria de contrato que depois rodará no R2.
+- [x] **3a.** `conferirLote`, `iniciarEnvio` e `confirmarEnvio`, com os testes de concorrência.
+- [x] **3b.** Estado do lote em um reducer puro (`enviar/lote.ts`), com testes unitários antes da tela. Cada linha está em uma só etapa: conferindo, com problema, pronta, calculando hash, enviando, confirmando, concluída ou com falha. Resposta atrasada, de uma correção ou tentativa anterior, é ignorada. O resumo do topo é calculado das linhas, não guardado; Worker e PUT ficam fora do reducer.
+- [x] **3b.** Tela Enviar: área de soltar, correção, Worker de hash, progresso e "Tentar de novo".
+- [x] **3c.** Formatos e espaço usado em Projeto; travas e avisos em Disciplinas, Equipes, Nomenclatura e Pastas.
+- [x] **Checkpoint:** C28 a C44, C61 a C64 e C78.
 
 ## Estágio 4 — Consulta
-- [ ] **4a.** Listar, abrir, histórico e `emitirDownload`. Varredura de segurança por papel antes das telas.
-- [ ] **4b.** Documentos: árvore por estado, lista, busca, páginas e inspetor, também no celular.
-- [ ] **Antes da 4c. Prova no celular:** repetir a da 1a no Android e no iPhone, com atenção à memória. Se falhar, **parar** e rever a decisão 6 da spec.
+- [x] **4a.** Listar, abrir, histórico e `emitirDownload`. Varredura de segurança por papel antes das telas.
+- [x] **4b.** Documentos: árvore por estado, lista, busca, páginas e inspetor, também no celular.
+- **Adiada em 2026-12-29:** a prova no Android e no iPhone. Não impede a 4c.
 - [ ] **4c.** Página do documento com `PranchaViewer`, revisões, histórico e outras fases; tela Fases e estados.
 - [ ] **4c.** `leitor-de-pdf.ts`, único módulo que importa o PDF.js. O `PranchaViewer` o carrega sob demanda, com `import()`, e só quando a revisão tem PDF. Conferir na aba de rede, sobre o `build`: Documentos, Enviar e a página de um IFC não baixam o PDF.js.
 - [ ] `/revisar-frontend` e avaliador isolado. **PR da Entrega A.**

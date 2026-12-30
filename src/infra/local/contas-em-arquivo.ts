@@ -30,7 +30,7 @@ const processo = globalThis as typeof globalThis & { [CHAVE]?: Map<string, Promi
 const filas = (processo[CHAVE] ??= new Map());
 
 /** Um antivírus com o arquivo aberto impede a troca por alguns instantes. */
-async function trocar(origem: string, destino: string, tentativa = 1): Promise<void> {
+export async function trocar(origem: string, destino: string, tentativa = 1): Promise<void> {
   try {
     await rename(origem, destino);
   } catch (erro) {

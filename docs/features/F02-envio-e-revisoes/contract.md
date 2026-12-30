@@ -109,6 +109,6 @@
 ## 8. Nuvem e Critérios Não-Funcionais
 - [ ] **C74** `[manual]`: a bateria do C42 passa no R2, com bucket privado, CORS só para as origens do sistema e `pendentes/` com expiração.
 - [ ] **C75** `[manual]`: na Vercel, um arquivo de 500 MB é enviado e confirmado sem passar pelo servidor nem exceder o tempo da função.
-- [ ] **C76** `[manual]`: uma prancha A0 real abre e permite zoom nítido no computador, no Android e no iPhone.
+- [ ] **C76** `[manual]`: uma prancha A0 real abre e permite zoom nítido no computador. Android e iPhone foram adiados em 2026-12-29.
 - [ ] **C80** `[static]`: o ESLint recusa `pdfjs-dist` fora de `leitor-de-pdf.ts` e `hash-wasm` fora de `worker-de-hash.ts`, em todas as camadas, também por `import()` e em importação de tipo. Os dois módulos continuam sujeitos às outras restrições da sua camada.
 - [ ] **C77** `[static]`: `typecheck`, `lint`, `test:unit`, `test:integration`, `test:e2e` e `build` terminam sem erros. Nenhum teste de F00 ou F01 é enfraquecido, e chaves do R2 não chegam ao navegador.

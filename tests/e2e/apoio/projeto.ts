@@ -96,3 +96,17 @@ export async function convidarPelaTela(
   await page.getByRole("button", { name: "Fechar" }).click();
   return link;
 }
+
+/** Projeto próprio do teste, com um projetista da Arquitetura e da Estrutura, na sessão dele. */
+export async function projetoComProjetista(browser: Browser) {
+  const projeto = await projetoComCoordenador(browser);
+  const { coordenador, nome, em } = projeto;
+  await coordenador.goto(em("configuracoes/equipes"));
+  await criarEquipePelaTela(coordenador, "Projetos", ["Arquitetura", "Estrutura"]);
+  await coordenador.goto(em("configuracoes/membros"));
+  const link = await convidarPelaTela(coordenador, { email: emailNovo(), papel: "Projetista", equipe: "Projetos" });
+  const projetista = await outraPessoa(browser);
+  await criarContaPeloLink(projetista, link!, "Pedro Projetista");
+  await abrirDaLista(projetista, nome);
+  return { ...projeto, projetista };
+}

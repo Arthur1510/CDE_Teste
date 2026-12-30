@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "cn";
-import { CircleCheck, CircleX, TriangleAlert } from "lucide-react";
+import { CircleCheck, CircleX } from "lucide-react";
 import { useState } from "react";
 import { TituloDoCartao } from "@/components/domain/Cartao";
 import { Campo, Formulario } from "@/components/domain/Formulario";
@@ -9,6 +9,7 @@ import type { ResultadoDaAction } from "@/core/domain/erros";
 import type { DefinicaoAIdentificar, DocumentoLido } from "@/core/domain/padrao-nomenclatura";
 import type { NomeTestado } from "@/core/use-cases/testar-nome";
 import { testarNome } from "../actions";
+import { Aviso } from "../aviso";
 
 export function TesteDeNome({
   projetoId,
@@ -50,7 +51,7 @@ export function TesteDeNome({
           onChange={() => setTeste(null)}
         />
       </Formulario>
-      <div role="status">
+      <div role="status" className="empty:-mt-3">
         {leitura && (
           <Resultado leitura={leitura} comDescricao={definicao.campos.some(({ tipo }) => tipo === "DESCRICAO")} />
         )}
@@ -109,10 +110,7 @@ function Resultado({
         ))}
       </ul>
       {avisos.map((aviso) => (
-        <p key={aviso} className="flex gap-2 rounded-lg bg-status-wip-bg px-3 py-2 text-status-wip-fg">
-          <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
-          {aviso}
-        </p>
+        <Aviso key={aviso}>{aviso}</Aviso>
       ))}
     </div>
   );

@@ -115,7 +115,7 @@ export function Formulario<T>({
 }
 
 /** A mensagem do erro deste campo e o que liga ela e a ajuda ao controle. */
-function useAjudaDoCampo(nome: string, ajuda?: string) {
+function useAjudaDoCampo(nome: string, ajuda?: string, descritoPor?: string) {
   const id = useId();
   const erro = use(ContextoDoErro);
   const mensagem = erro?.campo === nome ? erro.mensagem : null;
@@ -123,7 +123,7 @@ function useAjudaDoCampo(nome: string, ajuda?: string) {
     atributos: {
       id,
       "aria-invalid": mensagem ? true : undefined,
-      "aria-describedby": [mensagem && `${id}-erro`, ajuda && `${id}-ajuda`].filter(Boolean).join(" ") || undefined,
+      "aria-describedby": [mensagem && `${id}-erro`, ajuda && `${id}-ajuda`, descritoPor].filter(Boolean).join(" ") || undefined,
     },
     textos: (
       <>
@@ -153,12 +153,15 @@ export function Campo({
   rotulo,
   ajuda,
   rotuloOculto,
+  descritoPor,
   ...entrada
 }: PropriedadesDoCampo & {
   /** Em listas com título de coluna: o rótulo fica só para leitores de tela. */
   rotuloOculto?: boolean;
+  /** O `id` de um texto fora do campo, como o motivo que ele divide com um botão. */
+  descritoPor?: string;
 } & Omit<React.ComponentProps<typeof Input>, "id" | "name">) {
-  const { atributos, textos } = useAjudaDoCampo(nome, ajuda);
+  const { atributos, textos } = useAjudaDoCampo(nome, ajuda, descritoPor);
   return (
     <div className="grid gap-1.5">
       <Label htmlFor={atributos.id} className={rotuloOculto ? "sr-only" : undefined}>

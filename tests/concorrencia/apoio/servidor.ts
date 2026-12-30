@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { drizzle } from "drizzle-orm/postgres-js";
-import type { Sql } from "postgres";
+import type { Sql, TransactionSql } from "postgres";
 import { afterAll, beforeAll } from "vitest";
 import { abrirBancoNuvem, migrarBancoNuvem } from "@/infra/db/conexao-nuvem";
 import { criarUnitOfWork } from "@/infra/db/unit-of-work";
@@ -34,27 +34,40 @@ export function usarServidorDeTeste() {
   });
 
   const unitOfWork = criarUnitOfWork(drizzle(banco));
-  return { banco, cenario: criarCenario(unitOfWork), disputarProjeto: criarDisputa(servidor, banco, nome) };
+  const disputar = criarDisputa(servidor, banco, nome);
+  const disputarProjeto = (projetoId: string, acoes: readonly Acao[]) =>
+    disputar((transacao) => transacao`SELECT id FROM cde.projeto WHERE id = ${projetoId} FOR UPDATE`, acoes);
+  return { banco, unitOfWork, cenario: criarCenario(unitOfWork), disputar, disputarProjeto };
 }
 
 type Acao = () => Promise<unknown>;
 
+class Desfazer extends Error {}
+
 /**
- * Segura a linha do projeto, inicia as ações na ordem dada, espera cada uma ficar parada à espera de uma
+ * Segura o que `travar` travar, inicia as ações na ordem dada, espera cada uma ficar parada à espera de uma
  * trava e só então as solta. Assim todas estão no meio do caminho ao mesmo tempo, sem depender de sorte.
+ * O que `travar` gravou é sempre desfeito.
  */
 const criarDisputa =
   (servidor: Sql, banco: Sql, nome: string) =>
-  async (projetoId: string, acoes: readonly Acao[]): Promise<PromiseSettledResult<unknown>[]> => {
+  async (
+    travar: (transacao: TransactionSql) => Promise<unknown>,
+    acoes: readonly Acao[],
+  ): Promise<PromiseSettledResult<unknown>[]> => {
     const emAndamento: Promise<unknown>[] = [];
-    await banco.begin(async (transacao) => {
-      await transacao`SELECT id FROM cde.projeto WHERE id = ${projetoId} FOR UPDATE`;
+    const segurar = banco.begin(async (transacao) => {
+      await travar(transacao);
       for (const acao of acoes) {
         const promessa = acao();
         promessa.catch(() => undefined);
         emAndamento.push(promessa);
         await esperarParadas(servidor, nome, emAndamento.length);
       }
+      throw new Desfazer();
+    });
+    await segurar.catch((erro: unknown) => {
+      if (!(erro instanceof Desfazer)) throw erro;
     });
     return Promise.allSettled(emAndamento);
   };

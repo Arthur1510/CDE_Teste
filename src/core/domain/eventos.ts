@@ -1,10 +1,14 @@
 import type { Convite, SituacaoGravada } from "./convite";
 import type { Disciplina } from "./disciplina";
+import type { Arquivo, Documento, Revisao } from "./documento";
 import type { Equipe } from "./equipe";
 import type { EstruturaPastas } from "./estrutura-pastas";
 import type { Fase } from "./fase";
+import type { Formato } from "./formato";
+import type { LiberacaoPasta } from "./liberacao-pasta";
 import type { Funcao, Membro } from "./membro";
 import type { PadraoNomenclatura } from "./padrao-nomenclatura";
+import type { Pasta } from "./pasta";
 import type { Projeto } from "./projeto";
 import type { Usuario } from "./usuario";
 
@@ -73,8 +77,36 @@ export type EventoDeConfiguracao =
   | Fato<"PADRAO_DEFINIDO", "PADRAO_NOMENCLATURA", DadosDoPadrao, DadosDoPadrao>
   | Fato<"ESTRUTURA_DEFINIDA", "ESTRUTURA_PASTAS", DadosDaEstrutura, DadosDaEstrutura>;
 
+/** Traz a revisão e a versão para que o histórico possa omitir o que a pessoa não vê. */
+type DadosDoArquivo = Pick<Arquivo, "revisaoId" | "versaoInterna" | "formato"> &
+  Pick<Revisao, "codigo" | "numero"> & { readonly arquivoId: string };
+type DadosDoEnvio = DadosDoArquivo &
+  Pick<Arquivo, "tamanho" | "sha256" | "nomeOriginal"> &
+  Pick<Revisao, "titulo" | "versaoDoPadrao">;
+type LugarDoDocumento = Pick<Documento, "pastaId">;
+type DadosDaPasta = Pick<Pasta, "disciplinaId" | "fase" | "maeId" | "nome">;
+type DadosDaLiberacao = Pick<
+  LiberacaoPasta,
+  "disciplinaId" | "fase" | "pastaId" | "para" | "estados" | "validoAte"
+>;
+type DadosDosFormatos = { readonly formatosAceitos: readonly Formato[] };
+
+/** Os da F02. */
+export type EventoDeDocumento =
+  | Fato<"ARQUIVO_ENVIADO", "DOCUMENTO", null, DadosDoEnvio>
+  | Fato<"ARQUIVO_BAIXADO", "DOCUMENTO", null, DadosDoArquivo>
+  | Fato<"PRANCHA_ABERTA", "DOCUMENTO", null, DadosDoArquivo>
+  | Fato<"DOCUMENTO_MOVIDO", "DOCUMENTO", LugarDoDocumento, LugarDoDocumento>
+  | Fato<"PASTA_CRIADA", "PASTA", null, DadosDaPasta>
+  | Fato<"PASTA_RENOMEADA", "PASTA", DadosDaPasta, DadosDaPasta>
+  | Fato<"PASTA_MOVIDA", "PASTA", DadosDaPasta, DadosDaPasta>
+  | Fato<"PASTA_EXCLUIDA", "PASTA", DadosDaPasta, null>
+  | Fato<"ACESSO_LIBERADO", "LIBERACAO_PASTA", null, DadosDaLiberacao>
+  | Fato<"ACESSO_REMOVIDO", "LIBERACAO_PASTA", DadosDaLiberacao, null>
+  | Fato<"FORMATOS_DEFINIDOS", "PROJETO", DadosDosFormatos, DadosDosFormatos>;
+
 /** Tudo o que a auditoria recebe. */
-export type EventoAuditavel = EventoDeDominio | EventoDeConfiguracao;
+export type EventoAuditavel = EventoDeDominio | EventoDeConfiguracao | EventoDeDocumento;
 
 export interface Autoria {
   readonly usuarioId: string;
@@ -246,7 +278,7 @@ export const disciplinaExcluida = (antes: Disciplina, por: Autoria): EventoDeCon
   depois: null,
 });
 
-/** Há um padrão e uma estrutura por projeto: o `id` do alvo é o dele. */
+/** O padrão, a estrutura e os formatos são um só por projeto: o `id` do alvo é o dele. */
 const unicoDoProjeto = <Alvo extends string>(tipo: Alvo, { projetoId }: { readonly projetoId: string }, por: Autoria) =>
   noProjeto(tipo, { id: projetoId, projetoId }, por);
 
@@ -284,6 +316,119 @@ export const estruturaDefinida = (
     depois: dados(depois),
   };
 };
+
+export interface ArquivoDoDocumento {
+  readonly documento: Documento;
+  readonly revisao: Revisao;
+  readonly arquivo: Arquivo;
+}
+
+const dadosDoArquivo = ({ revisao, arquivo }: ArquivoDoDocumento): DadosDoArquivo => ({
+  revisaoId: revisao.id,
+  codigo: revisao.codigo,
+  numero: revisao.numero,
+  arquivoId: arquivo.id,
+  versaoInterna: arquivo.versaoInterna,
+  formato: arquivo.formato,
+});
+
+export const arquivoEnviado = (enviado: ArquivoDoDocumento, por: Autoria): EventoDeDocumento => ({
+  tipo: "ARQUIVO_ENVIADO",
+  ...noProjeto("DOCUMENTO", enviado.documento, por),
+  antes: null,
+  depois: {
+    ...dadosDoArquivo(enviado),
+    titulo: enviado.revisao.titulo,
+    versaoDoPadrao: enviado.revisao.versaoDoPadrao,
+    tamanho: enviado.arquivo.tamanho,
+    sha256: enviado.arquivo.sha256,
+    nomeOriginal: enviado.arquivo.nomeOriginal,
+  },
+});
+
+export const arquivoBaixado = (baixado: ArquivoDoDocumento, por: Autoria): EventoDeDocumento => ({
+  tipo: "ARQUIVO_BAIXADO",
+  ...noProjeto("DOCUMENTO", baixado.documento, por),
+  antes: null,
+  depois: dadosDoArquivo(baixado),
+});
+
+export const pranchaAberta = (aberta: ArquivoDoDocumento, por: Autoria): EventoDeDocumento => ({
+  tipo: "PRANCHA_ABERTA",
+  ...noProjeto("DOCUMENTO", aberta.documento, por),
+  antes: null,
+  depois: dadosDoArquivo(aberta),
+});
+
+export const documentoMovido = (antes: Documento, depois: Documento, por: Autoria): EventoDeDocumento => ({
+  tipo: "DOCUMENTO_MOVIDO",
+  ...noProjeto("DOCUMENTO", depois, por),
+  antes: { pastaId: antes.pastaId },
+  depois: { pastaId: depois.pastaId },
+});
+
+const dadosDaPasta = ({ disciplinaId, fase, maeId, nome }: Pasta): DadosDaPasta => ({ disciplinaId, fase, maeId, nome });
+
+export const pastaCriada = (depois: Pasta, por: Autoria): EventoDeDocumento => ({
+  tipo: "PASTA_CRIADA",
+  ...noProjeto("PASTA", depois, por),
+  antes: null,
+  depois: dadosDaPasta(depois),
+});
+
+const pastaAlterada =
+  (tipo: "PASTA_RENOMEADA" | "PASTA_MOVIDA") =>
+  (antes: Pasta, depois: Pasta, por: Autoria): EventoDeDocumento => ({
+    tipo,
+    ...noProjeto("PASTA", depois, por),
+    antes: dadosDaPasta(antes),
+    depois: dadosDaPasta(depois),
+  });
+
+export const pastaRenomeada = pastaAlterada("PASTA_RENOMEADA");
+export const pastaMovida = pastaAlterada("PASTA_MOVIDA");
+
+export const pastaExcluida = (antes: Pasta, por: Autoria): EventoDeDocumento => ({
+  tipo: "PASTA_EXCLUIDA",
+  ...noProjeto("PASTA", antes, por),
+  antes: dadosDaPasta(antes),
+  depois: null,
+});
+
+const dadosDaLiberacao = (liberacao: LiberacaoPasta): DadosDaLiberacao => ({
+  disciplinaId: liberacao.disciplinaId,
+  fase: liberacao.fase,
+  pastaId: liberacao.pastaId,
+  para: { tipo: liberacao.para.tipo, id: liberacao.para.id },
+  estados: liberacao.estados,
+  validoAte: liberacao.validoAte,
+});
+
+export const acessoLiberado = (depois: LiberacaoPasta, por: Autoria): EventoDeDocumento => ({
+  tipo: "ACESSO_LIBERADO",
+  ...noProjeto("LIBERACAO_PASTA", depois, por),
+  antes: null,
+  depois: dadosDaLiberacao(depois),
+});
+
+export const acessoRemovido = (antes: LiberacaoPasta, por: Autoria): EventoDeDocumento => ({
+  tipo: "ACESSO_REMOVIDO",
+  ...noProjeto("LIBERACAO_PASTA", antes, por),
+  antes: dadosDaLiberacao(antes),
+  depois: null,
+});
+
+export const formatosDefinidos = (
+  projetoId: string,
+  antes: readonly Formato[],
+  depois: readonly Formato[],
+  por: Autoria,
+): EventoDeDocumento => ({
+  tipo: "FORMATOS_DEFINIDOS",
+  ...unicoDoProjeto("PROJETO", { projetoId }, por),
+  antes: { formatosAceitos: antes },
+  depois: { formatosAceitos: depois },
+});
 
 /** O ator é o operador, porque a marca só é concedida por script (ADR-011). */
 export const administradorConcedido = (usuario: Usuario, agora: Date): EventoDeDominio => ({

@@ -1,15 +1,19 @@
 import { drizzle as drizzleNaNuvem } from "drizzle-orm/postgres-js";
 import { drizzle as drizzleLocal } from "drizzle-orm/pglite";
 import type { Sql } from "postgres";
+import type { LimitesDeArquivos } from "@/core/domain/envio";
 import type { IAuthProvider } from "@/core/ports/auth-provider";
+import type { IStorageGateway } from "@/core/ports/storage-gateway";
 import type { IUnitOfWork } from "@/core/ports/unit-of-work";
 import { AuthSupabase } from "./cloud/auth-supabase";
-import { ConfiguracaoInvalida, lerConfig, type Config } from "./config";
+import { ConfiguracaoInvalida, lerConfig, lerConfigDeArquivos, type Config } from "./config";
 import { abrirBancoLocal, fecharBancoLocal } from "./db/conexao-local";
 import { abrirBancoNuvem } from "./db/conexao-nuvem";
 import { criarUnitOfWork } from "./db/unit-of-work";
 import { AuthLocal } from "./local/auth-local";
 import { ContasEmArquivo } from "./local/contas-em-arquivo";
+import { iniciarServidorDeArquivos, PortaDeArquivosEmUso } from "./local/servidor-de-arquivos";
+import { StorageLocal } from "./local/storage-local";
 import { PastaLocalEmUso, travarPastaLocal } from "./local/trava-da-pasta";
 import { SENHA_DE_TESTE, USUARIOS_DE_TESTE, type UsuarioDeTeste } from "./local/usuarios-de-teste";
 import type { Requisicao } from "./requisicao";
@@ -22,6 +26,9 @@ export interface Container {
   readonly auth: IAuthProvider;
   readonly unitOfWork: IUnitOfWork;
   readonly validadeDoConviteEmDias: number;
+  /** Nulo na nuvem até o adapter do R2 existir (F02, Estágio 6). */
+  readonly armazenamento: IStorageGateway | null;
+  readonly limitesDeArquivos: LimitesDeArquivos;
 }
 
 const CHAVE = Symbol.for("cde.banco-da-nuvem");
@@ -40,10 +47,16 @@ async function abrirUnitOfWork(config: Config): Promise<IUnitOfWork> {
 
 export async function criarContainer(requisicao: Requisicao): Promise<Container> {
   const config = lerConfig(process.env);
+  const { limites, portaLocal } = lerConfigDeArquivos(process.env);
   return {
     auth: criarAuth(config, requisicao),
     unitOfWork: await abrirUnitOfWork(config),
     validadeDoConviteEmDias: config.validadeDoConviteEmDias,
+    armazenamento:
+      config.runtime === "local"
+        ? new StorageLocal({ pastaLocal: config.pastaLocal, porta: portaLocal, origem: requisicao.origem })
+        : null,
+    limitesDeArquivos: limites,
   };
 }
 
@@ -79,6 +92,7 @@ export async function encerrarContainer(): Promise<void> {
 export function validarAmbiente(): void {
   try {
     lerConfig(process.env);
+    lerConfigDeArquivos(process.env);
   } catch (erro) {
     encerrarSe(erro, ConfiguracaoInvalida);
   }
@@ -95,7 +109,21 @@ export async function reservarPastaLocal(): Promise<void> {
   }
 }
 
-function encerrarSe(erro: unknown, previsto: typeof ConfiguracaoInvalida | typeof PastaLocalEmUso): void {
+/** No modo de nuvem, não faz nada. */
+export async function servirArquivosLocais(): Promise<void> {
+  const config = lerConfig(process.env);
+  if (config.runtime !== "local") return;
+  try {
+    const { portaLocal: porta } = lerConfigDeArquivos(process.env);
+    await iniciarServidorDeArquivos({ pastaLocal: config.pastaLocal, porta });
+  } catch (erro) {
+    encerrarSe(erro, PortaDeArquivosEmUso);
+  }
+}
+
+type FalhaPrevista = typeof ConfiguracaoInvalida | typeof PastaLocalEmUso | typeof PortaDeArquivosEmUso;
+
+function encerrarSe(erro: unknown, previsto: FalhaPrevista): void {
   if (!(erro instanceof previsto)) throw erro;
   // Se o erro só subisse, o Next.js continuaria no ar, respondendo 500 a tudo.
   console.error(erro.message);

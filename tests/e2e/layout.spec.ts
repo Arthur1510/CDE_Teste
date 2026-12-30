@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { abrirEnvio, arquivo, enviarProntos, escolher, resumo, tabela } from "./apoio/envio";
 import { abrirDaLista, entrarComo, itensDoMenu, PROJETO_SEMEADO } from "./apoio/projeto";
 import { sobraNaLargura } from "./apoio/tela";
 
@@ -202,6 +203,50 @@ test("em 360 px, a aba atual de Configurações aparece inteira", async ({ page 
     const atual = page.getByRole("navigation", { name: "Configurações" }).locator("[aria-current=page]");
     await expect(atual, aba).toBeInViewport({ ratio: 1 });
   }
+});
+
+test("ao estreitar a janela, a aba atual continua à vista", async ({ page }) => {
+  const id = await abrirProjetoSemeado(page, 1280);
+  await page.goto(`/p/${id}/configuracoes/pastas`);
+  const atual = page.getByRole("navigation", { name: "Configurações" }).locator("[aria-current=page]");
+  await expect(atual).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 360, height: 640 });
+  await expect(atual).toBeInViewport({ ratio: 1 });
+});
+
+test("em Enviar, a situação não cobre nenhum campo a corrigir e diz quais são", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await entrarComo(page, "Projetista · Arquitetura");
+  await abrirDaLista(page, PROJETO_SEMEADO);
+  await abrirEnvio(page);
+  await escolher(page, arquivo("planta final.pdf"), arquivo("RIA-ARQ-EX-PL-F001-R07.pdf"));
+  await expect(resumo(page)).toHaveText("2 com problema");
+  await expect(enviarProntos(page)).toHaveCount(0);
+  await expect(tabela(page).getByRole("row").nth(2).getByRole("cell").nth(-2)).toHaveText("Situação: CorrigirRevisão");
+
+  for (const largura of [1440, 1280]) {
+    await page.setViewportSize({ width: largura, height: 900 });
+    const situacao = await inicio(tabela(page).getByRole("columnheader", { name: "Situação" }));
+    const campos = tabela(page).locator("[aria-invalid=true]");
+    await expect(campos).toHaveCount(7);
+    for (const campo of await campos.all()) {
+      const { x, width } = (await campo.boundingBox())!;
+      expect(x + width, `${largura} px, ${await campo.getAttribute("aria-label")}`).toBeLessThanOrEqual(situacao);
+    }
+  }
+  const caixa = tabela(page).locator("..");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  expect(await caixa.evaluate(({ scrollWidth, clientWidth }) => scrollWidth - clientWidth)).toBe(0);
+});
+
+test("em 360 px, as ações de Documentos começam junto do título, também com o botão de enviar", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await entrarComo(page, "Projetista · Arquitetura");
+  await abrirDaLista(page, PROJETO_SEMEADO);
+  const margem = await inicio(page.getByRole("heading", { name: "Documentos", level: 1 }));
+  expect(await inicio(page.getByRole("button", { name: "Pastas", exact: true }))).toBe(margem);
+  const enviar = (await page.getByRole("link", { name: "Enviar arquivos" }).boundingBox())!;
+  expect(enviar.x + enviar.width).toBe(360 - margem);
 });
 
 test("o resultado do teste de nome cabe na tela, com rolagem própria, sem rolar o formulário", async ({ page }) => {

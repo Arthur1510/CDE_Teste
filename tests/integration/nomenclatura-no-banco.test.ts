@@ -8,6 +8,7 @@ import { migrate } from "drizzle-orm/pglite/migrator";
 import { beforeEach, describe, expect, it } from "vitest";
 import { DISCIPLINAS_PADRAO } from "@/core/domain/disciplina";
 import { estruturaInicial } from "@/core/domain/estrutura-pastas";
+import { FORMATOS_INICIAIS } from "@/core/domain/formato";
 import { padraoInicial } from "@/core/domain/padrao-nomenclatura";
 import { MIGRACOES } from "@/infra/db/banco";
 import { criarUnitOfWork } from "@/infra/db/unit-of-work";
@@ -25,7 +26,7 @@ const violada = (acao: Promise<unknown>): Promise<string> =>
 
 const novoProjeto = async (codigo: string) => {
   const id = randomUUID();
-  await consultar("INSERT INTO cde.projeto (id, codigo, nome, criado_em) VALUES ($1, $2, $2, $3)", [id, codigo, INSTANTE]);
+  await consultar("INSERT INTO cde.projeto (id, codigo, nome, criado_em, formatos_aceitos) VALUES ($1, $2, $2, $3, '{PDF}')", [id, codigo, INSTANTE]);
   return id;
 };
 const novaDisciplina = async (projetoId: string, codigo: string) => {
@@ -50,7 +51,7 @@ describe("versões do padrão imutáveis (C12)", () => {
     ["UPDATE", "UPDATE cde.padrao_nomenclatura SET versao = 2"],
     ["UPDATE sem linhas", "UPDATE cde.padrao_nomenclatura SET versao = 2 WHERE false"],
     ["DELETE", "DELETE FROM cde.padrao_nomenclatura"],
-    ["TRUNCATE", "TRUNCATE cde.padrao_nomenclatura"],
+    ["TRUNCATE", "TRUNCATE cde.padrao_nomenclatura CASCADE"],
   ])("recusa %s", async (_, comando) => {
     await expect(consultar(comando)).rejects.toThrow(/padrão de nomes são imutáveis/);
     expect(await consultar("SELECT versao, definicao FROM cde.padrao_nomenclatura")).toEqual([{ versao: 1, definicao: {} }]);
@@ -171,7 +172,14 @@ describe("migração de um banco da F00 com projetos (C15)", () => {
 
       await migrate(banco, MIGRACOES);
 
-      expect(await fotografar()).toEqual(antes);
+      // A linha do projeto ganha a coluna da F02, e só ela.
+      const formatos = `,"{${FORMATOS_INICIAIS.join()}}")`;
+      const esperado = antes.map((linhas, indice) =>
+        TABELAS_DA_F00[indice] === "projeto"
+          ? linhas.map((linha) => ({ t: (linha as { t: string }).t.replace(/\)$/, formatos) }))
+          : linhas,
+      );
+      expect(await fotografar()).toEqual(esperado);
       await criarUnitOfWork(banco).run(async ({ projetos }) => {
         for (const projetoId of [projetoUm, projetoDois]) {
           const disciplinas = await projetos.disciplinas(projetoId);

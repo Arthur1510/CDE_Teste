@@ -191,10 +191,10 @@
 - [ ] **C76** `[manual]`: uma prancha A0 real abre e permite zoom nítido no computador. Android e iPhone foram adiados em 2026-12-29.
 - [x] **C80** `[static]`: o ESLint recusa `pdfjs-dist` fora de `leitor-de-pdf.ts` e `hash-wasm` fora de `worker-de-hash.ts`, em todas as camadas, também por `import()` e em importação de tipo. Os dois módulos continuam sujeitos às outras restrições da sua camada.
   - Prova: `tests/estatico/fronteiras.test.ts` › "bibliotecas isoladas (C80 da F02) › fora do seu módulo, recusa %s"; "bibliotecas isoladas (C80 da F02) › o módulo segue as outras restrições da camada: recusa %s".
-- [ ] **C77** `[static]`: `typecheck`, `lint`, `test:unit`, `test:integration`, `test:e2e` e `build` terminam sem erros. Nenhum teste de F00 ou F01 é enfraquecido, e chaves do R2 não chegam ao navegador.
+- [x] **C77** `[static]`: `typecheck`, `lint`, `test:unit`, `test:integration`, `test:e2e` e `build` terminam sem erros. Nenhum teste de F00 ou F01 é enfraquecido, e chaves do R2 não chegam ao navegador.
+  - Prova: os seis comandos terminaram sem erros no [CI do `8dd4127`](https://github.com/Arthur1510/CDE_Teste/actions/runs/52865243812) · `tests/e2e/seguranca.spec.ts` › "nenhuma chave do R2 chega ao navegador, no código, nas telas ou nas respostas das actions (C77)" · `tests/integration/storage-r2.test.ts` › "a URL de download não traz o segredo, e só vale pelo tempo pedido". Obs.: que nenhum teste de F00 ou F01 foi enfraquecido vem da leitura do diff desde `e98f990`, pelo avaliador.
 
 ## Sem prova (2026-12-30)
 - **C74:** manual, sem registro. A bateria existe em `tests/integration/storage-r2.test.ts`, mas é pulada sem as variáveis `TEST_R2_*`.
 - **C75:** manual, sem registro do envio de 500 MB.
 - **C76:** a seção 8 da spec registra a prova com o PDF.js avulso, antes de existir a página do documento. Falta repeti-la no sistema.
-- **C77:** nenhum teste de F00 ou F01 foi enfraquecido, e `tests/e2e/seguranca.spec.ts` › "nenhuma chave do R2 chega ao navegador, no código, nas telas ou nas respostas das actions (C77)" cobre as chaves. Falta a suíte limpa: no computador, `test:integration` falhou na primeira vez por falta de disco e só passou com menos processos. Depende do CI do PR da Entrega B.

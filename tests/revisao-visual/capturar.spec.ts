@@ -1,5 +1,6 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Route } from "@playwright/test";
 import { abrirCampo, adicionarCampo } from "../e2e/apoio/nomenclatura";
+import { esperarDesenho } from "../e2e/apoio/pagina-do-documento";
 import { abrirDaLista, entrarComo, PROJETO_SEMEADO } from "../e2e/apoio/projeto";
 import { conferirNomes, concluirEnvio, pararNoMeioDoEnvio } from "./envio";
 
@@ -63,6 +64,86 @@ const DE_DOCUMENTOS: readonly TelaCapturada[] = [
   { nome: "documentos-obra-pastas", caminho: "documentos", pessoa: "Obra", preparar: abrirPastas },
 ];
 
+const PRANCHA = "RIA-ARQ-EX-PL-F001";
+const abrirDocumento =
+  (codigo: string, titulo: string, depois?: (page: Page) => Promise<unknown>) => async (page: Page) => {
+    await page.getByRole("link", { name: codigo }).click();
+    await page.getByRole("link", { name: "Abrir", exact: true }).click();
+    await expect(page.getByRole("heading", { level: 1, name: titulo })).toBeVisible();
+    await depois?.(page);
+  };
+const abrirPrancha = (depois: (page: Page) => Promise<unknown> = esperarDesenho) =>
+  abrirDocumento(PRANCHA, "Planta baixa do térreo", depois);
+/** O que o armazenamento responde quando o visualizador pede o arquivo. */
+const comArquivo = (responder: (rota: Route) => unknown, depois: (page: Page) => Promise<unknown>) => async (page: Page) => {
+  await page.route(/\/projetos\/.*assinatura=/, async (rota) => void (await responder(rota)));
+  await abrirPrancha(depois)(page);
+};
+const emFases = async (page: Page) => {
+  await page.getByRole("link", { name: "Entender fases e estados" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Fases e estados" })).toBeVisible();
+};
+
+const DO_DOCUMENTO: readonly TelaCapturada[] = [
+  { nome: "documento", caminho: "documentos", preparar: abrirPrancha(), comMenuAberto: true },
+  {
+    nome: "documento-ampliado-e-historico",
+    caminho: "documentos",
+    preparar: abrirPrancha(async (page) => {
+      await esperarDesenho(page);
+      await page.getByRole("tab", { name: "Histórico" }).click();
+      for (let vez = 0; vez < 4; vez += 1) await page.getByRole("button", { name: "Aumentar" }).click();
+      await esperarDesenho(page);
+    }),
+  },
+  {
+    nome: "documento-substituida",
+    caminho: "documentos?estado=ARQUIVADO",
+    preparar: abrirPrancha(),
+  },
+  {
+    nome: "documento-sem-pdf",
+    caminho: "documentos",
+    preparar: abrirDocumento("RIA-EST-EX-MO-F001", "Modelo da estrutura"),
+  },
+  {
+    nome: "documento-carregando",
+    caminho: "documentos",
+    preparar: comArquivo(
+      () => undefined,
+      (page) => expect(page.getByRole("progressbar")).toBeVisible(),
+    ),
+  },
+  {
+    nome: "documento-demorando",
+    caminho: "documentos",
+    preparar: comArquivo(
+      () => undefined,
+      (page) => expect(page.getByText("Está demorando mais do que o normal")).toBeVisible({ timeout: 20_000 }),
+    ),
+  },
+  {
+    nome: "documento-corrompido",
+    caminho: "documentos",
+    preparar: comArquivo(
+      (rota) => rota.fulfill({ body: "não é um PDF", headers: { "Access-Control-Allow-Origin": "*" } }),
+      (page) => expect(page.getByRole("region", { name: "Prancha" }).getByRole("alert")).toBeVisible(),
+    ),
+  },
+  { nome: "documento-obra", caminho: "documentos", pessoa: "Obra", preparar: abrirPrancha() },
+  {
+    nome: "documento-obra-fim",
+    caminho: "documentos",
+    pessoa: "Obra",
+    preparar: abrirPrancha(async (page) => {
+      await esperarDesenho(page);
+      await page.getByRole("complementary").getByRole("button").last().scrollIntoViewIfNeeded();
+    }),
+  },
+  { nome: "fases", caminho: "documentos", preparar: abrirPrancha(emFases), comMenuAberto: true },
+  { nome: "fases-obra", caminho: "documentos", pessoa: "Obra", preparar: abrirPrancha(emFases) },
+];
+
 const DA_CONTA: readonly TelaCapturada[] = [
   { nome: "projetos", caminho: "/projetos" },
   { nome: "perfil", caminho: "/perfil" },
@@ -72,6 +153,7 @@ const DA_CONTA: readonly TelaCapturada[] = [
 const DO_PROJETO: readonly TelaCapturada[] = [
   { nome: "documentos", caminho: "documentos", comMenuAberto: true },
   ...DE_DOCUMENTOS,
+  ...DO_DOCUMENTO,
   { nome: "configuracoes-projeto", caminho: "configuracoes/projeto", comMenuAberto: true },
   { nome: "disciplinas", caminho: "configuracoes/disciplinas" },
   {

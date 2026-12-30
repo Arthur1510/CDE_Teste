@@ -26,7 +26,7 @@ describe("novo projeto", () => {
       codigo: "RIA",
       nome: "Residencial Ipê",
       criadoEm: AGORA,
-      formatosAceitos: ["PDF", "DWG", "DXF", "IFC", "RVT"],
+      formatosAceitos: ["PDF", "DWG", "DXF", "IFC", "RVT", "DOCX", "XLSX", "DOC", "XLS"],
     });
     expect(() => novoProjeto({ codigo: "RIA", nome: "  " }, AGORA)).toThrow(
       expect.objectContaining({ codigo: "INVALIDO", campo: "nome" }),

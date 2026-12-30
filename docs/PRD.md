@@ -311,7 +311,7 @@ A **fase** diz quanto o projeto amadureceu e muda poucas vezes, em uma entrega. 
 
 | Tema | Situação | Tratamento no MVP |
 | :--- | :--- | :--- |
-| Formatos | PDF, DWG/DXF, IFC, RVT e outros nativos BIM | Lista de formatos aceitos configurável |
+| Formatos | PDF, DWG/DXF, IFC, RVT e outros nativos BIM; Word e Excel, só para baixar | Lista de formatos aceitos configurável |
 | Tamanho por arquivo | O armazenamento escolhido (Cloudflare R2) aceita arquivos grandes de IFC e RVT | Teto inicial de 500 MB. O que exceder é recusado com aviso claro |
 | Espaço total | 10 GB gratuitos, somando todos os projetos; todas as revisões são mantidas e o excedente é cobrado | Uso visível para a coordenação, com alerta em 80%. Ao atingir o teto, novos envios são recusados |
 | Troca de provedor | Os limites gratuitos podem não atender ao piloto | Limites são configuração; as regras de negócio não dependem do provedor |

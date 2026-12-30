@@ -18,13 +18,17 @@ describe("extensão e catálogo de formatos (C09)", () => {
     ["planta.dxf", "DXF"],
     ["modelo.IFC", "IFC"],
     ["modelo.rVt", "RVT"],
+    ["memorial.docx", "DOCX"],
+    ["memorial.DOC", "DOC"],
+    ["quantitativos.Xlsx", "XLSX"],
+    ["quantitativos.xls", "XLS"],
     ["  planta.pdf  ", "PDF"],
     ["planta.dwg.pdf", "PDF"],
   ])("%j é %s", (nome, formato) => {
     expect(formatoDe(nome)).toBe(formato);
   });
 
-  it.each(["planta", "", ".", "planta.", "planta.exe", "planta.pdf.exe", "planta.pdfx", "R00.2", "planta.çpdf"])(
+  it.each(["planta", "", ".", "planta.", "planta.exe", "memorial.docm", "quantitativos.xlsm", "planta.pdf.exe", "planta.pdfx", "R00.2", "planta.çpdf"])(
     "%j está fora do catálogo",
     (nome) => {
       expect(formatoDe(nome)).toBeNull();
@@ -51,8 +55,8 @@ describe("extensão e catálogo de formatos (C09)", () => {
 });
 
 describe("formatos aceitos pelo projeto (C09)", () => {
-  it("começa com PDF, DWG, DXF, IFC e RVT", () => {
-    expect(FORMATOS_INICIAIS).toEqual(["PDF", "DWG", "DXF", "IFC", "RVT"]);
+  it("começa com PDF, DWG, DXF, IFC, RVT, Word e Excel", () => {
+    expect(FORMATOS_INICIAIS).toEqual(["PDF", "DWG", "DXF", "IFC", "RVT", "DOCX", "XLSX", "DOC", "XLS"]);
     expect(lerFormatosAceitos(FORMATOS_INICIAIS)).toEqual(FORMATOS_INICIAIS);
   });
 

@@ -4,6 +4,7 @@ import {
   revisaoExibida,
   vigenciaDaRevisao,
   type Arquivo,
+  type EstadoDaRevisao,
   type Revisao,
   type Vigencia,
 } from "@/core/domain/documento";
@@ -16,6 +17,7 @@ import {
   type AcaoDoDocumento,
   type AllowedActions,
 } from "@/core/domain/policies";
+import { estadosAlcancados } from "@/core/domain/visibilidade";
 import type { DocumentoVisivel, RevisaoComVersoes } from "@/core/ports/documento-repository";
 import { acessarDocumentos, type DocumentosAcessados } from "./acessar-documentos";
 import type { Contexto } from "./contexto";
@@ -60,6 +62,8 @@ export interface DocumentoDaPessoa {
   /** A da disciplina. Nula se ela está sem equipe. */
   readonly equipe: string | null;
   readonly pastaId: string | null;
+  /** Os que a pessoa pode ver no projeto, estejam ou não neste documento. */
+  readonly estados: readonly EstadoDaRevisao[];
   /** Só as que a pessoa vê, da mais nova à mais antiga. */
   readonly revisoes: readonly RevisaoAberta[];
   /** `numero` da que abre se a pessoa não escolheu outra. */
@@ -129,6 +133,7 @@ export const abrirDocumento = (
       fase: descreverFase(documento.fase),
       equipe: equipes.find(({ id }) => id === disciplina.equipeId)?.nome ?? null,
       pastaId: documento.pastaId,
+      estados: estadosAlcancados(escopo),
       revisoes: revisoes.map((revisao) => {
         const versoes = comVersoes?.find((lida) => lida.revisao.id === revisao.id);
         return {

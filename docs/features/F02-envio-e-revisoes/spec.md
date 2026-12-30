@@ -123,7 +123,8 @@ Até a F03, nada sai de `WIP` pela interface. Os outros estados são criados pel
 - Alerta, sem impedir: linhas do mesmo documento com títulos diferentes. Vale o do último arquivo confirmado.
 
 ### Formatos, tamanho e espaço
-- **Formatos por projeto:** a coordenação marca em um catálogo fechado; no mínimo um. Começa com PDF, DWG, DXF, IFC e RVT. Tirar um formato só afeta novos envios.
+- **Formatos por projeto:** a coordenação marca em um catálogo fechado; no mínimo um. Começa com PDF, DWG, DXF, IFC, RVT, Word (DOCX, DOC) e Excel (XLSX, XLS). Tirar um formato só afeta novos envios.
+- **Word e Excel** só são enviados e baixados, por decisão de 2026-12-29: a página do documento mostra os dados do arquivo e o botão de baixar. DOCM e XLSM ficam fora por levarem macros. Os projetos que ainda tinham a lista inicial passaram a aceitá-los; onde a coordenação já tinha escolhido, nada mudou.
 - **Limites:** 500 MB por arquivo e 10 GB no total, em variáveis de ambiente.
 - O espaço soma os arquivos gravados e as reservas ainda válidas, de todos os projetos. Alerta em 80%; no teto, `iniciarEnvio` recusa. A conta é serializada, para que dois envios não ocupem a mesma sobra.
 

@@ -36,7 +36,7 @@ export const ACIONA_A_LINHA =
 // Em telas estreitas a tabela vira lista, e `display` tira os papéis de tabela que o navegador daria sozinho.
 const TABELA = "w-full border-collapse max-md:block";
 const CABECALHO =
-  "sticky top-0 z-10 h-11 bg-card px-4 text-left text-xs font-bold text-muted-foreground shadow-[inset_0_-1px_0_var(--border)]";
+  "sticky top-0 z-10 h-11 bg-card px-4 py-1.5 text-left text-xs font-bold text-muted-foreground shadow-[inset_0_-1px_0_var(--border)]";
 const LINHA = "relative border-b border-divider last:border-b-0 max-md:grid max-md:gap-1 max-md:px-4 max-md:py-3 md:h-12";
 const CELULA = "md:px-4 md:py-1.5";
 const ORDENAVEL =
@@ -44,6 +44,9 @@ const ORDENAVEL =
 /** O degradê encobre aos poucos o que passa por baixo, e some sozinho quando a tabela cabe na tela. */
 const FIXA =
   "md:sticky md:bg-card md:before:pointer-events-none md:before:absolute md:before:top-0 md:before:bottom-px md:before:-left-4 md:before:w-4 md:before:bg-linear-to-l md:before:from-card md:before:to-transparent";
+/** Só a primeira das fixas: diz que há colunas escondidas atrás dela, e some ao chegar ao fim da rolagem. */
+const BORDA_DAS_FIXAS =
+  "md:after:borda-de-rolagem md:after:pointer-events-none md:after:absolute md:after:inset-y-0 md:after:-left-2 md:after:w-2 md:after:border-r md:after:border-border md:after:bg-linear-to-l md:after:from-foreground/15 md:after:to-transparent";
 
 export function DataTable<T>({
   rotulo,
@@ -70,6 +73,7 @@ export function DataTable<T>({
   const ordenar = (coluna: number) =>
     setOrdem({ coluna, crescente: ordem?.coluna === coluna ? !ordem.crescente : true });
 
+  const primeiraFixa = colunas.findIndex(({ fixaADireita }) => fixaADireita);
   return (
     <table role="table" aria-label={rotulo} className={TABELA}>
       <thead role="rowgroup" className="max-md:hidden">
@@ -91,7 +95,12 @@ export function DataTable<T>({
                 role="columnheader"
                 scope="col"
                 aria-sort={direcao}
-                className={cn(CABECALHO, fixaADireita && [FIXA, "md:z-20", fixaADireita], coluna.className)}
+                className={cn(
+                  CABECALHO,
+                  fixaADireita && [FIXA, "md:z-20", fixaADireita],
+                  indice === primeiraFixa && BORDA_DAS_FIXAS,
+                  coluna.className,
+                )}
               >
                 {ordemNoServidor ? (
                   <Link href={ordemNoServidor.endereco} prefetch={false} scroll={false} className={ORDENAVEL}>
@@ -126,7 +135,12 @@ export function DataTable<T>({
               <td
                 key={chaveDaColuna}
                 role="cell"
-                className={cn(CELULA, fixaADireita && [FIXA, "md:z-1", fixaADireita], coluna.className)}
+                className={cn(
+                  CELULA,
+                  fixaADireita && [FIXA, "md:z-1", fixaADireita],
+                  indice === primeiraFixa && BORDA_DAS_FIXAS,
+                  coluna.className,
+                )}
               >
                 {indice > 0 && !tituloOculto && !coluna.semRotuloNaLista && (
                   <span className="text-xs text-muted-foreground md:hidden">{titulo}: </span>

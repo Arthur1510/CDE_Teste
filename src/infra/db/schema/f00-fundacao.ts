@@ -23,7 +23,7 @@ export const cde = pgSchema("cde");
 
 /** O de `FORMATOS`. Um formato novo pede só uma migração que troque os `CHECK`, sem reescrever dados. */
 export const CATALOGO_DE_FORMATOS = sql.raw(
-  "'PDF', 'DWG', 'DXF', 'IFC', 'RVT', 'RFA', 'NWD', 'NWC', 'PLN', 'SKP', 'DGN'",
+  "'PDF', 'DWG', 'DXF', 'IFC', 'RVT', 'RFA', 'NWD', 'NWC', 'PLN', 'SKP', 'DGN', 'DOCX', 'XLSX', 'DOC', 'XLS'",
 );
 
 const instante = (nome: string) => timestamp(nome, { withTimezone: true });

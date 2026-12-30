@@ -13,7 +13,7 @@ import type {
   LugarDosDocumentos,
   PastaDeDocumentos,
 } from "@/core/use-cases/listar-documentos";
-import { enderecoDosDocumentos, type EstadoDaTela } from "./endereco";
+import { enderecoDoDocumento, enderecoDosDocumentos, type EstadoDaTela } from "./endereco";
 
 /*
  * Tudo o que está aqui chega ao navegador. O que a pessoa não vê não pode ir nem como campo nulo: o nome dele já diria
@@ -77,6 +77,8 @@ export interface RevisaoNoInspetor {
 }
 
 export interface DocumentoNoInspetor {
+  /** O da página do documento, nesta mesma revisão. */
+  readonly endereco: string;
   readonly codigo: string;
   readonly titulo: string;
   readonly exibida: RevisaoNoInspetor;
@@ -290,7 +292,7 @@ function mostrarLinha(linha: LinhaDeDocumento, emPastaDeEstado: boolean, enderec
   };
 }
 
-const mostrarRevisao = ({ rxx, estado, vigencia, criadaEm, arquivos }: RevisaoAberta): RevisaoNoInspetor => ({
+export const mostrarRevisao = ({ rxx, estado, vigencia, criadaEm, arquivos }: RevisaoAberta): RevisaoNoInspetor => ({
   rxx,
   estado,
   vigencia,
@@ -317,7 +319,9 @@ function mostrarInspetor(
   const subpastas = caminhoAte((pasta) => pastaId !== null && pasta.lugar.pastaId === pastaId, arvore).filter(
     (pasta) => pasta.lugar.pastaId,
   );
+  const rxx = exibida.numero === numeroExibido ? undefined : exibida.rxx;
   return {
+    endereco: enderecoDoDocumento(projetoId, documentoId, { rxx }),
     codigo: exibida.codigo,
     titulo: semInverterDirecao(exibida.titulo),
     exibida: mostrarRevisao(exibida),

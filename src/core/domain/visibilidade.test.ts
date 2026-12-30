@@ -6,7 +6,7 @@ import { situacaoDaLiberacao, type LiberacaoPasta } from "./liberacao-pasta";
 import { novoMembro, type Funcao, type Membro } from "./membro";
 import type { Pasta } from "./pasta";
 import { disciplinasQueEnvia, podeEnviar, podeVerVersoesInternas, vinculoAtivo, type AcessoAoProjeto } from "./policies";
-import { escopoDeVisibilidade, podeVer, revisoesVisiveis, type DadosDaVisibilidade } from "./visibilidade";
+import { escopoDeVisibilidade, estadosAlcancados, podeVer, revisoesVisiveis, type DadosDaVisibilidade } from "./visibilidade";
 
 const AGORA = new Date("2027-01-10T12:00:00Z");
 const UM_MS = 1;
@@ -324,6 +324,23 @@ describe("troca da equipe da disciplina (C14)", () => {
     expect(alcanceDe(coordenador, livre)).toEqual({ wip: true, versoes: true, envia: false });
     const liberacoes = [liberacao({ disciplinaId: "fun" })];
     expect(alcanceDe(antiga, livre, liberacoes)).toEqual({ wip: true, versoes: false, envia: false });
+  });
+});
+
+describe("estados que a pessoa pode ver no projeto", () => {
+  const alcancados = (membro: Membro, dados: Partial<DadosDaVisibilidade> = {}) =>
+    estadosAlcancados(escopoDeVisibilidade(membro, { ...DADOS, ...dados }, AGORA));
+
+  it("saem das regras, e não dos documentos que existem", () => {
+    expect(alcancados(membroDe(FUNCOES.COORDENADOR))).toEqual(TUDO);
+    expect(alcancados(membroDe(FUNCOES.PROJETISTA))).toEqual(TUDO);
+    expect(alcancados(membroDe(FUNCOES.OBRA))).toEqual(PUBLICADO);
+    expect(alcancados(membroDe(FUNCOES.LEITOR))).toEqual(PUBLICADO);
+  });
+
+  it("projetista de uma equipe sem disciplinas não alcança o WIP, e quem saiu não alcança nada", () => {
+    expect(alcancados(membroDe({ papel: "PROJETISTA", equipeId: "eq-nova" }))).toEqual(SEM_WIP);
+    expect(alcancados({ ...membroDe(FUNCOES.COORDENADOR), encerradoEm: AGORA })).toEqual(NADA);
   });
 });
 

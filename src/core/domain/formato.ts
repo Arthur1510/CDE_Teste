@@ -1,10 +1,26 @@
 import { invalido } from "./erros";
 
-/** Catálogo fechado: a coordenação só escolhe entre estes. */
-export const FORMATOS = ["PDF", "DWG", "DXF", "IFC", "RVT", "RFA", "NWD", "NWC", "PLN", "SKP", "DGN"] as const;
+/** Catálogo fechado: a coordenação só escolhe entre estes. DOCM e XLSM ficam de fora por levarem macros. */
+export const FORMATOS = [
+  "PDF",
+  "DWG",
+  "DXF",
+  "IFC",
+  "RVT",
+  "RFA",
+  "NWD",
+  "NWC",
+  "PLN",
+  "SKP",
+  "DGN",
+  "DOCX",
+  "XLSX",
+  "DOC",
+  "XLS",
+] as const;
 export type Formato = (typeof FORMATOS)[number];
 
-export const FORMATOS_INICIAIS: readonly Formato[] = ["PDF", "DWG", "DXF", "IFC", "RVT"];
+export const FORMATOS_INICIAIS: readonly Formato[] = ["PDF", "DWG", "DXF", "IFC", "RVT", "DOCX", "XLSX", "DOC", "XLS"];
 
 export interface DescricaoDoFormato {
   readonly valor: Formato;
@@ -29,6 +45,10 @@ const DESCRICOES: Readonly<Record<Formato, Omit<DescricaoDoFormato, "valor">>> =
   PLN: { nome: "PLN (Archicad)", extensao: "pln", tipoDeConteudo: BINARIO },
   SKP: { nome: "SKP (SketchUp)", extensao: "skp", tipoDeConteudo: BINARIO },
   DGN: { nome: "DGN (MicroStation)", extensao: "dgn", tipoDeConteudo: BINARIO },
+  DOCX: { nome: "DOCX (Word)", extensao: "docx", tipoDeConteudo: BINARIO },
+  XLSX: { nome: "XLSX (Excel)", extensao: "xlsx", tipoDeConteudo: BINARIO },
+  DOC: { nome: "DOC (Word antigo)", extensao: "doc", tipoDeConteudo: BINARIO },
+  XLS: { nome: "XLS (Excel antigo)", extensao: "xls", tipoDeConteudo: BINARIO },
 };
 
 export const descreverFormato = (formato: Formato): DescricaoDoFormato => ({ valor: formato, ...DESCRICOES[formato] });

@@ -1,10 +1,14 @@
 "use client";
 
+import { cn } from "cn";
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { CodigoDocumento } from "@/components/domain/CodigoDocumento";
+import { HistoricoRevisoes } from "@/components/domain/HistoricoRevisoes";
 import { InspectorPanel } from "@/components/domain/InspectorPanel";
 import { RevisionStatusBadge } from "@/components/domain/RevisionStatusBadge";
 import { VigenciaBadge } from "@/components/domain/VigenciaBadge";
+import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Baixar } from "./baixar";
@@ -53,18 +57,6 @@ const Detalhes = ({ documento }: { documento: DocumentoNoInspetor }) => {
   );
 };
 
-const Revisoes = ({ projetoId, revisoes }: { projetoId: string; revisoes: readonly RevisaoNoInspetor[] }) => (
-  <ul className="grid divide-y divide-divider">
-    {revisoes.map((revisao) => (
-      <li key={revisao.rxx} className="grid gap-2 py-3 first:pt-0 last:pb-0">
-        <Situacao {...revisao} />
-        <p className="text-xs text-muted-foreground tabular-nums">{revisao.data}</p>
-        <Baixar projetoId={projetoId} arquivos={revisao.arquivos} revisao={revisao.rxx} />
-      </li>
-    ))}
-  </ul>
-);
-
 export function Inspetor({
   projetoId,
   situacao,
@@ -96,7 +88,7 @@ export function Inspetor({
       </InspectorPanel>
     );
   }
-  const { codigo, titulo, exibida, atual, revisoes } = situacao;
+  const { endereco, codigo, titulo, exibida, atual, revisoes } = situacao;
   return (
     <InspectorPanel
       titulo={titulo}
@@ -105,8 +97,12 @@ export function Inspetor({
         <>
           <CodigoDocumento codigo={codigo} copiavel />
           <Situacao {...exibida} atual={atual} />
-          {/* "Abrir", a ação principal, entra aqui, antes de baixar, quando existir a página do documento (F02, 4c). */}
-          <Baixar projetoId={projetoId} arquivos={exibida.arquivos} />
+          <div className="flex flex-wrap items-start gap-2">
+            <Link href={endereco} prefetch={false} className={cn(buttonVariants(), "max-md:h-11")}>
+              Abrir
+            </Link>
+            <Baixar projetoId={projetoId} arquivos={exibida.arquivos} />
+          </div>
         </>
       }
     >
@@ -119,7 +115,10 @@ export function Inspetor({
           <Detalhes documento={situacao} />
         </TabsContent>
         <TabsContent value="revisoes">
-          <Revisoes projetoId={projetoId} revisoes={revisoes} />
+          <HistoricoRevisoes
+            revisoes={revisoes}
+            baixar={(arquivos, de) => <Baixar projetoId={projetoId} arquivos={arquivos} revisao={de} />}
+          />
         </TabsContent>
       </Tabs>
     </InspectorPanel>

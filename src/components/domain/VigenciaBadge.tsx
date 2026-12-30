@@ -23,7 +23,9 @@ export function VigenciaBadge({
           prefetch={false}
           className="inline-flex items-center rounded-sm font-semibold text-primary outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring max-md:min-h-11"
         >
-          Ver a atual, {atual.rxx}
+          <span>
+            Ver a atual, <span className="font-mono">{atual.rxx}</span>
+          </span>
         </Link>
       )}
     </span>

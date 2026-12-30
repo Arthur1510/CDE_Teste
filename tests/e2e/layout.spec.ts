@@ -172,6 +172,10 @@ test("em formulários longos, salvar fica à vista e não esconde o campo em foc
     await page.goto(`/p/${id}/configuracoes/${aba}`);
     const salvar = page.getByRole("button", { name: rotulo });
     await expect(salvar).toBeInViewport({ ratio: 1 });
+    // A barra passa dos cartões dos dois lados: senão, a sombra deles apareceria ao lado dela.
+    const [barra, formulario] = [await salvar.locator("..").boundingBox(), await salvar.locator("xpath=ancestor::form").boundingBox()];
+    expect(formulario!.x - barra!.x, aba).toBeGreaterThanOrEqual(3);
+    expect(barra!.x + barra!.width - formulario!.x - formulario!.width, aba).toBeGreaterThanOrEqual(3);
     const controles = page.locator("form").filter({ has: salvar }).locator("input:visible, select:visible");
     const total = await controles.count();
     for (let indice = 0; indice < total; indice += 1) {
@@ -235,8 +239,39 @@ test("em Enviar, a situação não cobre nenhum campo a corrigir e diz quais sã
     }
   }
   const caixa = tabela(page).locator("..");
+  // Com o Título escondido atrás da situação, a borda dela diz que há mais; no fim da rolagem, some.
+  const borda = () =>
+    tabela(page)
+      .getByRole("columnheader", { name: "Situação" })
+      .evaluate((coluna) => Number(getComputedStyle(coluna, "::after").opacity));
+  await expect.poll(borda).toBe(1);
+  await caixa.evaluate((elemento) => elemento.scrollTo({ left: elemento.scrollWidth }));
+  await expect.poll(borda).toBe(0);
   await page.setViewportSize({ width: 1440, height: 900 });
+  await expect.poll(borda).toBe(0);
   expect(await caixa.evaluate(({ scrollWidth, clientWidth }) => scrollWidth - clientWidth)).toBe(0);
+});
+
+test("em Documentos, a data fica em uma linha e a última coluna guarda a margem do cartão", async ({ page }) => {
+  await abrirProjetoSemeado(page, 1280);
+  const documentos = page.getByRole("table", { name: "Documentos" });
+  const primeira = documentos.getByRole("row").nth(1);
+  for (const largura of [1024, 1280, 1366, 1440, 1536, 1920]) {
+    await page.setViewportSize({ width: largura, height: 900 });
+    const data = primeira.getByRole("cell").last().locator("span").first();
+    expect((await data.boundingBox())!.height, `${largura} px`).toBeLessThan(30);
+    expect(await documentos.locator("..").evaluate(({ scrollWidth, clientWidth }) => scrollWidth - clientWidth), `${largura} px`).toBe(0);
+  }
+  await primeira.getByRole("link").click();
+  await expect(page.getByRole("complementary").getByRole("link", { name: "Abrir", exact: true })).toBeVisible();
+  for (const largura of [1024, 1280, 1440, 1920]) {
+    await page.setViewportSize({ width: largura, height: 900 });
+    const margem = await primeira
+      .locator("td:visible")
+      .last()
+      .evaluate((celula) => getComputedStyle(celula).paddingRight);
+    expect(margem, `${largura} px`).toBe("16px");
+  }
 });
 
 test("em 360 px, as ações de Documentos começam junto do título, também com o botão de enviar", async ({ page }) => {

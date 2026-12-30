@@ -14,6 +14,7 @@ import {
   type AcaoDosDocumentos,
   type AllowedActions,
 } from "@/core/domain/policies";
+import { estadosAlcancados } from "@/core/domain/visibilidade";
 import {
   ORDENS_DA_LISTA,
   type ArvoreVisivel,
@@ -269,7 +270,7 @@ export const listarDocumentos = (
     const organizadas = disciplinasQueOrganiza(acessado);
     const visivel = await documentos.arvore(escopo, organizadas);
     const arvore = montarArvore(estrutura, disciplinas, organizadas, visivel);
-    const estados = ESTADOS.filter((estado) => escopo.regras.some((regra) => regra.estados.includes(estado)));
+    const estados = estadosAlcancados(escopo);
 
     const ler = leitorDe(dados.parametros ?? {});
     const pagina = lerPagina(ler);

@@ -99,7 +99,8 @@ export function Formulario<T>({
         </p>
       )}
       <ContextoDoErro value={erro}>{children}</ContextoDoErro>
-      <div className={cn("grid", acaoSempreVisivel && "md:sticky md:-bottom-6 md:z-10 md:border-t md:bg-background md:py-3")}>
+      {/* 4 px para cada lado: a sombra dos cartões que passam por baixo também fica encoberta. */}
+      <div className={cn("grid", acaoSempreVisivel && "md:sticky md:-bottom-6 md:z-10 md:-mx-1 md:border-t md:px-1 md:bg-background md:py-3")}>
         <Button
           type="submit"
           variant={destrutivo ? "destructive" : secundario ? "outline" : "default"}

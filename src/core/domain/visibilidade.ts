@@ -84,6 +84,10 @@ export function escopoDeVisibilidade(membro: Membro, dados: DadosDaVisibilidade,
   return { projetoId, regras: regras.filter(alcancaAlgo) };
 }
 
+/** Os que a pessoa pode ver no projeto, tenham documentos ou não. */
+export const estadosAlcancados = ({ regras }: EscopoDeVisibilidade): EstadoDaRevisao[] =>
+  ESTADOS.filter((estado) => regras.some(({ estados }) => estados.includes(estado)));
+
 export type LocalDoDocumento = Pick<Documento, "projetoId" | "disciplinaId" | "fase" | "pastaId">;
 
 const inclui = <T extends string>(recorte: Recorte<T>, valor: T | null): boolean =>

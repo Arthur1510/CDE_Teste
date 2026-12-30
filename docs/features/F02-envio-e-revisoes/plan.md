@@ -32,10 +32,11 @@
 - [x] **4a.** Listar, abrir, histórico e `emitirDownload`. Varredura de segurança por papel antes das telas.
 - [x] **4b.** Documentos: árvore por estado, lista, busca, páginas e inspetor, também no celular.
 - **Adiada em 2026-12-29:** a prova no Android e no iPhone. Não impede a 4c.
-- [ ] **4c.** Página do documento com `PranchaViewer`, revisões, histórico e outras fases; tela Fases e estados.
-- [ ] **4c.** `leitor-de-pdf.ts`, único módulo que importa o PDF.js. O `PranchaViewer` o carrega sob demanda, com `import()`, e só quando a revisão tem PDF. Conferir na aba de rede, sobre o `build`: Documentos, Enviar e a página de um IFC não baixam o PDF.js.
-- [ ] `/revisar-frontend` e avaliador isolado. **PR da Entrega A.**
-- [ ] **Checkpoint:** C45 a C57, C65 a C70, C79 e `npm run build` limpo.
+- [x] **4c.** Página do documento com `PranchaViewer`, revisões, histórico e outras fases; tela Fases e estados.
+- [x] **4c.** `leitor-de-pdf.ts`, único módulo que importa o PDF.js. O `PranchaViewer` o carrega sob demanda, com `import()`, e só quando a revisão tem PDF. Conferir na aba de rede, sobre o `build`: Documentos, Enviar e a página de um IFC não baixam o PDF.js.
+- [x] `/revisar-frontend` e avaliador isolado.
+- [ ] **PR da Entrega A.**
+- [x] **Checkpoint:** C45 a C57, C65 a C70, C79 e `npm run build` limpo.
 
 ## Estágio 5 — Subpastas e acesso à pasta
 - [ ] **5a.** Subpastas, mover documento e subpasta, e o cálculo de quem ganha e quem perde acesso.

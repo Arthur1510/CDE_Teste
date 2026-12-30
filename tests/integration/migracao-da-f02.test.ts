@@ -122,6 +122,22 @@ describe("migração de um banco da F01 com projetos (C25)", () => {
     });
   });
 
+  it("Word e Excel entram onde a lista é a inicial, e a escolhida pela coordenação fica como está", async () => {
+    const [novo, configurado] = await semear();
+    const diario = JSON.parse(await readFile(join(MIGRACOES.migrationsFolder, "meta/_journal.json"), "utf8")) as {
+      entries: { idx: number }[];
+    };
+    const antes = { ...diario, entries: diario.entries.filter(({ idx }) => idx < 7) };
+    await writeFile(join(pasta, "meta/_journal.json"), JSON.stringify(antes));
+    await migrate(drizzle(pglite), { migrationsFolder: pasta });
+    await pglite.query("UPDATE cde.projeto SET formatos_aceitos = '{PDF,DWG}' WHERE id = $1", [configurado]);
+
+    await migrate(drizzle(pglite), MIGRACOES);
+    const de = async (id: string) => (await linhas(`SELECT formatos_aceitos FROM cde.projeto WHERE id = '${id}'`))[0].formatos_aceitos;
+    expect(await de(novo)).toEqual(FORMATOS_INICIAIS);
+    expect(await de(configurado)).toEqual(["PDF", "DWG"]);
+  });
+
   it("cria as tabelas novas vazias e não deixa um valor padrão para projetos novos", async () => {
     await semear();
     await migrate(drizzle(pglite), MIGRACOES);
@@ -138,6 +154,6 @@ describe("migração de um banco da F01 com projetos (C25)", () => {
   it("também se aplica a um banco sem projetos, e repetir não muda nada", async () => {
     await migrate(drizzle(pglite), MIGRACOES);
     await migrate(drizzle(pglite), MIGRACOES);
-    expect(await linhas("SELECT count(*)::int AS total FROM drizzle.__drizzle_migrations")).toEqual([{ total: 7 }]);
+    expect(await linhas("SELECT count(*)::int AS total FROM drizzle.__drizzle_migrations")).toEqual([{ total: 8 }]);
   });
 });

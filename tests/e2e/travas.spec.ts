@@ -184,7 +184,8 @@ test("a coordenação escolhe os formatos, e a mudança vale para o próximo env
 
   const formatos = page.getByRole("group", { name: "Formatos aceitos" });
   const atualizar = page.getByRole("button", { name: "Atualizar formatos" });
-  for (const formato of ["PDF", "DWG", "DXF", "IFC", "RVT"]) await formatos.getByLabel(formato).uncheck();
+  await expect(formatos.getByRole("checkbox", { checked: true })).toHaveCount(9);
+  for (const marcado of (await formatos.getByRole("checkbox", { checked: true }).all()).reverse()) await marcado.uncheck();
   await atualizar.click();
   await expect(page.getByText("Marque ao menos um formato.")).toBeVisible();
 

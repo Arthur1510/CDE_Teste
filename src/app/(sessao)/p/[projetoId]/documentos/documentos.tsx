@@ -39,6 +39,8 @@ const COM_REVISAO = "max-md:hidden @max-[37.5rem]/lista:hidden";
 const SEM_REVISAO = "md:@min-[37.5rem]/lista:hidden";
 const COM_VIGENCIA = "max-md:hidden @max-[44rem]/lista:hidden";
 const SEM_VIGENCIA = "md:@min-[44rem]/lista:hidden";
+/** Com o inspetor aberto e sem a coluna Vigência, a do estado é a última, e a margem do cartão é dela. */
+const ULTIMA_SEM_VIGENCIA = "md:@max-[44rem]/lista:pr-4";
 
 const contar = (total: number) => `${total} ${total === 1 ? "documento" : "documentos"}`;
 
@@ -87,6 +89,7 @@ function colunasDe(
     {
       titulo: emPastaDeEstado ? "Em outros estados" : "Estado",
       semRotuloNaLista: true,
+      className: comInspetor ? ULTIMA_SEM_VIGENCIA : undefined,
       celula: ({ rxx, estado, vigencia, outras }) => (
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className={cn("flex items-center gap-2", emPastaDeEstado && SEM_REVISAO)}>
@@ -114,15 +117,19 @@ function colunasDe(
     },
   ];
   const doArquivo: Coluna<LinhaNaTela>[] = [
-    { titulo: "Formatos", className: "max-md:hidden @max-[50rem]/lista:hidden", celula: ({ formatos }) => formatos },
+    {
+      titulo: "Formatos",
+      className: "max-md:hidden whitespace-nowrap @max-[50rem]/lista:hidden",
+      celula: ({ formatos }) => formatos,
+    },
     // A primeira a sair quando falta espaço: o inspetor também a mostra.
-    { titulo: "Equipe", className: "max-md:hidden @max-[64rem]/lista:hidden", celula: ({ equipe }) => equipe },
+    { titulo: "Equipe", className: "max-md:hidden @max-[68rem]/lista:hidden", celula: ({ equipe }) => equipe },
     {
       titulo: "Data",
       ordemNoServidor: ordens.DATA,
       semRotuloNaLista: true,
       celula: ({ formatos, data }) => (
-        <span className="tabular-nums max-md:text-xs max-md:text-muted-foreground">
+        <span className="tabular-nums md:whitespace-nowrap max-md:text-xs max-md:text-muted-foreground">
           <span className="md:hidden">{formatos} · </span>
           {data}
         </span>

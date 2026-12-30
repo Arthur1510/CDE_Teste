@@ -50,6 +50,13 @@
       "when": 1798580710921,
       "tag": "0006_f02_consulta",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798594136350,
+      "tag": "0007_f02_word_e_excel",
+      "breakpoints": true
     }
   ]
 }

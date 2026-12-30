@@ -114,6 +114,7 @@ const documento = (mudancas: Partial<DocumentoDaPessoa> = {}): DocumentoDaPessoa
   fase: EXECUTIVO,
   equipe: "Arquitetura",
   pastaId: "plantas",
+  estados: ["WIP", "COMPARTILHADO", "PUBLICADO", "ARQUIVADO"],
   revisoes: [revisao(1, "COMPARTILHADO"), revisao(0, "PUBLICADO", { vigencia: "SUBSTITUIDA" })],
   numeroExibido: 1,
   fases: [],
@@ -299,5 +300,10 @@ describe("o inspetor", () => {
       exibida: { rxx: "R00", vigencia: "SUBSTITUIDA" },
       atual: { rxx: "R01", endereco: "/p/p/documentos?doc=d1" },
     });
+  });
+
+  it("Abrir leva à revisão que ele mostra, e o endereço só a cita quando não é a que a página abriria", () => {
+    expect(montar({}, documento()).inspetor!.endereco).toBe("/p/p/documentos/d1");
+    expect(montar({ lugar: { estado: "PUBLICADO" } }, documento()).inspetor!.endereco).toBe("/p/p/documentos/d1?rev=R00");
   });
 });

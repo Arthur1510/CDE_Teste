@@ -26,6 +26,30 @@ export function enderecoDosDocumentos(
   return `/p/${projetoId}/documentos${consulta.size > 0 ? `?${consulta}` : ""}`;
 }
 
+export const ABAS_DO_DOCUMENTO = ["revisoes", "historico"] as const;
+export type AbaDoDocumento = (typeof ABAS_DO_DOCUMENTO)[number];
+
+/** Sem `rxx`, a página abre na revisão que estiver valendo no dia da visita. */
+export function enderecoDoDocumento(
+  projetoId: string,
+  documentoId: string,
+  { rxx }: { readonly rxx?: string } = {},
+): string {
+  return `/p/${projetoId}/documentos/${documentoId}${rxx ? `?${new URLSearchParams({ rev: rxx })}` : ""}`;
+}
+
+/** O mesmo endereço, da página do documento, em outra aba. A primeira é o padrão e não aparece. */
+export function comAba(endereco: string, aba: AbaDoDocumento): string {
+  const [caminho, consulta] = endereco.split("?");
+  const parametros = new URLSearchParams(consulta);
+  if (aba === "revisoes") parametros.delete("aba");
+  else parametros.set("aba", aba);
+  return parametros.size > 0 ? `${caminho}?${parametros}` : caminho;
+}
+
+export const enderecoDasFases = (projetoId: string, documentoId: string): string =>
+  `${enderecoDoDocumento(projetoId, documentoId)}/fases`;
+
 /** Como veio na URL, com os repetidos: para voltar ao mesmo endereço e para distinguir uma consulta da outra. */
 export const consultaDe = (parametros: ParametrosDaLista): string =>
   new URLSearchParams(

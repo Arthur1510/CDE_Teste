@@ -40,7 +40,7 @@ describe("o que a tela Enviar oferece", () => {
     expect([equipe, tamanhoMaximo, formatos.map(({ extensao }) => extensao)]).toEqual([
       "Arquitetura",
       LIMITES.tamanhoMaximo,
-      ["pdf", "dwg", "dxf", "ifc", "rvt"],
+      ["pdf", "dwg", "dxf", "ifc", "rvt", "docx", "xlsx", "doc", "xls"],
     ]);
     expect(campos.map(({ nome }) => nome)).toEqual(["Obra", "Disciplina", "Fase", "Tipo", "Folha", "Revisão"]);
     expect(opcoes).toMatchObject({

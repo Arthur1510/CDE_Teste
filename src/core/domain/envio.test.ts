@@ -210,7 +210,7 @@ describe("todos os problemas da linha, cada um no seu campo (C06)", () => {
       TIPO: "Tipo “PZ” não existe no padrão. Use PL, CT, FA, DT, MD, LM ou MO.",
       FOLHA: "Folha “001” está fora do formato. Use F e 3 dígitos, como F001.",
       REVISAO: "Revisão “00” está fora do formato. Use R e 2 dígitos, como R00.",
-      FORMATO: "O projeto não aceita arquivos .exe. Use PDF, DWG, DXF, IFC ou RVT.",
+      FORMATO: "O projeto não aceita arquivos .exe. Use PDF, DWG, DXF, IFC, RVT, DOCX, XLSX, DOC ou XLS.",
       TAMANHO: "O arquivo está vazio.",
     });
     expect(conferida).toMatchObject({ documento: null, nomeFinal: null, titulo: null, revisaoEsperada: null });

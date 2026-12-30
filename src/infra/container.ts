@@ -6,7 +6,8 @@ import type { IAuthProvider } from "@/core/ports/auth-provider";
 import type { IStorageGateway } from "@/core/ports/storage-gateway";
 import type { IUnitOfWork } from "@/core/ports/unit-of-work";
 import { AuthSupabase } from "./cloud/auth-supabase";
-import { ConfiguracaoInvalida, lerConfig, lerConfigDeArquivos, type Config } from "./config";
+import { StorageR2 } from "./cloud/storage-r2";
+import { ConfiguracaoInvalida, lerConfig, lerConfigDeArquivos, lerConfigDoR2, type Config } from "./config";
 import { abrirBancoLocal, fecharBancoLocal } from "./db/conexao-local";
 import { abrirBancoNuvem } from "./db/conexao-nuvem";
 import { criarUnitOfWork } from "./db/unit-of-work";
@@ -26,7 +27,7 @@ export interface Container {
   readonly auth: IAuthProvider;
   readonly unitOfWork: IUnitOfWork;
   readonly validadeDoConviteEmDias: number;
-  /** Nulo na nuvem até o adapter do R2 existir (F02, Estágio 6). */
+  /** Nulo na nuvem enquanto as variáveis do R2 não forem preenchidas. */
   readonly armazenamento: IStorageGateway | null;
   readonly limitesDeArquivos: LimitesDeArquivos;
 }
@@ -39,6 +40,14 @@ const criarAuth = (config: Config, requisicao: Requisicao) =>
   config.runtime === "local"
     ? new AuthLocal(config.pastaLocal, requisicao)
     : new AuthSupabase(config.supabase, requisicao);
+
+/** Um por processo, para reaproveitar as conexões com o R2. */
+let storageDaNuvem: StorageR2 | undefined;
+
+function abrirStorageDaNuvem(): StorageR2 | null {
+  const acesso = lerConfigDoR2(process.env);
+  return acesso && (storageDaNuvem ??= new StorageR2(acesso));
+}
 
 async function abrirUnitOfWork(config: Config): Promise<IUnitOfWork> {
   if (config.runtime === "local") return criarUnitOfWork(drizzleLocal(await abrirBancoLocal(config.pastaLocal)));
@@ -55,7 +64,7 @@ export async function criarContainer(requisicao: Requisicao): Promise<Container>
     armazenamento:
       config.runtime === "local"
         ? new StorageLocal({ pastaLocal: config.pastaLocal, porta: portaLocal, origem: requisicao.origem })
-        : null,
+        : abrirStorageDaNuvem(),
     limitesDeArquivos: limites,
   };
 }
@@ -91,8 +100,9 @@ export async function encerrarContainer(): Promise<void> {
 /** Chamada ao iniciar o servidor. */
 export function validarAmbiente(): void {
   try {
-    lerConfig(process.env);
+    const { runtime } = lerConfig(process.env);
     lerConfigDeArquivos(process.env);
+    if (runtime === "cloud") lerConfigDoR2(process.env);
   } catch (erro) {
     encerrarSe(erro, ConfiguracaoInvalida);
   }

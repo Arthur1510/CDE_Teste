@@ -8,6 +8,7 @@ import type { IUnitOfWork, Repositorios } from "@/core/ports/unit-of-work";
 import { abrirDocumento } from "@/core/use-cases/abrir-documento";
 import { removerMembro } from "@/core/use-cases/alterar-membro";
 import type { PessoaAfetada } from "@/core/use-cases/informar-mudanca-de-acesso";
+import { listarDocumentos, type PastaDeDocumentos } from "@/core/use-cases/listar-documentos";
 import { moverDocumento } from "@/core/use-cases/mover-documento";
 import { criarSubpasta, excluirSubpasta, moverSubpasta, renomearSubpasta } from "@/core/use-cases/organizar-subpastas";
 import { AGORA, diasDepois, type MontagemDeProjeto, type Pessoa } from "../apoio/cenario";
@@ -324,6 +325,108 @@ describe("o que impede a mudança", () => {
       expect(await recusa(acao)).toMatchObject({ codigo: "INVALIDO", campo: "destino" });
     }
     expect(await fotografar()).toEqual(antes);
+  });
+});
+
+describe("o que a lista oferece em cada lugar", () => {
+  const listar = (pessoa: Pessoa, parametros: Record<string, string> = {}) =>
+    listarDocumentos(pessoa.em(HOJE), { projetoId: ria.id, parametros });
+  const emOrdem = (pastas: readonly PastaDeDocumentos[]): PastaDeDocumentos[] =>
+    pastas.flatMap((pasta) => [pasta, ...emOrdem(pasta.pastas)]);
+  /** Como `criarSubpasta, renomear, excluir: motivo`. As que não aparecem ficam de fora. */
+  const oferecidas = ({ allowedActions }: PastaDeDocumentos) =>
+    Object.entries(allowedActions)
+      .filter(([, { permitida }]) => permitida)
+      .map(([acao, { motivoDoBloqueio }]) => (motivoDoBloqueio ? `${acao}: ${motivoDoBloqueio}` : acao))
+      .join(", ");
+  const doLugar = async (pessoa: Pessoa, lugar: PastaDeDocumentos["lugar"]) =>
+    oferecidas(
+      emOrdem((await listar(pessoa)).arvore).find(
+        (pasta) =>
+          pasta.lugar.disciplinaId === lugar.disciplinaId &&
+          pasta.lugar.fase === lugar.fase &&
+          pasta.lugar.pastaId === lugar.pastaId,
+      )!,
+    );
+
+  it("a equipe organiza, a coordenação também libera, e o bloqueio traz o motivo", async () => {
+    const [vazia, soltos, comArquivada] = [await criar("Vazia"), await criar("Soltos"), await criar("Arquivadas")];
+    const niveis = [await criar("1")];
+    for (const nome of ["2", "3", "4", "5"]) niveis.push(await criar(nome, { maeId: niveis.at(-1) }));
+    await gravar({ chavePrancha: "F001", pastaId: soltos, revisoes: [{ estado: "WIP" }] });
+    // Não aparece em "Todos os documentos", mas ocupa a pasta.
+    await gravar({ chavePrancha: "F002", pastaId: comArquivada, revisoes: [{ estado: "ARQUIVADO" }] });
+
+    const disciplinaId = ria.disciplinas.ARQ;
+    const naFase = { disciplinaId, fase: "EXECUTIVO" } as const;
+    const OCUPADA = "Mova os documentos para outro lugar antes de excluir.";
+    for (const [lugar, esperadas] of [
+      [{ disciplinaId }, ""],
+      [naFase, "criarSubpasta"],
+      [{ ...naFase, pastaId: vazia }, "criarSubpasta, renomear, mover, excluir"],
+      [{ ...naFase, pastaId: soltos }, `criarSubpasta, renomear, mover, excluir: ${OCUPADA}`],
+      [{ ...naFase, pastaId: comArquivada }, `criarSubpasta, renomear, mover, excluir: ${OCUPADA}`],
+      [{ ...naFase, pastaId: niveis[0] }, "criarSubpasta, renomear, mover, excluir: Mova ou exclua as subpastas antes de excluir."],
+      [{ ...naFase, pastaId: niveis[4] }, "criarSubpasta: As subpastas vão até 5 níveis., renomear, mover, excluir"],
+    ] as const) {
+      expect(await doLugar(ana, lugar)).toBe(esperadas);
+      expect(await doLugar(ria.coordenador, lugar)).toBe(esperadas ? `${esperadas}, liberarAcesso` : "liberarAcesso");
+    }
+    expect(await recusa(excluir(ana, comArquivada))).toMatchObject({ codigo: "CONFLITO", mensagem: OCUPADA });
+  });
+
+  it("quem não organiza não recebe ação, motivo nem sinal de subpasta vazia ou oculta", async () => {
+    const [comPublicado, oculta, vazia] = [await criar("Plantas"), await criar("Oculta"), await criar("Reservada")];
+    let dentro = comPublicado;
+    for (const nome of ["Secreta 2", "Secreta 3", "Secreta 4", "Secreta 5"]) dentro = await criar(nome, { maeId: dentro });
+    await gravar({ chavePrancha: "F001", pastaId: comPublicado, revisoes: [{ estado: "PUBLICADO" }] });
+    await gravar({ chavePrancha: "F002", pastaId: oculta, revisoes: [{ estado: "WIP" }] });
+    await liberar({ pastaId: vazia, para: para(leitor) });
+    for (const pessoa of [edu, obra, leitor]) {
+      const consultas: Record<string, string>[] = [{}, { pasta: comPublicado }, { pasta: oculta }, { pasta: vazia }];
+      for (const parametros of consultas) {
+        const resposta = await listar(pessoa, parametros);
+        const daArquitetura = emOrdem(resposta.arvore).filter(({ lugar }) => lugar.disciplinaId === ria.disciplinas.ARQ);
+        expect(daArquitetura.map(({ nome }) => nome), pessoa.email).toEqual(["Arquitetura", "Executivo", "Plantas"]);
+        for (const { allowedActions } of daArquitetura) {
+          for (const estado of Object.values(allowedActions)) expect(estado).toEqual({ permitida: false, motivoDoBloqueio: null });
+        }
+        expect(resposta.destinosDaAberta).toEqual([]);
+        expect(JSON.stringify(resposta)).not.toMatch(/Oculta|Reservada|Secreta|níveis|excluir\./);
+        expect(JSON.stringify(resposta)).not.toContain(oculta);
+        expect(JSON.stringify(resposta)).not.toContain(vazia);
+      }
+      expect(await listar(pessoa, { pasta: vazia })).toEqual(await listar(pessoa, { pasta: randomUUID() }));
+    }
+  });
+
+  it("uma fase que reúne disciplinas não oferece nada; dentro dela, cada disciplina, sim", async () => {
+    await unitOfWork.run(async ({ projetos }) =>
+      projetos.salvarEstrutura({ ...(await projetos.estrutura(ria.id)), ordem: "FASE_DISCIPLINA" }),
+    );
+    const { arvore } = await listar(ria.coordenador);
+    const executivo = arvore.find(({ chave }) => chave === "EXECUTIVO")!;
+    expect(executivo.allowedActions).toEqual({});
+    expect(executivo.pastas.map(oferecidas)).toEqual(executivo.pastas.map(() => "criarSubpasta, liberarAcesso"));
+  });
+
+  it("os destinos da subpasta aberta são exatamente os que o servidor aceita", async () => {
+    const plantas = await criar("Plantas");
+    const terreo = await criar("Térreo", { maeId: plantas });
+    const cortes = await criar("Cortes");
+    const homonima = await criar("Térreo", { maeId: cortes });
+    const outras = [await criar("De EST", { disciplina: "EST" }), await criar("Do anteprojeto", { fase: "ANTEPROJETO" })];
+    const vazia = await criar("Vazia");
+
+    for (const pessoa of [ana, ria.coordenador]) {
+      const { destinosDaAberta } = await listar(pessoa, { pasta: terreo });
+      expect(new Set(destinosDaAberta)).toEqual(new Set([null, vazia, homonima]));
+    }
+    for (const recusado of [cortes, terreo, ...outras]) {
+      expect(await recusa(moverPasta(ria.coordenador, terreo, recusado))).toMatchObject({ campo: "destino" });
+    }
+    for (const destino of [vazia, null, homonima]) await moverPasta(ana, terreo, destino);
+    expect((await listar(ana, { disciplina: ria.disciplinas.ARQ, fase: "EXECUTIVO" })).destinosDaAberta).toEqual([]);
   });
 });
 

@@ -3,7 +3,7 @@ import type { EstadoDaRevisao } from "@/core/domain/documento";
 import { descreverFase } from "@/core/domain/fase";
 import type { DocumentoDaPessoa, RevisaoAberta } from "@/core/use-cases/abrir-documento";
 import type { Contagem, DocumentosListados, LinhaDeDocumento, PastaDeDocumentos } from "@/core/use-cases/listar-documentos";
-import { montarTela } from "./tela";
+import { lugarDoAcesso, montarTela } from "./tela";
 
 const CRIADA_EM = new Date("2026-03-10T15:00:00Z");
 const NEGADA = { permitida: false, motivoDoBloqueio: null };
@@ -19,6 +19,7 @@ const contagem = (porEstado: Partial<Record<EstadoDaRevisao, number>>, todos?: n
 const pasta = (dados: Pick<PastaDeDocumentos, "chave" | "nome" | "lugar" | "contagem"> & Partial<PastaDeDocumentos>) => ({
   apareceVazia: false,
   pastas: [],
+  allowedActions: {},
   ...dados,
 });
 
@@ -87,6 +88,7 @@ const listados = (mudancas: Partial<DocumentosListados> = {}): DocumentosListado
   total: 1,
   linhas: [linha()],
   allowedActions: { enviar: PERMITIDA },
+  destinosDaAberta: [],
   ...mudancas,
 });
 const daObra: Partial<DocumentosListados> = {
@@ -182,6 +184,125 @@ describe("as pastas", () => {
   });
 });
 
+describe("a pasta aberta, para quem a organiza ou libera (C71, C72)", () => {
+  const BLOQUEADA = { permitida: true, motivoDoBloqueio: "Tire os documentos dela antes de excluir." };
+  const organizada = { criarSubpasta: PERMITIDA, renomear: PERMITIDA, mover: PERMITIDA, excluir: BLOQUEADA, liberarAcesso: PERMITIDA };
+  const vazia = pasta({
+    chave: "vazia",
+    nome: "Vazia",
+    lugar: { ...naFase, pastaId: "vazia" },
+    contagem: contagem({}),
+    apareceVazia: true,
+  });
+  const executivo = { ...ARVORE[0].pastas[0], allowedActions: { criarSubpasta: PERMITIDA, liberarAcesso: PERMITIDA } };
+  const arvore = [
+    {
+      ...ARVORE[0],
+      allowedActions: { criarSubpasta: NEGADA, liberarAcesso: PERMITIDA },
+      pastas: [{ ...executivo, pastas: [{ ...plantas, allowedActions: organizada, pastas: [vazia] }, estudos] }],
+    },
+  ];
+  const nasPlantas = { arvore, lugar: { ...naFase, pastaId: "plantas" }, destinosDaAberta: [null, "estudos"] };
+  const abrir = (mudancas: Partial<DocumentosListados>, painel?: string, aberto?: DocumentoDaPessoa) =>
+    montarTela({
+      projetoId: "p",
+      listados: listados(mudancas),
+      pedido: aberto ? { documentoId: "d1", aberto } : null,
+      painel,
+    });
+
+  it("traz só o que a pessoa pode fazer, com o motivo do bloqueio, e nada quando não pode nada", () => {
+    const { pastaAberta } = abrir(nasPlantas);
+    expect(pastaAberta).toMatchObject({
+      nome: "Plantas",
+      caminho: "Arquitetura / Executivo / Plantas",
+      lugar: { ...naFase, pastaId: "plantas" },
+      enderecoDeFora: "/p/p/documentos?disciplina=arq&fase=EXECUTIVO",
+    });
+    expect(pastaAberta!.barra.map(({ rotulo }) => rotulo)).toEqual(["Acesso à pasta", "Nova subpasta", "Editar subpasta"]);
+    expect(pastaAberta!.acoes.excluir).toEqual(BLOQUEADA);
+
+    const naDisciplina = abrir({ arvore, lugar: { disciplinaId: "arq" } }).pastaAberta!;
+    expect(naDisciplina.barra.map(({ rotulo }) => rotulo)).toEqual(["Acesso à pasta"]);
+    expect(naDisciplina.lugar).toEqual({ disciplinaId: "arq", fase: null, pastaId: null });
+    expect(naDisciplina.acoes).not.toHaveProperty("criarSubpasta");
+
+    for (const lugar of [{}, naFase, { ...naFase, pastaId: "plantas" }, { estado: "WIP" }] as const) {
+      expect(abrir({ lugar })).not.toHaveProperty("pastaAberta");
+    }
+    // Só a fase, com a disciplina em cima, reúne disciplinas: é um filtro, e não uma pasta.
+    expect(abrir({ arvore, lugar: { fase: "EXECUTIVO" } })).not.toHaveProperty("pastaAberta");
+  });
+
+  it("os destinos são os que o servidor aceita, com o caminho; sem nenhum, Mover diz o motivo", () => {
+    expect(abrir(nasPlantas).pastaAberta!.destinos).toEqual([
+      { id: null, nome: "Executivo, fora das subpastas" },
+      { id: "estudos", nome: "Estudos" },
+    ]);
+    const semDestino = abrir({ ...nasPlantas, destinosDaAberta: [] }).pastaAberta!;
+    expect(semDestino.destinos).toEqual([]);
+    expect(semDestino.acoes.mover).toEqual({ permitida: true, motivoDoBloqueio: expect.any(String) });
+  });
+
+  it("o painel da URL só abre para quem pode usá-lo, e o de um documento não abre na pasta (C65)", () => {
+    expect(abrir(nasPlantas, "subpasta").painel).toBe("subpasta");
+    expect(abrir(nasPlantas).pastaAberta!.barra[2].endereco).toBe(
+      "/p/p/documentos?disciplina=arq&fase=EXECUTIVO&pasta=plantas&painel=subpasta",
+    );
+    expect(abrir({ lugar: nasPlantas.lugar }, "subpasta").painel).toBeNull();
+    for (const outro of ["mover", "inventado", "constructor", ""]) expect(abrir(nasPlantas, outro).painel).toBeNull();
+    // Sem os dados do acesso, que o servidor só consulta para quem pode vê-los.
+    expect(abrir(nasPlantas, "acesso").painel).toBeNull();
+    const cheia = { ...organizada, criarSubpasta: { permitida: true, motivoDoBloqueio: "Já são 5 níveis." } };
+    const noLimite = [{ ...plantas, allowedActions: cheia }];
+    expect(abrir({ ...nasPlantas, arvore: noLimite }, "nova-subpasta").painel).toBeNull();
+  });
+
+  it("só pede o acesso de um lugar que a pessoa pode liberar", () => {
+    expect(lugarDoAcesso(listados(nasPlantas))).toEqual({ ...naFase, pastaId: "plantas" });
+    expect(lugarDoAcesso(listados({ lugar: nasPlantas.lugar }))).toBeNull();
+    expect(lugarDoAcesso(listados({ arvore, lugar: {} }))).toBeNull();
+    expect(lugarDoAcesso(listados({ arvore, lugar: null }))).toBeNull();
+  });
+
+  it("Enviar leva a subpasta aberta, só para quem a organiza (C71)", () => {
+    expect(abrir(nasPlantas).enderecoDeEnviar).toBe("/p/p/enviar?pasta=plantas");
+    expect(abrir({ ...nasPlantas, lugar: naFase }).enderecoDeEnviar).toBe("/p/p/enviar");
+    expect(abrir({ lugar: nasPlantas.lugar }).enderecoDeEnviar).toBe("/p/p/enviar");
+  });
+
+  it("o documento vai para qualquer lugar da mesma fase, menos o atual; quem não o move não recebe nada disso", () => {
+    const movel = documento({ allowedActions: { enviarRevisao: NEGADA, mover: PERMITIDA } });
+    const { inspetor, painel } = abrir({ arvore }, "mover", movel);
+    expect(painel).toBe("mover");
+    expect(inspetor!.mover).toEqual({
+      estado: PERMITIDA,
+      endereco: "/p/p/documentos?doc=d1&painel=mover",
+      enderecoDeVolta: "/p/p/documentos?doc=d1",
+      destinos: [
+        { id: null, nome: "Executivo, fora das subpastas" },
+        { id: "vazia", nome: "Plantas / Vazia" },
+        { id: "estudos", nome: "Estudos" },
+      ],
+    });
+    const semMover = abrir({ arvore }, "mover", documento());
+    expect(semMover.painel).toBeNull();
+    expect(semMover.inspetor).not.toHaveProperty("mover");
+
+    const semSubpastas = [{ ...ARVORE[0], pastas: [{ ...ARVORE[0].pastas[0], pastas: [] }] }];
+    const solto = documento({ pastaId: null, allowedActions: { enviarRevisao: NEGADA, mover: PERMITIDA } });
+    const semDestino = abrir({ arvore: semSubpastas }, "mover", solto);
+    expect(semDestino.inspetor!.mover).toMatchObject({ estado: { permitida: true, motivoDoBloqueio: expect.any(String) }, destinos: [] });
+    expect(semDestino.painel).toBeNull();
+  });
+
+  it("nome de subpasta não inverte a direção em nenhum lugar (C70)", () => {
+    const comNome = [{ ...arvore[0], pastas: [{ ...arvore[0].pastas[0], pastas: [{ ...plantas, nome: "a\u202Eb", allowedActions: organizada }, estudos] }] }];
+    const movel = documento({ pastaId: null, allowedActions: { enviarRevisao: NEGADA, mover: PERMITIDA } });
+    expect(JSON.stringify(abrir({ ...nasPlantas, arvore: comNome }, undefined, movel))).not.toContain("\u202E");
+  });
+});
+
 describe("o que está oculto (C68)", () => {
   it("lugar que a árvore não mostra dá a mesma tela de um que não existe", () => {
     const inexistente = montar({ lugar: null, total: 0, linhas: [] });
@@ -192,7 +313,7 @@ describe("o que está oculto (C68)", () => {
 
   it("os dados enviados ao navegador não citam outros estados, ações negadas nem o que falta", () => {
     const enviado = JSON.stringify(montar(daObra, documento({ revisoes: [revisao(1, "PUBLICADO")] })));
-    expect(enviado).not.toMatch(/WIP|COMPARTILHADO|ARQUIVADO|outras|porEstado|enderecoDeEnviar|allowedActions|versoes/);
+    expect(enviado).not.toMatch(/WIP|COMPARTILHADO|ARQUIVADO|outras|porEstado|enderecoDeEnviar|allowedActions|versoes|pastaAberta|mover|destinos|acesso/);
     expect(montar().enderecoDeEnviar).toBe("/p/p/enviar");
   });
 

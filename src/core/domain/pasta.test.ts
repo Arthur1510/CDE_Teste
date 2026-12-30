@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Documento } from "./documento";
 import {
   comDescendentes,
+  destinosDaPasta,
   excluirPasta,
   LIMITE_DE_NIVEIS,
   motivoParaNaoCriarSubpasta,
@@ -115,6 +116,21 @@ describe("a subpasta não entra em si mesma (C19)", () => {
     const ciclo = [pasta("a", "b"), pasta("b", "a")];
     expect(comDescendentes("a", ciclo).toSorted()).toEqual(["a", "b"]);
     expect(nivelDaPasta(ciclo[0], ciclo)).toBeGreaterThan(0);
+  });
+});
+
+describe("para onde uma subpasta pode ir", () => {
+  it("só os lugares do mesmo par que a aceitam, sem o atual, ela mesma e o que está dentro dela", () => {
+    // Em n4 e n5, os dois níveis do ramo passariam do quinto.
+    expect(destinosDaPasta(RAMO, PASTAS)).toEqual(["n1", "n2", "n3"]);
+    expect(destinosDaPasta(FOLHA, PASTAS)).toEqual([null, "n1", "n2", "n3", "n4"]);
+    expect(destinosDaPasta(N1, PASTAS)).toEqual([]);
+    expect(destinosDaPasta(DE_EST, PASTAS)).toEqual([]);
+  });
+
+  it("onde já existe outra com o mesmo nome, não", () => {
+    const homonima = pasta("outra", "n1", { nome: "FOLHA" });
+    expect(destinosDaPasta(FOLHA, [...PASTAS, homonima])).not.toContain("n1");
   });
 });
 

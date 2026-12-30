@@ -3,6 +3,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { chamarAction } from "./apoio/action";
 import { cadastrarPelaTela, codigoRecebido, criarSenhaPelaTela, emailNovo, entrarPelaTela, SENHA } from "./apoio/conta";
+import { linhasDaLista } from "./apoio/documentos";
+import { abrirEnvio, arquivo, enviarTudo, escolher } from "./apoio/envio";
 import {
   abrirDaLista,
   convidarPelaTela,
@@ -10,8 +12,10 @@ import {
   entrarComo,
   outraPessoa,
   projetoComCoordenador,
+  projetoComProjetista,
   PROJETO_SEMEADO,
 } from "./apoio/projeto";
+import { CHAVES_FALSAS_DO_R2 } from "./apoio/sentinelas";
 
 const OUTRA_SENHA = "outra senha bem longa";
 const inicio = (page: Page) => page.goto("/projetos").then(() => new URL(page.url()).pathname);
@@ -124,5 +128,61 @@ test("o código enviado ao navegador não traz segredos nem usuários de teste",
   const codigo = arquivos.map((nome) => readFileSync(join(pasta, nome), "utf8")).join("\n");
   for (const segredo of ["senha-de-teste", "teste.local", "SUPABASE_", "DATABASE_URL", "sb_secret_", "cde_sessao"]) {
     expect(codigo.includes(segredo), segredo).toBe(false);
+  }
+});
+
+/** Os nomes das variáveis, os valores que o servidor do teste recebeu e o endereço do R2. */
+const DO_R2 = [...Object.entries(CHAVES_FALSAS_DO_R2).flat(), "r2.cloudflarestorage.com"];
+
+test("nenhuma chave do R2 chega ao navegador, no código, nas telas ou nas respostas das actions (C77)", async ({ browser }) => {
+  const pasta = ".next/static";
+  const estaticos = readdirSync(pasta, { recursive: true, withFileTypes: true }).filter((item) => item.isFile());
+  expect(estaticos.length).toBeGreaterThan(0);
+  for (const { parentPath, name } of estaticos) {
+    const conteudo = readFileSync(join(parentPath, name), "latin1");
+    for (const segredo of DO_R2) expect(conteudo.includes(segredo), `${segredo} em ${name}`).toBe(false);
+  }
+
+  const { projetista: page, codigo, em } = await projetoComProjetista(browser);
+  const servidor = new URL(page.url()).origin;
+  const respostas: Promise<{ tipo: string; texto: string }>[] = [];
+  // O navegador descarta o corpo das respostas ao carregar outra página: antes disso, todas precisam ter sido lidas.
+  const carregar = async (endereco: string) => {
+    await page.waitForLoadState("networkidle");
+    await Promise.all(respostas);
+    await page.goto(endereco);
+  };
+  await page.waitForLoadState("networkidle");
+  page.on("response", (resposta) => {
+    const pedido = resposta.request();
+    const { origin, pathname } = new URL(pedido.url());
+    if (origin !== servidor || !pathname.startsWith("/p/")) return;
+    const tipo = pedido.method() === "POST" ? "action" : pedido.headers().rsc ? "RSC" : "HTML";
+    const ler = async () => `${JSON.stringify(await resposta.allHeaders())}\n${await resposta.text()}`;
+    respostas.push(ler().then((texto) => ({ tipo: `${tipo} de ${pathname.split("/")[3]}`, texto })));
+  });
+
+  await carregar(em("documentos"));
+  await abrirEnvio(page);
+  await escolher(page, arquivo(`${codigo}-ARQ-EX-PL-F001-R00.pdf`));
+  await enviarTudo(page, 1);
+  await carregar(em("enviar"));
+  await page.getByRole("navigation", { name: "Navegação do projeto" }).getByRole("link", { name: "Documentos" }).click();
+  await linhasDaLista(page).first().getByRole("link").click();
+  const baixado = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Baixar PDF" }).click();
+  await baixado;
+
+  const recebidas = await Promise.all(respostas);
+  const tipos = new Set(recebidas.map(({ tipo }) => tipo));
+  for (const tela of ["documentos", "enviar"]) {
+    for (const tipo of ["HTML", "RSC", "action"]) expect(tipos).toContain(`${tipo} de ${tela}`);
+  }
+  // Prova de que as respostas foram lidas por inteiro: as de envio e de download trazem um endereço de arquivo.
+  for (const tipo of ["action de enviar", "action de documentos"]) {
+    expect(recebidas.some((recebida) => recebida.tipo === tipo && recebida.texto.includes('"url":')), tipo).toBe(true);
+  }
+  for (const { tipo, texto } of recebidas) {
+    for (const segredo of DO_R2) expect(texto.includes(segredo), `${segredo} em ${tipo}`).toBe(false);
   }
 });

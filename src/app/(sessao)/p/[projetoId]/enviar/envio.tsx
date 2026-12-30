@@ -63,7 +63,7 @@ const CAMPO = "md:px-2";
 const EM_UMA_FRASE = new Intl.ListFormat("pt-BR", { type: "disjunction" });
 
 export function Envio({ projetoId, preparo }: { projetoId: string; preparo: PreparoDoEnvio }) {
-  const { lote, despachar, acrescentar } = useLote(projetoId);
+  const { lote, despachar, acrescentar } = useLote(projetoId, preparo.subpasta?.id);
   const { linhas } = lote;
   const resumo = useMemo(() => resumir(lote), [lote]);
   const [excesso, setExcesso] = useState<string | null>(null);

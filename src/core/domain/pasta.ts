@@ -1,5 +1,5 @@
 import type { Documento } from "./documento";
-import { conflito, invalido, naoEncontrado } from "./erros";
+import { conflito, ErroDeDominio, invalido, naoEncontrado } from "./erros";
 import { formaComparavel, lerNome } from "./nome";
 
 /** Subpasta de um par disciplina e fase. Os níveis gerais não são gravados. */
@@ -120,6 +120,19 @@ export function moverPasta(pasta: Pasta, destinoId: string | null, pastas: reado
   if (Math.max(...niveis) > LIMITE_DE_NIVEIS) throw invalido(LIMITE_ATINGIDO, "destino");
   conferirNomeEntreIrmas(movida, pastas, "destino");
   return movida;
+}
+
+/** Onde `moverPasta` a aceitaria, menos onde ela já está. Nulo: direto na fase. */
+export function destinosDaPasta(pasta: Pasta, pastas: readonly Pasta[]): (string | null)[] {
+  const aceita = (destinoId: string | null) => {
+    try {
+      return moverPasta(pasta, destinoId, pastas).maeId !== pasta.maeId;
+    } catch (erro) {
+      if (erro instanceof ErroDeDominio) return false;
+      throw erro;
+    }
+  };
+  return [null, ...pastas.map(({ id }) => id)].filter(aceita);
 }
 
 /** Leva todas as revisões, que não dizem onde estão. `destino` nulo: solto na fase. */

@@ -1,11 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { comAba, consultaDe, enderecoDasFases, enderecoDoDocumento, enderecoDosDocumentos } from "./endereco";
+import { comAba, consultaDe, enderecoDasFases, enderecoDeEnviar, enderecoDoDocumento, enderecoDosDocumentos } from "./endereco";
 
 describe("o endereço da tela", () => {
   it("não traz o que está no padrão", () => {
     const padrao = { lugar: {}, busca: "", ordem: "CODIGO", sentido: "CRESCENTE", pagina: 1 } as const;
     expect(enderecoDosDocumentos("p", padrao)).toBe("/p/p/documentos");
     expect(enderecoDosDocumentos("p")).toBe("/p/p/documentos");
+  });
+
+  it("guarda o painel aberto, da pasta ou do documento", () => {
+    expect(enderecoDosDocumentos("p", { lugar: { pastaId: "s" }, painel: "acesso" })).toBe("/p/p/documentos?pasta=s&painel=acesso");
+    expect(enderecoDosDocumentos("p", { documentoId: "d", painel: "mover" })).toBe("/p/p/documentos?doc=d&painel=mover");
+  });
+
+  it("o de enviar leva a subpasta aberta", () => {
+    expect(enderecoDeEnviar("p")).toBe("/p/p/enviar");
+    expect(enderecoDeEnviar("p", "s")).toBe("/p/p/enviar?pasta=s");
   });
 
   it("codifica a busca", () => {

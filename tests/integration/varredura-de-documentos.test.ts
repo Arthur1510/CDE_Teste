@@ -496,7 +496,10 @@ describe("cada papel, em cada consulta (C53 a C57)", () => {
       "autorId",
       doIpe.documento.id,
     ];
-    expect([...ocultos, ...deNinguem].filter((sinal) => texto.includes(sinal))).toEqual([]);
+    // A subpasta vazia, e o motivo de não excluir a outra, só para quem as organiza.
+    const organiza = alcance.arvore.some((lugar) => lugar.includes("/Vazia "));
+    const daOrganizacao = organiza ? [] : [pastas.vazia.id, `"${pastas.vazia.nome}"`, "antes de excluir"];
+    expect([...ocultos, ...deNinguem, ...daOrganizacao].filter((sinal) => texto.includes(sinal))).toEqual([]);
     // Sem isto, a busca acima passaria com respostas vazias.
     const visiveis = NOMES.flatMap((nome) => numerosQueVe(alcance, nome).map((numero) => gravadas[nome].revisoes[numero].id));
     expect(visiveis.filter((id) => !texto.includes(id))).toEqual([]);

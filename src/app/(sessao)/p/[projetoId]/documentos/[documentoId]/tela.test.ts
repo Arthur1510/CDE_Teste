@@ -88,6 +88,14 @@ describe("a revisão aberta", () => {
       "/p/p/documentos?estado=ARQUIVADO&disciplina=arq&fase=EXECUTIVO",
     );
   });
+
+  it("Mover leva ao formulário na pasta dele, e nem o endereço existe para quem não o move (C71)", () => {
+    const allowedActions = { enviarRevisao: NEGADA, mover: { permitida: true, motivoDoBloqueio: null } };
+    expect(montar("", { allowedActions })!.enderecoDeMover).toBe(
+      "/p/p/documentos?disciplina=arq&fase=EXECUTIVO&pasta=plantas&doc=d1&painel=mover",
+    );
+    expect(montar()).not.toHaveProperty("enderecoDeMover");
+  });
 });
 
 describe("as versões internas", () => {

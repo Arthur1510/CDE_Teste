@@ -1,5 +1,15 @@
 import { useEffect, useRef } from "react";
 
+/**
+ * Para quando quem abriu já não existe, como o botão de um item excluído. Marcam-se títulos, e vale o último: o do
+ * trecho mais próximo do que sumiu.
+ */
+export const focoDeReserva = (): HTMLElement | null =>
+  Array.from(document.querySelectorAll<HTMLElement>("[data-foco-reserva]")).at(-1) ?? null;
+
+export const podeReceberDeVolta = (anterior: Element | null): anterior is HTMLElement =>
+  anterior instanceof HTMLElement && anterior !== document.body && anterior.isConnected;
+
 /** Leva o foco ao que acabou de abrir e, ao fechar, o devolve a quem o abriu. */
 export function useFocoEmprestado<T extends HTMLElement>() {
   const alvo = useRef<T>(null);
@@ -8,7 +18,8 @@ export function useFocoEmprestado<T extends HTMLElement>() {
     alvo.current?.focus();
     return () => {
       // Se a pessoa já foi para outro controle, o foco é dele.
-      if (document.activeElement === document.body && anterior instanceof HTMLElement) anterior.focus();
+      if (document.activeElement !== document.body) return;
+      (podeReceberDeVolta(anterior) ? anterior : focoDeReserva())?.focus();
     };
   }, []);
   return alvo;

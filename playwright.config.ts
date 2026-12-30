@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { CHAVES_FALSAS_DO_R2 } from "./tests/e2e/apoio/sentinelas";
 
 const porta = process.env.E2E_PORT ?? "3100";
 const portaDosArquivos = process.env.E2E_FILES_PORT ?? String(Number(porta) + 1);
@@ -16,6 +17,11 @@ export default defineConfig({
     url: baseURL,
     timeout: 240_000,
     reuseExistingServer: false,
-    env: { APP_RUNTIME: "local", APP_LOCAL_DIR: ".local/e2e", APP_LOCAL_PORTA_ARQUIVOS: portaDosArquivos },
+    env: {
+      APP_RUNTIME: "local",
+      APP_LOCAL_DIR: ".local/e2e",
+      APP_LOCAL_PORTA_ARQUIVOS: portaDosArquivos,
+      ...CHAVES_FALSAS_DO_R2,
+    },
   },
 });

@@ -41,7 +41,7 @@
 ## Estágio 5 — Subpastas e acesso à pasta
 - [x] **5a.** Subpastas, mover documento e subpasta, e o cálculo de quem ganha e quem perde acesso.
 - [x] **5b.** Consultar, liberar e remover acesso.
-- [ ] **5c.** Telas: subpastas na árvore e na lista, mover e `AcessoPastaPanel`.
+- [x] **5c.** Telas: subpastas na árvore e na lista, mover e `AcessoPastaPanel`.
 - [ ] `/revisar-frontend` e avaliador isolado. **PR da Entrega B.**
 - [ ] **Checkpoint:** C58 a C60, C71 a C73, e de novo C52 a C57, agora com as actions de pastas.
 

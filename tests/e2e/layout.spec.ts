@@ -280,8 +280,16 @@ test("em 360 px, as ações de Documentos começam junto do título, também com
   await abrirDaLista(page, PROJETO_SEMEADO);
   const margem = await inicio(page.getByRole("heading", { name: "Documentos", level: 1 }));
   expect(await inicio(page.getByRole("button", { name: "Pastas", exact: true }))).toBe(margem);
-  const enviar = (await page.getByRole("link", { name: "Enviar arquivos" }).boundingBox())!;
-  expect(enviar.x + enviar.width).toBe(360 - margem);
+  const fimDeEnviar = async () => {
+    const { x, width } = (await page.getByRole("link", { name: "Enviar arquivos" }).boundingBox())!;
+    return x + width;
+  };
+  expect(await fimDeEnviar()).toBe(360 - margem);
+
+  // A mesma fonte sai mais larga em outros sistemas, e as ações podem precisar de duas linhas.
+  await page.addStyleTag({ content: "main * { letter-spacing: 1px !important; transition: none !important }" });
+  expect(await inicio(page.getByRole("button", { name: "Pastas", exact: true }))).toBe(margem);
+  expect(await fimDeEnviar()).toBe(360 - margem);
 });
 
 test("o resultado do teste de nome cabe na tela, com rolagem própria, sem rolar o formulário", async ({ page }) => {

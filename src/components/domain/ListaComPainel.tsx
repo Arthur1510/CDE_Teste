@@ -34,7 +34,7 @@ export function ListaComPainel({
       <div className="flex min-h-10 shrink-0 flex-wrap items-center justify-between gap-2">
         {titulo}
         {/* No celular, mais de uma ação ocupa a linha inteira, e a primeira começa junto do título. */}
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-x-4 gap-y-2 max-sm:has-[>:nth-child(2)]:grow">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-x-4 gap-y-2 max-sm:gap-x-2 max-sm:has-[>:nth-child(2)]:grow max-sm:has-[>:nth-child(2)]:justify-start">
           {acoes}
         </div>
       </div>

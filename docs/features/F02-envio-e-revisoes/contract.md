@@ -6,6 +6,8 @@
 > Tipos: `static`, `unit`, `integration` (PGlite e servidor de arquivos local), `concorrencia` (PostgreSQL no CI), `e2e` (modo local) e `manual` (nuvem). Códigos de erro: os da F00.
 >
 > **Conferência de 2026-12-30** (commit `6b96c1e`): `[x]` só com teste que falharia se qualquer parte do critério fosse quebrada. Os demais estão em "Sem prova", no fim. C38 a C41: provados no PostgreSQL do [CI do `7c961b5`](https://github.com/Arthur1510/CDE_Teste/actions/runs/52660835871).
+>
+> **Entrega B, 2026-12-30:** C52, C53, C55, C57 a C60 e C71 a C73 conferidos pelo avaliador isolado sobre o commit `944cbf5`, mais os dois testes que ele acrescentou (C55 e C73).
 
 ## 1. Domínio / Core
 
@@ -124,19 +126,26 @@
   - Prova: `tests/integration/consulta-de-documentos.test.ts` › "as cinco fases vêm em ordem, com o previsto, o que a obra recebe e só as revisões visíveis (C51)" · `tests/integration/varredura-de-documentos.test.ts` › "uma fase com documento oculto é igual a uma sem documento"; "cada papel, em cada consulta (C53 a C57) › %s: abrir, versões internas e outras fases".
 
 ## 5. Segurança e Casos Negativos
-- [ ] **C52** `[integration]`: as actions novas estão na varredura da F00: sem sessão, `NAO_AUTENTICADO`; sobre projeto alheio, `NAO_ENCONTRADO`.
-- [ ] **C53** `[integration]`: documento, revisão, arquivo ou pasta fora do alcance responde `NAO_ENCONTRADO`, com a mesma mensagem de um inexistente, em abrir, histórico, baixar e mover.
+- [x] **C52** `[integration]`: as actions novas estão na varredura da F00: sem sessão, `NAO_AUTENTICADO`; sobre projeto alheio, `NAO_ENCONTRADO`.
+  - Prova: `tests/integration/actions.test.ts` › "cada uma está em exatamente uma das listas deste arquivo"; "sem sessão, ou com uma sessão inválida, as que não são públicas devolvem NAO_AUTENTICADO"; "sobre projeto alheio, as de projeto respondem o mesmo que sobre um inexistente".
+- [x] **C53** `[integration]`: documento, revisão, arquivo ou pasta fora do alcance responde `NAO_ENCONTRADO`, com a mesma mensagem de um inexistente, em abrir, histórico, baixar e mover.
+  - Prova: `tests/integration/varredura-de-documentos.test.ts` › "cada papel, em cada consulta (C53 a C57) › %s: abrir, versões internas e outras fases"; "cada papel, em cada consulta (C53 a C57) › %s: histórico só com o que vê, e acessos só para a coordenação"; "cada papel, em cada consulta (C53 a C57) › %s: baixa e abre só os arquivos que vê; os demais não existem e nada é registrado"; "mover e organizar, por papel (C53) › %s: o documento oculto é inexistente; o que vê e não organiza é negado; nada é gravado"; "mover e organizar, por papel (C53) › %s: subpasta oculta ou vazia é inexistente, e a que vê é negada; nada é gravado"; "mover e organizar, por papel (C53) › %s: criar em um lugar que não vê é inexistente, e onde vê sem organizar é negado"; "id inexistente, malformado ou de outro projeto responde o mesmo que o oculto, até para a coordenação" · `tests/integration/subpastas-e-movimentacao.test.ts` › "o destino que a pessoa não vê é inexistente, e o que ela vê em outra disciplina é recusado com o motivo".
 - [x] **C54** `[integration]`: a obra não obtém revisão publicada de fase que não recebe; o leitor não obtém nada além de `PUBLICADO`. Vale para lista, árvore, busca, página, histórico e download.
   - Prova: `tests/integration/varredura-de-documentos.test.ts` › "cada papel, em cada consulta (C53 a C57) › %s: lista e árvore só trazem o que vê, em todas as pastas de estado"; "cada papel, em cada consulta (C53 a C57) › %s: a busca só encontra pela revisão exibida"; "cada papel, em cada consulta (C53 a C57) › %s: abrir, versões internas e outras fases"; "cada papel, em cada consulta (C53 a C57) › %s: histórico só com o que vê, e acessos só para a coordenação"; "cada papel, em cada consulta (C53 a C57) › %s: baixa e abre só os arquivos que vê; os demais não existem e nada é registrado" · `tests/integration/pagina-do-documento-negativos.test.ts` › "a obra não encontra a publicada de uma fase que não recebe, nem a vê ao lado da que recebe".
-- [ ] **C55** `[integration]`: o administrador geral não membro recebe `NAO_ENCONTRADO` em todas as telas e actions de documentos.
+- [x] **C55** `[integration]`: o administrador geral não membro recebe `NAO_ENCONTRADO` em todas as telas e actions de documentos.
+  - Prova: `tests/integration/varredura-de-documentos.test.ts` › "%s: tudo é igual a um projeto que não existe, e nada é gravado" · `tests/integration/actions.test.ts` › "cada papel recebe só a URL do que vê; o WIP oculto e o projeto de fora são inexistentes"; "quem vê e não organiza recebe NEGADO; quem não vê, nem o administrador geral, encontra algo; nada muda"; "quem não coordena recebe o mesmo NEGADO, exista ou não o alvo; o administrador geral não encontra nada" · `tests/integration/pagina-do-documento-negativos.test.ts` › "o administrador geral que não é membro não encontra o documento publicado (C55)"; "nem encontra Documentos ou Enviar, também com uma subpasta e um painel no endereço (C55)".
 - [x] **C56** `[integration]`: `COORDENADOR`, `OBRA` e `LEITOR` recebem `NEGADO` ao enviar, e projetista de outra equipe não envia. Confirmar envio de outra pessoa é `NAO_ENCONTRADO`.
   - Prova: `tests/integration/envio.test.ts` › "só o projetista da equipe da disciplina; os demais papéis recebem NEGADO, e quem é de fora, NAO_ENCONTRADO"; "confirmar o envio de outra pessoa é NAO_ENCONTRADO, igual a um que não existe" · `tests/integration/actions.test.ts` › "fora do projetista da equipe, conferir e iniciar são NEGADO, e o envio alheio não existe".
-- [ ] **C57** `[integration]`: o histórico não mostra a outras equipes envios em `WIP` nem versões internas; downloads e aberturas só aparecem para a coordenação.
+- [x] **C57** `[integration]`: o histórico não mostra a outras equipes envios em `WIP` nem versões internas; downloads e aberturas só aparecem para a coordenação.
+  - Prova: `tests/integration/varredura-de-documentos.test.ts` › "cada papel, em cada consulta (C53 a C57) › %s: histórico só com o que vê, e acessos só para a coordenação"; "a coordenação vê os acessos gravados; para os demais, nenhuma resposta muda por causa deles" · `tests/integration/pagina-do-documento-negativos.test.ts` › "o projetista de outra equipe não recebe o WIP, as versões internas nem quem baixou".
 
 ## 6. Subpastas e Acesso
-- [ ] **C58** `[integration]`: criar, renomear, mover e excluir subpasta grava um evento cada. Excluir encerra as liberações dela.
-- [ ] **C59** `[integration]`: mover documento ou subpasta leva todas as revisões, não muda código, RXX nem estado, e devolve exatamente quem ganha e quem perde acesso.
-- [ ] **C60** `[integration]`: liberar e remover acesso valem na consulta seguinte e geram eventos. Liberação de membro removido não volta com ele. Não dá direito a enviar nem a organizar.
+- [x] **C58** `[integration]`: criar, renomear, mover e excluir subpasta grava um evento cada. Excluir encerra as liberações dela.
+  - Prova: `tests/integration/subpastas-e-movimentacao.test.ts` › "cada mudança em uma subpasta grava um evento (C58) › criar, na fase e dentro de outra, e responder só o `id`"; "cada mudança em uma subpasta grava um evento (C58) › renomear"; "cada mudança em uma subpasta grava um evento (C58) › mover"; "cada mudança em uma subpasta grava um evento (C58) › excluir encerra as liberações dela, vencidas inclusive, e nenhuma outra, em um só evento".
+- [x] **C59** `[integration]`: mover documento ou subpasta leva todas as revisões, não muda código, RXX nem estado, e devolve exatamente quem ganha e quem perde acesso.
+  - Prova: `tests/integration/subpastas-e-movimentacao.test.ts` › "leva o documento com todas as revisões: só o lugar muda, com um evento"; "leva a subpasta com o que está dentro: documentos e revisões ficam como estavam"; "documento: diz exatamente quem ganhou e quem perdeu, ida e volta, só com nome, equipe e estados"; "subpasta: conta todos os documentos levados, inclusive os das de dentro, e a liberação que vai junto"; "dentro do alcance da mesma liberação, ou sem documentos, ninguém ganha nem perde"; "quem saiu do projeto não aparece, mesmo com a liberação em aberto".
+- [x] **C60** `[integration]`: liberar e remover acesso valem na consulta seguinte e geram eventos. Liberação de membro removido não volta com ele. Não dá direito a enviar nem a organizar.
+  - Prova: `tests/integration/acesso-a-pasta.test.ts` › "cada um grava a mudança e um evento, e remover não apaga"; "valem na consulta seguinte, por todos os caminhos, para uma equipe e para uma pessoa"; "removido e convidado de novo, não recupera a liberação, e ela não reaparece para a coordenação"; "não dá direito a enviar, organizar, mover, liberar nem ver versões internas" · `tests/integration/actions.test.ts` › "a liberação dá a URL do WIP, e enviar, organizar, mover e liberar continuam NEGADO".
 
 ## 7. Fluxos de Usuário / UI
 
@@ -169,9 +178,12 @@
   - Prova: `tests/e2e/pagina-do-documento.spec.ts` › "Fases e estados mostra as revisões visíveis de cada fase e o que Publicado quer dizer (C70)"; "título com caractere que inverte a direção não se disfarça na página nem nas fases (C70)" · `tests/e2e/documentos.spec.ts` › "título e nome original com caractere que inverte a direção não se disfarçam (C70)".
 
 ### Pastas e acesso
-- [ ] **C71** `[e2e]`: o projetista cria uma subpasta, envia com ela aberta e move um documento. Quem não organiza não vê essas ações nem subpastas vazias.
-- [ ] **C72** `[e2e]`: a coordenação libera o WIP de uma pasta a outra equipe, que passa a vê-lo; ao remover, deixa de vê-lo.
-- [ ] **C73** `[e2e]`: ao mover para uma pasta com acesso liberado, a tela diz quem passou a ver. Tudo é operável por teclado, com foco visível.
+- [x] **C71** `[e2e]`: o projetista cria uma subpasta, envia com ela aberta e move um documento. Quem não organiza não vê essas ações nem subpastas vazias.
+  - Prova: `tests/e2e/subpastas-e-acesso.spec.ts` › "só com o teclado, o projetista cria uma subpasta, envia com ela aberta e move o documento (C71)"; "só com o teclado, a subpasta é renomeada, movida e excluída; a ocupada diz por que não pode ser excluída (C71)" · `tests/integration/tela-de-documentos.test.ts` › "quem não organiza não recebe as ações de subpasta, nem sinal da vazia, também ao pedi-las na URL (C71)".
+- [x] **C72** `[e2e]`: a coordenação libera o WIP de uma pasta a outra equipe, que passa a vê-lo; ao remover, deixa de vê-lo.
+  - Prova: `tests/e2e/subpastas-e-acesso.spec.ts` › "só com o teclado, a coordenação libera o WIP a outra equipe e o tira; quem move sabe quem passou a ver (C72, C73)".
+- [x] **C73** `[e2e]`: ao mover para uma pasta com acesso liberado, a tela diz quem passou a ver. Tudo é operável por teclado, com foco visível.
+  - Prova: `tests/e2e/subpastas-e-acesso.spec.ts` › "só com o teclado, a coordenação libera o WIP a outra equipe e o tira; quem move sabe quem passou a ver (C72, C73)"; "a liberada em um nível acima diz de onde vem, e o aviso de quem mudou espera ser dispensado (C72, C73)"; "quem fecha o painel antes da resposta também fica sabendo quem passou a ver (C73)" · `tests/e2e/celular.spec.ts` › "o painel Acesso à pasta prende o foco e o devolve ao fechar, só com o teclado (C73)".
 
 ## 8. Nuvem e Critérios Não-Funcionais
 - [ ] **C74** `[manual]`: a bateria do C42 passa no R2, com bucket privado, CORS só para as origens do sistema e `pendentes/` com expiração.
@@ -182,17 +194,7 @@
 - [ ] **C77** `[static]`: `typecheck`, `lint`, `test:unit`, `test:integration`, `test:e2e` e `build` terminam sem erros. Nenhum teste de F00 ou F01 é enfraquecido, e chaves do R2 não chegam ao navegador.
 
 ## Sem prova (2026-12-30)
-- **C52:** provado para as seis actions que existem. Faltam as de subpastas, mover e acesso (etapa 5), ainda não implementadas.
-- **C53:** provado em abrir, histórico e baixar. Falta mover (etapa 5).
-- **C55:** provado em todas as telas e actions que existem. Faltam as de subpastas, mover e acesso (etapa 5).
-- **C57:** provado para envios, versões e downloads. Falta consultar, sem ser da coordenação, um documento que já tenha uma `PRANCHA_ABERTA` gravada.
-- **C58:** etapa 5 não implementada: há só regras de domínio e a gravação da pasta no repositório.
-- **C59:** etapa 5 não implementada.
-- **C60:** provado só o efeito de uma liberação gravada direto no repositório, e que ela não dá direito a enviar. Faltam liberar e remover com eventos, a liberação de membro removido e não dar direito a organizar.
-- **C71:** etapa 5 não implementada; há só trechos em integração, sem `e2e`.
-- **C72:** etapa 5 não implementada.
-- **C73:** etapa 5 não implementada.
 - **C74:** manual, sem registro. A bateria existe em `tests/integration/storage-r2.test.ts`, mas é pulada sem as variáveis `TEST_R2_*`.
 - **C75:** manual, sem registro do envio de 500 MB.
 - **C76:** a seção 8 da spec registra a prova com o PDF.js avulso, antes de existir a página do documento. Falta repeti-la no sistema.
-- **C77:** nenhum teste de F00 ou F01 foi enfraquecido, mas `test:e2e` não terminou limpo no computador (ver o C01 da F00), e falta provar que as chaves do R2 não chegam ao navegador: `tests/e2e/seguranca.spec.ts` não procura por `R2_`.
+- **C77:** nenhum teste de F00 ou F01 foi enfraquecido, e `tests/e2e/seguranca.spec.ts` › "nenhuma chave do R2 chega ao navegador, no código, nas telas ou nas respostas das actions (C77)" cobre as chaves. Falta a suíte limpa: no computador, `test:integration` falhou na primeira vez por falta de disco e só passou com menos processos. Depende do CI do PR da Entrega B.

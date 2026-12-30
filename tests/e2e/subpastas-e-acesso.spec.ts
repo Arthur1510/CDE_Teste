@@ -352,6 +352,48 @@ test("a liberada em um nível acima diz de onde vem, e o aviso de quem mudou esp
   await expect(aviso).not.toContainText("Deixam de ver");
 });
 
+test("quem fecha o painel antes da resposta também fica sabendo quem passou a ver (C73)", async ({ browser }) => {
+  test.slow();
+  const { projetista: page, coordenador, codigo: projeto } = await montarProjeto(browser);
+  const codigo = `${projeto}-ARQ-EX-PL-F001`;
+  await abrirExecutivo(page, clicar);
+  await criarSubpasta(page, "Plantas");
+  await enviarNaAberta(page, codigo);
+  const naFase = page.url();
+  await subpasta(page, "Plantas").click();
+  await caminhoAberto(page, "Arquitetura / Executivo / Plantas");
+  await coordenador.goto(page.url());
+  await botao(coordenador, "Acesso à pasta").click();
+  const acesso = painel(coordenador, "Acesso à pasta");
+  await acesso.getByLabel("Equipe ou pessoa").selectOption({ label: "Instalações" });
+  await acesso.getByLabel("Em elaboração (WIP)").check();
+  await acesso.getByRole("button", { name: "Liberar acesso" }).click();
+  await expect(acesso.getByRole("listitem")).toContainText("Equipe Instalações");
+
+  await page.goto(naFase);
+  await linhaDoDocumento(page, codigo).getByRole("link").click();
+  await botao(page, "Mover").click();
+  await page.getByLabel("Novo lugar").selectOption({ label: "Plantas" });
+  const { promise: podeResponder, resolve: responder } = Promise.withResolvers<void>();
+  await page.route(/\/documentos/, async (rota) => {
+    if (rota.request().method() !== "POST") return rota.continue();
+    const resposta = await rota.fetch();
+    await podeResponder;
+    await rota.fulfill({ response: resposta });
+  });
+  const pedido = page.waitForRequest((requisicao) => requisicao.method() === "POST");
+  await botao(page, "Mover").click();
+  await pedido;
+  await page.getByRole("complementary").getByRole("button", { name: "Fechar", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Mover o documento" })).toHaveCount(0);
+  responder();
+
+  const aviso = page.getByRole("listitem").filter({ hasText: "Movido para Plantas" });
+  await expect(aviso).toContainText("Passam a ver: Ivo Instalador (Instalações): WIP.");
+  await aviso.getByRole("button", { name: "Fechar o aviso" }).click();
+  await expect(aviso).toHaveCount(0);
+});
+
 test("em 360 px, criar, mover e liberar acesso cabem na tela, com folga de toque, e o foco volta (C71, C72)", async ({ browser }) => {
   test.slow();
   const { projetista: page, coordenador, codigo: projeto } = await projetoComProjetista(browser);

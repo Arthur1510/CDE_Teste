@@ -14,7 +14,7 @@ export const generateMetadata = tituloDaAba("PROJETO");
 export default async function PaginaDoProjeto({ params }: PageProps<"/p/[projetoId]/configuracoes/projeto">) {
   const aberto = await abrirAba((await params).projetoId, "PROJETO");
   const { projeto, allowedActions } = aberto;
-  const armazenamento = await carregarPagina(caminhoDaAba(projeto.id, "PROJETO"), (sessao) =>
+  const { espaco, envio } = await carregarPagina(caminhoDaAba(projeto.id, "PROJETO"), (sessao) =>
     consultarArmazenamento(sessao, { projetoId: projeto.id }),
   );
   return (
@@ -27,23 +27,19 @@ export default async function PaginaDoProjeto({ params }: PageProps<"/p/[projeto
               <FormularioDoProjeto projetoId={projeto.id} nome={projeto.nome} codigo={projeto.codigo} />
             </Cartao>
           )}
-          {armazenamento && (
-            <>
-              <EspacoUsado espaco={armazenamento.espaco} />
-              {armazenamento.allowedActions.definirFormatos.permitida && (
-                <Cartao role="region" aria-labelledby="envio-de-arquivos" className="grid gap-4">
-                  <div className="grid gap-1">
-                    <TituloDoCartao id="envio-de-arquivos">Envio de arquivos</TituloDoCartao>
-                    <p>Cada arquivo pode ter até {formatarTamanho(armazenamento.tamanhoMaximo)}.</p>
-                  </div>
-                  <FormatosAceitos
-                    projetoId={projeto.id}
-                    formatosAceitos={armazenamento.formatosAceitos}
-                    opcoes={OPCOES_DE_FORMATO.map(({ valor, nome }) => ({ valor, nome }))}
-                  />
-                </Cartao>
-              )}
-            </>
+          <EspacoUsado espaco={espaco} />
+          {envio?.allowedActions.definirFormatos.permitida && (
+            <Cartao role="region" aria-labelledby="envio-de-arquivos" className="grid gap-4">
+              <div className="grid gap-1">
+                <TituloDoCartao id="envio-de-arquivos">Envio de arquivos</TituloDoCartao>
+                <p>Cada arquivo pode ter até {formatarTamanho(envio.tamanhoMaximo)}.</p>
+              </div>
+              <FormatosAceitos
+                projetoId={projeto.id}
+                formatosAceitos={envio.formatosAceitos}
+                opcoes={OPCOES_DE_FORMATO.map(({ valor, nome }) => ({ valor, nome }))}
+              />
+            </Cartao>
           )}
         </div>
       </ColunaCentral>

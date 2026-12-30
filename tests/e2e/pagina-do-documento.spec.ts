@@ -251,10 +251,9 @@ test("a folha fica no meio da área; no celular, a área tem a altura da folha, 
     expect(Math.abs(emCima - embaixo), `${width} px`).toBeLessThanOrEqual(12);
     if (width === 360) expect(emCima + embaixo).toBeLessThanOrEqual(64);
   }
-  const fases = page.getByRole("navigation", { name: "Fases desta prancha" }).last();
-  await expect(fases.getByText("Fases desta prancha")).toBeVisible();
+  const titulo = page.getByRole("heading", { name: "Fases desta prancha" });
   const area = (await prancha(page).boundingBox())!;
-  expect((await fases.boundingBox())!.y - (area.y + area.height)).toBeLessThanOrEqual(32);
+  expect((await titulo.boundingBox())!.y - (area.y + area.height)).toBeLessThanOrEqual(32);
 });
 
 /** O que o navegador baixou da aplicação que é do PDF.js: o código principal, o Worker ou o estilo dele. */

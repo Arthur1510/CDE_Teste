@@ -90,7 +90,7 @@ O menu é fixo por papel. O que a pessoa não pode usar não aparece, nem com ca
 | **Documento** | O código sem a revisão. Ex.: `OBRA-ARQ-EX-PL-F001` |
 | **Empresa e centro de custo** | A contratante dos projetos e o número do empreendimento, se a coordenação os incluir no padrão. São os mesmos em todos os arquivos do projeto |
 | **Descrição** | Texto livre no nome do arquivo, se a coordenação o incluir no padrão. É só informação: pode faltar ou mudar entre revisões sem criar outro documento |
-| **Título** | A descrição lida do nome. Se o padrão não a tem ou ela falta, pode ser digitada no envio; sem nenhuma, são exibidos o tipo e a folha. Pertence à revisão |
+| **Título** | A descrição lida do nome. Se o padrão não a tem ou ela falta, pode ser digitada no envio; sem nenhuma, fica a da revisão anterior ou, se não há, o tipo e a folha. Pertence à revisão |
 | **Disciplina** | Especialidade do projeto (ex.: `ARQ` Arquitetura), cadastrada pela coordenação. Liga a equipe que envia, o código no nome do arquivo e a pasta. O apontamento segue a disciplina do seu documento |
 | **Equipe autora** | A equipe que responde hoje pela disciplina do documento. Se a coordenação trocar a equipe da disciplina, a nova assume tudo, inclusive o WIP, e a antiga deixa de vê-lo |
 | **Fase** | Estudo preliminar, anteprojeto, legal, pré-executivo ou executivo. Faz parte do código; mudar de fase cria outro documento, com contagem a partir de `R00`, e preserva o da fase anterior |
@@ -185,7 +185,7 @@ A **fase** diz quanto o projeto amadureceu e muda poucas vezes, em uma entrega. 
 
 ### Invariantes (regras que JAMAIS podem ser violadas)
 
-1. **Isolamento por projeto:** ninguém acessa dados de projetos dos quais não é membro. Única exceção: o administrador geral vê e altera nome, equipes, membros e convites de qualquer projeto, nunca o seu conteúdo.
+1. **Isolamento por projeto:** ninguém acessa dados de projetos dos quais não é membro. Única exceção: o administrador geral vê e altera nome, equipes, membros e convites de qualquer projeto, nunca o seu conteúdo. Do armazenamento, vê só o total usado por todos os projetos juntos.
 2. **Isolamento do WIP:** só o veem a equipe autora, a coordenação e quem recebeu liberação vigente para a pasta. Isso vale também em buscas, notificações, apontamentos, links de download e pastas: subpasta sem nenhum documento visível para a pessoa não aparece, salvo para quem pode organizá-la, e as contagens só incluem o que ela pode ver. Apontamento interno não é alcançado por liberação.
 3. **Imutabilidade:** arquivo enviado nunca é sobrescrito nem apagado pelo fluxo normal.
 4. **Segregação:** só a coordenação aprova transições, e um coordenador não pertence a equipe de projeto no mesmo projeto.
@@ -313,7 +313,7 @@ A **fase** diz quanto o projeto amadureceu e muda poucas vezes, em uma entrega. 
 | :--- | :--- | :--- |
 | Formatos | PDF, DWG/DXF, IFC, RVT e outros nativos BIM; Word e Excel, só para baixar | Lista de formatos aceitos configurável |
 | Tamanho por arquivo | O armazenamento escolhido (Cloudflare R2) aceita arquivos grandes de IFC e RVT | Teto inicial de 500 MB. O que exceder é recusado com aviso claro |
-| Espaço total | 10 GB gratuitos, somando todos os projetos; todas as revisões são mantidas e o excedente é cobrado | Uso visível para a coordenação, com alerta em 80%. Ao atingir o teto, novos envios são recusados |
+| Espaço total | 10 GB gratuitos, somando todos os projetos; todas as revisões são mantidas e o excedente é cobrado | Uso visível para a coordenação e o administrador geral, com alerta em 80%. Ao atingir o teto, novos envios são recusados |
 | Troca de provedor | Os limites gratuitos podem não atender ao piloto | Limites são configuração; as regras de negócio não dependem do provedor |
 | Hospedagem | O plano gratuito da Vercel é restrito a uso não comercial | Decidir o plano antes de iniciar o piloto |
 | Backup e disponibilidade | Não contar com backup automático no plano gratuito; projetos inativos podem ser pausados | Definir cópia própria do banco e dos arquivos antes do piloto |

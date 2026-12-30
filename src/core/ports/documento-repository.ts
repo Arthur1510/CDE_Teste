@@ -99,7 +99,7 @@ export interface LeiturasSemEscopo {
   pranchas(
     projetoId: string,
     pedidas: readonly PranchaNaFase[],
-  ): Promise<(PranchaNaFase & { readonly revisoes: readonly Pick<Revisao, "numero" | "estado">[] })[]>;
+  ): Promise<(PranchaNaFase & { readonly revisoes: readonly Pick<Revisao, "numero" | "estado" | "descricao">[] })[]>;
   /** Da mais nova à mais antiga. Trave o documento antes, com `criarOuBloquear`. */
   revisoes(documentoId: string): Promise<RevisaoComVersoes[]>;
   fasesComDocumentos(projetoId: string): Promise<FaseComDocumentos[]>;

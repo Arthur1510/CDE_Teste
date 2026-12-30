@@ -71,14 +71,14 @@ const linha = (nome: string, mudancas: Partial<LinhaInformada> = {}): LinhaInfor
 /** O documento daquele nome, com as revisões indicadas. */
 const existente = (
   nome: string,
-  revisoes: [numero: number, estado: EstadoDaRevisao][],
+  revisoes: [numero: number, estado: EstadoDaRevisao, descricao?: string][],
   definicao: DefinicaoDoPadrao = PADRAO_INICIAL,
 ) => {
   const { documento } = lerNomeDeArquivo(nome, { definicao, codigoDaObra: "RIA", disciplinas: DISCIPLINAS });
   return {
     fase: documento!.fase,
     chavePrancha: chaveDaPrancha(documento!),
-    revisoes: revisoes.map(([numero, estado]) => ({ numero, estado })),
+    revisoes: revisoes.map(([numero, estado, descricao = null]) => ({ numero, estado, descricao })),
   };
 };
 
@@ -185,6 +185,18 @@ describe("título na conferência (C04)", () => {
       expect(titulo("RIA-ARQ-EX-PL-F001-R00.pdf", branco, PADRAO_INICIAL)).toBe("Planta F001");
       expect(titulo("RIA-ARQ-EX-F001-R00.pdf", branco, SEM_TIPO)).toBe("F001");
     }
+  });
+
+  it("sem título, mantém o do documento; o da disciplina de outra equipe nunca aparece", () => {
+    const documentos = [existente(NOME, [[0, "PUBLICADO", "Térreo"]])];
+    const comTitulo = (digitado?: string) =>
+      conferirLinha(linha("RIA-ARQ-EX-PL-F001-R01.pdf", { titulo: digitado }), contexto({ documentos })).titulo;
+    expect(comTitulo()).toBe("Térreo");
+    expect(comTitulo("Novo")).toBe("Novo");
+
+    const alheio = "RIA-EST-EX-PL-F001-R00.pdf";
+    const deOutra = contexto({ documentos: [existente(alheio, [[0, "WIP", "Segredo"]])] });
+    expect(conferirLinha(linha(alheio), deOutra).titulo).toBe("Planta F001");
   });
 
   it("o digitado não entra no nome, e só é conferido quando vale", () => {
@@ -393,11 +405,25 @@ describe("lote (C07)", () => {
 
   it("títulos diferentes no mesmo documento só avisam, em todas as linhas dele", () => {
     const conferidas = conferir(
-      [linha(NOME, { titulo: "Térreo" }), linha("RIA-ARQ-EX-PL-F002-R00.pdf"), linha("RIA-ARQ-EX-PL-F001-R00.dwg")],
+      [
+        linha(NOME, { titulo: "Térreo" }),
+        linha("RIA-ARQ-EX-PL-F002-R00.pdf"),
+        linha("RIA-ARQ-EX-PL-F001-R00.dwg", { titulo: "Pavimento térreo" }),
+      ],
     );
     const aviso = "As linhas 1 e 3 são do mesmo documento, com títulos diferentes. Vale o do último arquivo enviado.";
     expect(conferidas.map(({ avisos }) => avisos)).toEqual([[aviso], [], [aviso]]);
     expect(conferidas.flatMap(({ problemas: lista }) => lista)).toEqual([]);
+  });
+
+  it("as linhas sem título ficam com o das outras do mesmo documento, sem aviso", () => {
+    const conferidas = conferir([
+      linha("RIA-ARQ-EX-PL-F001-R00.dwg"),
+      linha("RIA-ARQ-EX-PL-F002-R00.pdf"),
+      linha(NOME, { titulo: "Térreo" }),
+    ]);
+    expect(conferidas.map(({ titulo }) => titulo)).toEqual(["Térreo", "Planta F002", "Térreo"]);
+    expect(conferidas.flatMap(({ avisos }) => avisos)).toEqual([]);
   });
 });
 

@@ -155,6 +155,7 @@ export function Campo({
   ajuda,
   rotuloOculto,
   descritoPor,
+  className,
   ...entrada
 }: PropriedadesDoCampo & {
   /** Em listas com título de coluna: o rótulo fica só para leitores de tela. */
@@ -168,7 +169,7 @@ export function Campo({
       <Label htmlFor={atributos.id} className={rotuloOculto ? "sr-only" : undefined}>
         {rotulo}
       </Label>
-      <Input name={nome} className="h-11 read-only:bg-background md:h-10" {...atributos} {...entrada} />
+      <Input name={nome} className={cn("h-11 read-only:bg-background md:h-10", className)} {...atributos} {...entrada} />
       {textos}
     </div>
   );

@@ -11,7 +11,7 @@
 - [ ] **C01** `[unit]`: o RXX esperado é `R00` sem documento, o mesmo com revisão em `WIP` e o maior + 1 sem `WIP`. Mudar de fase recomeça em `R00`.
 - [ ] **C02** `[unit]`: formato ausente entra na versão atual; formato já presente abre a próxima, que herda os demais.
 - [ ] **C03** `[unit]`: empresa, centro de custo, descrição, ordem e separador diferentes não mudam o documento reconhecido.
-- [ ] **C04** `[unit]`: o título é a descrição do nome; sem ela, a digitada; sem nenhuma, tipo e folha, ou só a folha se o padrão não tiver tipo.
+- [ ] **C04** `[unit]`: o título é a descrição do nome; sem ela, a digitada; sem nenhuma, o da revisão anterior; sem ele, tipo e folha, ou só a folha se o padrão não tiver tipo.
 - [ ] **C05** `[unit]`: `montarNome` seguido da leitura devolve os mesmos campos, em qualquer padrão válido.
 - [ ] **C06** `[unit]`: a conferência devolve **todos** os problemas da linha, cada um no seu campo: campo inválido, disciplina de outra equipe, fase não prevista, RXX inesperado, formato, tamanho zero ou acima do limite.
 - [ ] **C07** `[unit]`: mesmo código, RXX e formato em duas linhas marca as duas. PDF e DWG da mesma folha são válidos. Lote vazio ou com mais de 200 arquivos é `INVALIDO`.
@@ -58,7 +58,7 @@
 - [ ] **C40** `[concorrencia]`: dois envios que disputam o último espaço: só um é aceito.
 - [ ] **C41** `[concorrencia]`: mudança de padrão e confirmação simultâneas terminam em ordem, sem *deadlock* nem documento fora do padrão.
 - [ ] **C42** `[integration]`: a bateria de contrato de `IStorageGateway` passa no adapter local: assinatura inválida, vencida ou de outra chave é recusada, e `promoteObject` pode ser repetido.
-- [ ] **C43** `[integration]`: formatos são alterados só pela coordenação, com evento, e valem para novos envios. O uso do espaço avisa a partir de 80%.
+- [ ] **C43** `[integration]`: formatos são alterados só pela coordenação, com evento, e valem para novos envios. O uso do espaço avisa a partir de 80%, e o administrador geral vê o mesmo total, sem os formatos.
 - [ ] **C44** `[integration]`: a nova revisão segue o padrão atual, e as anteriores mantêm código, descrição e versão do padrão com que foram enviadas.
 
 ## 4. Consulta

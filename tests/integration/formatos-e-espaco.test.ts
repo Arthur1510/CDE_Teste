@@ -98,11 +98,11 @@ describe("espaço usado (C43)", () => {
     enviar(autor, { projetoId: projeto.id, nome: `${codigo}-ARQ-EX-PL-F001-R00.pdf`, conteudo: "x".repeat(80) });
 
   it("avisa a partir de 80%, e não antes", async () => {
-    expect((await consultarCom(100))!.espaco).toMatchObject({ emUso: 0, percentual: 0, emAlerta: false });
+    expect((await consultarCom(100)).espaco).toMatchObject({ emUso: 0, percentual: 0, emAlerta: false });
     await enviarOitenta(ria, ana, "RIA");
-    expect((await consultarCom(101))!.espaco).toEqual({ emUso: 80, total: 101, livre: 21, percentual: 79, emAlerta: false });
-    expect((await consultarCom(100))!.espaco).toEqual({ emUso: 80, total: 100, livre: 20, percentual: 80, emAlerta: true });
-    expect((await consultarCom(50))!.espaco).toEqual({ emUso: 80, total: 50, livre: 0, percentual: 160, emAlerta: true });
+    expect((await consultarCom(101)).espaco).toEqual({ emUso: 80, total: 101, livre: 21, percentual: 79, emAlerta: false });
+    expect((await consultarCom(100)).espaco).toEqual({ emUso: 80, total: 100, livre: 20, percentual: 80, emAlerta: true });
+    expect((await consultarCom(50)).espaco).toEqual({ emUso: 80, total: 50, livre: 0, percentual: 160, emAlerta: true });
   });
 
   it("soma todos os projetos, e conta os envios em andamento só enquanto valem", async () => {
@@ -112,23 +112,27 @@ describe("espaço usado (C43)", () => {
     const arquivo = arquivoCom("RIA-ARQ-EX-PL-F001-R00.pdf", "y".repeat(20));
     await iniciarEnvio(contextoDe(ana), { projetoId: ria.id, arquivo });
 
-    const espaco = (await consultarCom(200))!;
+    const espaco = await consultarCom(200);
     expect(espaco.espaco).toMatchObject({ emUso: 100, percentual: 50 });
     expect(JSON.stringify(espaco)).not.toContain("IPE");
-    expect((await consultarCom(200, ria.coordenador, diasDepois(1)))!.espaco.emUso).toBe(80);
+    expect((await consultarCom(200, ria.coordenador, diasDepois(1))).espaco.emUso).toBe(80);
   });
 
   it("mostra os limites, os formatos e a permissão calculada no servidor", async () => {
     expect(await consultarCom(100)).toMatchObject({
-      tamanhoMaximo: LIMITES.tamanhoMaximo,
-      formatosAceitos: FORMATOS_INICIAIS,
-      allowedActions: { definirFormatos: { permitida: true } },
+      envio: {
+        tamanhoMaximo: LIMITES.tamanhoMaximo,
+        formatosAceitos: FORMATOS_INICIAIS,
+        allowedActions: { definirFormatos: { permitida: true } },
+      },
     });
   });
 
-  it("não chega ao administrador geral, que não vê documentos, nem aos demais papéis", async () => {
+  it("o administrador geral vê o mesmo total e o mesmo alerta, sem os formatos; os demais papéis, nada", async () => {
     await enviarOitenta(ria, ana, "RIA");
-    expect(await consultarCom(100, await cenario.administrador())).toBeNull();
+    const { espaco } = await consultarCom(100);
+    expect(espaco.emAlerta).toBe(true);
+    expect(await consultarCom(100, await cenario.administrador())).toEqual({ espaco, envio: null });
     for (const pessoa of [ana, await cenario.membro(ria, "obra", "OBRA"), await cenario.conta("estranho")]) {
       expect(await codigoDoErro(consultarCom(100, pessoa))).toBe("NAO_ENCONTRADO");
     }

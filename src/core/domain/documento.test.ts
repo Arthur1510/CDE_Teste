@@ -5,6 +5,7 @@ import {
   numeroEsperado,
   revisaoExibida,
   revisaoVigente,
+  descricaoAnterior,
   tituloExibido,
   versaoDoProximoArquivo,
   vigenciaDaRevisao,
@@ -83,7 +84,7 @@ describe("versão interna (C02)", () => {
 });
 
 describe("título exibido (C04)", () => {
-  const nome = { tipo: "Planta", folha: "F001" };
+  const nome = { tipo: "Planta", folha: "F001", anterior: null };
 
   it("é a descrição do nome; sem ela, a digitada", () => {
     expect(tituloExibido({ ...nome, descricao: "Térreo", digitado: "Outro" })).toBe("Térreo");
@@ -92,7 +93,22 @@ describe("título exibido (C04)", () => {
 
   it("sem nenhuma, é tipo e folha, ou só a folha se o padrão não tiver tipo", () => {
     expect(tituloExibido({ ...nome, descricao: null, digitado: null })).toBe("Planta F001");
-    expect(tituloExibido({ tipo: null, folha: "001", descricao: null, digitado: null })).toBe("001");
+    expect(tituloExibido({ ...nome, tipo: null, folha: "001", descricao: null, digitado: null })).toBe("001");
+  });
+
+  it("sem descrição nem título digitado, fica o anterior", () => {
+    const anterior = "Pavimento térreo";
+    expect(tituloExibido({ ...nome, descricao: null, digitado: null, anterior })).toBe(anterior);
+    expect(tituloExibido({ ...nome, descricao: null, digitado: "Outro", anterior })).toBe("Outro");
+    expect(tituloExibido({ ...nome, descricao: "Do nome", digitado: null, anterior })).toBe("Do nome");
+  });
+
+  it("o anterior é o da revisão mais nova que tem um, em qualquer ordem", () => {
+    expect(descricaoAnterior([])).toBeNull();
+    expect(descricaoAnterior([{ numero: 0, descricao: null }])).toBeNull();
+    const revisoes = [{ numero: 0, descricao: "A" }, { numero: 2, descricao: null }, { numero: 1, descricao: "B" }];
+    expect(descricaoAnterior(revisoes)).toBe("B");
+    expect(descricaoAnterior(revisoes.toReversed())).toBe("B");
   });
 });
 

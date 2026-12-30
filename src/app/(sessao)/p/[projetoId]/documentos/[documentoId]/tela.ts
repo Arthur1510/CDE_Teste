@@ -22,6 +22,8 @@ export interface ArquivoNaPagina extends ArquivoNoInspetor {
 export interface FatoNaTela {
   readonly quem: string;
   readonly oQue: string;
+  /** Como `R02 v2`, ao fim da frase. Ausente se o fato não é de um arquivo. */
+  readonly versao?: string;
   readonly quando: string;
 }
 
@@ -89,8 +91,8 @@ const mostrarFase = (projetoId: string, { fase, atual, documento }: FaseDaPranch
   ];
 };
 
-const descreverArquivo = ({ formato, rxx, versaoInterna }: EnvioNoHistorico | AcessoAoArquivo) =>
-  `o ${formato} da ${rxx}${versaoInterna === null ? "" : ` v${versaoInterna}`}`;
+const descreverVersao = ({ rxx, versaoInterna }: EnvioNoHistorico | AcessoAoArquivo) =>
+  versaoInterna === null ? rxx : `${rxx} v${versaoInterna}`;
 
 function descreverMudanca({ de, para }: MudancaDeLugar): string {
   const [origem, destino] = [de, para].map((nome) => nome && `“${semInverterDirecao(nome)}”`);
@@ -104,7 +106,9 @@ const VERBOS = { ARQUIVO_ENVIADO: "enviou", ARQUIVO_BAIXADO: "baixou", PRANCHA_A
 
 const mostrarFato = (fato: EnvioNoHistorico | MudancaDeLugar | AcessoAoArquivo): FatoNaTela => ({
   quem: semInverterDirecao(fato.quem),
-  oQue: fato.tipo === "DOCUMENTO_MOVIDO" ? descreverMudanca(fato) : `${VERBOS[fato.tipo]} ${descreverArquivo(fato)}`,
+  ...(fato.tipo === "DOCUMENTO_MOVIDO"
+    ? { oQue: descreverMudanca(fato) }
+    : { oQue: `${VERBOS[fato.tipo]} o ${fato.formato} da`, versao: descreverVersao(fato) }),
   quando: formatarDataHora(fato.quando),
 });
 

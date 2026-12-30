@@ -616,6 +616,25 @@ describe("versões e revisões", () => {
     expect(await lerTitulo()).toEqual({ titulo: "Pavimento térreo", descricao: "Pavimento térreo" });
   });
 
+  it("um envio sem título mantém o do documento, na mesma revisão e na seguinte", async () => {
+    const lerTitulos = () => consultar("SELECT numero, titulo, descricao FROM cde.revisao ORDER BY numero");
+    const mantido = { titulo: "Térreo", descricao: "Térreo" };
+    await enviar(ana, { projetoId: ria.id, nome: NOME, titulo: "Térreo" });
+    await enviar(ana, { projetoId: ria.id, nome: "RIA-ARQ-EX-PL-F001-R00.dwg" });
+    expect(await lerTitulos()).toEqual([{ numero: 0, ...mantido }]);
+    await mudarEstado("WIP", "PUBLICADO");
+    await enviar(ana, { projetoId: ria.id, nome: "RIA-ARQ-EX-PL-F001-R01.pdf" });
+    expect(await lerTitulos()).toEqual([{ numero: 0, ...mantido }, { numero: 1, ...mantido }]);
+  });
+
+  it("vale o título gravado ao confirmar, e não o que havia ao iniciar", async () => {
+    await enviar(ana, { projetoId: ria.id, nome: NOME, titulo: "Antigo" });
+    const dwg = await transferido(ana, { projetoId: ria.id, nome: "RIA-ARQ-EX-PL-F001-R00.dwg" });
+    await enviar(ana, { projetoId: ria.id, nome: NOME, titulo: "Novo" });
+    await confirmar(ana, dwg);
+    expect(await consultar("SELECT titulo, descricao FROM cde.revisao")).toEqual([{ titulo: "Novo", descricao: "Novo" }]);
+  });
+
   it("a nova revisão segue o padrão atual, e a anterior fica como foi enviada (C44)", async () => {
     await enviar(ana, { projetoId: ria.id, nome: NOME, titulo: "Título antigo" });
     await mudarEstado("WIP", "PUBLICADO");

@@ -1,5 +1,5 @@
 import type { Disciplina } from "./disciplina";
-import { numeroEsperado, tituloExibido, type Documento, type Revisao } from "./documento";
+import { descricaoAnterior, numeroEsperado, tituloExibido, type Documento, type Revisao } from "./documento";
 import { conflito, invalido } from "./erros";
 import type { EstruturaPastas } from "./estrutura-pastas";
 import { descreverFase, type Fase } from "./fase";
@@ -38,6 +38,7 @@ export interface Envio {
   readonly chavePrancha: string;
   readonly codigo: string;
   readonly numero: number;
+  /** Só a deste envio: a que ele herda é lida ao confirmar, porque outro arquivo pode mudá-la antes. */
   readonly descricao: string | null;
   readonly titulo: string;
   readonly versaoDoPadrao: number;
@@ -136,7 +137,7 @@ export interface ContextoDaConferencia extends ContextoDaLeitura {
   readonly tamanhoMaximo: number;
   /** Os que já existem entre os de `pranchasDoLote`, com todas as revisões, mesmo as que a pessoa não vê. */
   readonly documentos: readonly (PranchaNaFase & {
-    readonly revisoes: readonly Pick<Revisao, "numero" | "estado">[];
+    readonly revisoes: readonly Pick<Revisao, "numero" | "estado" | "descricao">[];
   })[];
 }
 
@@ -216,10 +217,10 @@ type LinhaLida = ReturnType<typeof lerLinha>;
 const mesmaPrancha = (uma: PranchaNaFase, outra: PranchaNaFase) =>
   uma.fase === outra.fase && uma.chavePrancha === outra.chavePrancha;
 
-function lerRevisaoEsperada({ podeEnviar, prancha }: LinhaLida, { documentos }: ContextoDaConferencia): string | null {
+/** Nula também para a disciplina de outra equipe: o que se lê aqui revelaria um WIP alheio. */
+function revisoesDaPrancha({ podeEnviar, prancha }: LinhaLida, { documentos }: ContextoDaConferencia) {
   if (!podeEnviar || !prancha) return null;
-  const documento = documentos.find((candidato) => mesmaPrancha(candidato, prancha));
-  return codigoDaRevisao(numeroEsperado(documento?.revisoes ?? []));
+  return documentos.find((candidato) => mesmaPrancha(candidato, prancha))?.revisoes ?? [];
 }
 
 /** A de uma disciplina inexistente lista os códigos a escolher: só os que o seletor da tela oferece à pessoa. */
@@ -301,6 +302,8 @@ function avisoDaQuantidade({ leitura, campos }: LinhaLida): string | null {
 interface LinhaComPrancha {
   readonly conferida: LinhaConferida;
   readonly prancha: PranchaNaFase | null;
+  /** Do nome ou digitado. Nulo se o título vem da revisão anterior ou do código. */
+  readonly tituloProprio: string | null;
 }
 
 function conferir(linha: LinhaInformada, contexto: ContextoDaConferencia): LinhaComPrancha {
@@ -308,7 +311,8 @@ function conferir(linha: LinhaInformada, contexto: ContextoDaConferencia): Linha
   const { campos, documento, valores } = lida;
   const { extensao } = separarExtensao(linha.nome);
   const formato = formatoDaExtensao(extensao ?? "");
-  const revisaoEsperada = lerRevisaoEsperada(lida, contexto);
+  const revisoes = revisoesDaPrancha(lida, contexto);
+  const revisaoEsperada = revisoes && codigoDaRevisao(numeroEsperado(revisoes));
 
   const daDescricao = campos.find(({ tipo }) => tipo === "DESCRICAO")?.valor;
   const digitado = daDescricao ? "" : lerDescricao(linha.titulo ?? "");
@@ -318,6 +322,7 @@ function conferir(linha: LinhaInformada, contexto: ContextoDaConferencia): Linha
   const avisoDosCampos = avisoDaQuantidade(lida);
   return {
     prancha: documento && lida.prancha,
+    tituloProprio: documento && (documento.descricao ?? (digitado || null)),
     conferida: {
       campos: campos.map(({ nome, valor, significado }, indice) => ({
         chave: lida.chaves[indice],
@@ -334,6 +339,7 @@ function conferir(linha: LinhaInformada, contexto: ContextoDaConferencia): Linha
         tituloExibido({
           descricao: documento.descricao,
           digitado: digitado || null,
+          anterior: revisoes && descricaoAnterior(revisoes),
           tipo: doTipo,
           folha: documento.folha,
         }),
@@ -407,13 +413,18 @@ export function conferirLote(linhas: readonly LinhaInformada[], contexto: Contex
   }
 
   const comTitulosDiferentes = new Map<number, string>();
+  const titulosDoLote = new Map<number, string>();
   const doMesmoDocumento = agrupar(
     lote.map(({ prancha }) => prancha && JSON.stringify([prancha.fase, prancha.chavePrancha])),
   );
   for (const grupo of doMesmoDocumento) {
-    if (new Set(grupo.map((indice) => lote[indice].conferida.titulo)).size < 2) continue;
-    const aviso = `As linhas ${numerosDasLinhas(grupo)} são do mesmo documento, com títulos diferentes. Vale o do último arquivo enviado.`;
-    for (const indice of grupo) comTitulosDiferentes.set(indice, aviso);
+    const comTitulo = grupo.filter((indice) => lote[indice].tituloProprio !== null);
+    const [titulo, ...outros] = new Set(comTitulo.map((indice) => lote[indice].tituloProprio!));
+    // As linhas sem título ficam com o das outras, qualquer que seja a ordem em que chegarem.
+    if (titulo !== undefined && outros.length === 0) for (const indice of grupo) titulosDoLote.set(indice, titulo);
+    if (outros.length === 0) continue;
+    const aviso = `As linhas ${numerosDasLinhas(comTitulo)} são do mesmo documento, com títulos diferentes. Vale o do último arquivo enviado.`;
+    for (const indice of comTitulo) comTitulosDiferentes.set(indice, aviso);
   }
 
   return lote.map(({ conferida }, indice) => {
@@ -421,6 +432,7 @@ export function conferirLote(linhas: readonly LinhaInformada[], contexto: Contex
     const aviso = comTitulosDiferentes.get(indice);
     return {
       ...conferida,
+      titulo: titulosDoLote.get(indice) ?? conferida.titulo,
       problemas: repetida ? [...conferida.problemas, repetida] : conferida.problemas,
       avisos: aviso ? [...conferida.avisos, aviso] : conferida.avisos,
     };

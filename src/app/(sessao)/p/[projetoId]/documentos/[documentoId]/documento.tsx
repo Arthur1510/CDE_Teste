@@ -4,7 +4,7 @@ import { cn } from "cn";
 import { Check, ChevronDown, ChevronLeft } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Cartao, SUPERFICIE } from "@/components/domain/Cartao";
+import { Cartao, SUPERFICIE, TituloDoCartao } from "@/components/domain/Cartao";
 import { CodigoDocumento } from "@/components/domain/CodigoDocumento";
 import { FasesDaPrancha } from "@/components/domain/FasesDaPrancha";
 import { HistoricoRevisoes } from "@/components/domain/HistoricoRevisoes";
@@ -69,10 +69,11 @@ const TrocarRevisao = ({ rxx, revisoes }: Pick<TelaDoDocumento, "rxx" | "revisoe
 
 const Fatos = ({ rotulo, fatos }: { rotulo: string; fatos: readonly FatoNaTela[] }) => (
   <ul aria-label={rotulo} className="grid divide-y divide-divider">
-    {fatos.map(({ quem, oQue, quando }, indice) => (
+    {fatos.map(({ quem, oQue, versao, quando }, indice) => (
       <li key={indice} className="py-2 first:pt-0 last:pb-0">
         <p className="wrap-anywhere">
-          <bdi className="font-semibold">{quem}</bdi> {oQue}
+          <bdi className="font-semibold">{quem}</bdi> {oQue}{" "}
+          {versao && <span className="font-mono whitespace-nowrap">{versao}</span>}
         </p>
         <p className="text-xs text-muted-foreground tabular-nums">{quando}</p>
       </li>
@@ -144,7 +145,10 @@ export function Documento({ projetoId, tela }: { projetoId: string; tela: TelaDo
           />
         )}
         {/* No celular, em cima, as fases tirariam a prancha da primeira tela. */}
-        <Cartao className="shrink-0 py-2 md:hidden">{fases}</Cartao>
+        <Cartao className="grid shrink-0 gap-1 pb-2 md:hidden">
+          <TituloDoCartao>Fases desta prancha</TituloDoCartao>
+          {fases}
+        </Cartao>
         <aside
           aria-label="Revisões e histórico"
           className={cn(SUPERFICIE, "shrink-0 p-4 md:p-5 lg:max-h-full lg:w-90 lg:self-start lg:overflow-auto amplo:w-105")}

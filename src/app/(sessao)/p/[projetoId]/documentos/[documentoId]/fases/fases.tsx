@@ -129,7 +129,7 @@ export function FasesEEstados({
       </div>
       <Cartao>
         <ul className="grid list-disc gap-2 pl-5">
-          <li>Cada linha é um documento próprio. Ao mudar de fase, a contagem recomeça em R00.</li>
+          <li>Cada linha é um documento próprio. Ao mudar de fase, a contagem recomeça em <span className="font-mono">R00</span>.</li>
           <li>Cada disciplina pode estar em uma fase diferente.</li>
           <li>
             A coordenação escolhe quais fases a obra recebe

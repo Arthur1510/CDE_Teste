@@ -124,7 +124,7 @@ it("o leitor não recebe nada do que não vê, nem na página nem nas fases (C68
   const doLeitor = [(await abrir(leitor, publicado.documento.id)).html, await abrirFases(leitor, publicado.documento.id)];
   for (const html of doLeitor) {
     expect(html).toContain("Planta do térreo");
-    expect(html.replace("a contagem recomeça em R00.", "").match(doOculto)).toBeNull();
+    expect(html.replace('a contagem recomeça em <span class="font-mono">R00</span>.', "").match(doOculto)).toBeNull();
     for (const { documento } of [emWip, anteprojeto]) expect(html).not.toContain(documento.id);
   }
 });

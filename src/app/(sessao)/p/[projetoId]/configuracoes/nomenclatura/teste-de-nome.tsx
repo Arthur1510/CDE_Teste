@@ -48,10 +48,11 @@ export function TesteDeNome({
           ajuda="Usa o que está na tela, mesmo antes de salvar. Nada é gravado."
           autoComplete="off"
           spellCheck={false}
+          className="font-mono"
           onChange={() => setTeste(null)}
         />
       </Formulario>
-      <div role="status" className="empty:-mt-3">
+      <div role="status" className="empty:absolute">
         {leitura && (
           <Resultado leitura={leitura} comDescricao={definicao.campos.some(({ tipo }) => tipo === "DESCRICAO")} />
         )}

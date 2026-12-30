@@ -157,8 +157,12 @@ test("trocar a equipe da disciplina avisa, em Disciplinas e em Equipes, que o WI
     const respostas = [];
     for (const aba of ["equipes", "projeto", "membros"]) {
       await admin.goto(em(`configuracoes/${aba}`));
-      respostas.push(await admin.getByRole("main").innerText());
-      expect(await admin.content(), aba).not.toMatch(/documentos? (já )?enviado|fasesPorDisciplina|travaDoCodigo|Espaço usado|formatosAceitos/);
+      const texto = await admin.getByRole("main").innerText();
+      // O total de todos os projetos muda a cada envio, também com os dos outros testes.
+      const espaco = aba === "projeto" ? await admin.getByRole("region", { name: "Espaço usado" }).innerText() : "";
+      if (aba === "projeto") expect(espaco).toContain("de 10 GB");
+      respostas.push(texto.replace(espaco, ""));
+      expect(await admin.content(), aba).not.toMatch(/documentos? (já )?enviado|fasesPorDisciplina|travaDoCodigo|formatosAceitos/);
     }
     await admin.goto(em("configuracoes/equipes"));
     await abrirPainel(admin, "Projetos");

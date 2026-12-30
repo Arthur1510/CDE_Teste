@@ -204,7 +204,7 @@ const prepararDocumentos = ({ unitOfWork }: Contexto, projetoId: string): Promis
           versaoDoPadrao,
           codigo: lido.codigo,
           descricao: digitado,
-          titulo: tituloExibido({ descricao: null, digitado, tipo: nomeDoTipo, folha }),
+          titulo: tituloExibido({ descricao: null, digitado, anterior: null, tipo: nomeDoTipo, folha }),
           criadaEm: diasAntes(diasAtras),
         };
         const nomeCom = (extensao: string) => montarNome(definicao, valores(numero), extensao);

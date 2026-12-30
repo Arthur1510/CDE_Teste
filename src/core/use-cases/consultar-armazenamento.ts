@@ -11,32 +11,34 @@ import type { ContextoDaConferenciaDeArquivos } from "./conferir-lote";
 import { acessarProjeto } from "./contexto";
 
 export interface Armazenamento {
-  readonly formatosAceitos: readonly Formato[];
-  /** De cada arquivo, em bytes. */
-  readonly tamanhoMaximo: number;
   /** Só o total: de que projeto é cada parte não se diz. */
   readonly espaco: UsoDoEspaco;
-  readonly allowedActions: AllowedActions<AcaoDosFormatos>;
+  /** Nulo para o administrador geral que não coordena: ele só acompanha o espaço, que é de todos os projetos. */
+  readonly envio: {
+    readonly formatosAceitos: readonly Formato[];
+    /** De cada arquivo, em bytes. */
+    readonly tamanhoMaximo: number;
+    readonly allowedActions: AllowedActions<AcaoDosFormatos>;
+  } | null;
 }
 
-/**
- * Os arquivos na aba Projeto. Nulo para o administrador geral que não coordena: ele abre a aba, mas não vê documentos, e
- * o espaço usado diria se há algum.
- */
+/** Os arquivos na aba Projeto. */
 export const consultarArmazenamento = (
   contexto: ContextoDaConferenciaDeArquivos,
   { projetoId }: { projetoId: string },
-): Promise<Armazenamento | null> =>
+): Promise<Armazenamento> =>
   contexto.unitOfWork.run(async (repositorios) => {
     const { projeto, acesso } = await acessarProjeto(repositorios, contexto, projetoId);
     exigirAba(acesso, "PROJETO");
-    if (!podeConfigurarPadroes(acesso)) return null;
-
     const { agora, limitesDeArquivos } = contexto;
     return {
-      formatosAceitos: projeto.formatosAceitos,
-      tamanhoMaximo: limitesDeArquivos.tamanhoMaximo,
       espaco: usoDoEspaco(await repositorios.documentos.semEscopo.espacoEmUso(agora), limitesDeArquivos),
-      allowedActions: allowedActionsDosFormatos(acesso),
+      envio: podeConfigurarPadroes(acesso)
+        ? {
+            formatosAceitos: projeto.formatosAceitos,
+            tamanhoMaximo: limitesDeArquivos.tamanhoMaximo,
+            allowedActions: allowedActionsDosFormatos(acesso),
+          }
+        : null,
     };
   });

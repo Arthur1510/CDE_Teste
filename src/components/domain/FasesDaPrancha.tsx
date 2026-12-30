@@ -21,16 +21,13 @@ export const FasesDaPrancha = ({
   fases: readonly FaseComPrancha[];
   enderecoDasFases: string;
 }) => (
-  <nav aria-label="Fases desta prancha" className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
-    <span
-      aria-hidden
-      className="text-muted-foreground max-md:basis-full max-md:pt-1 max-md:text-sm max-md:font-semibold max-md:text-foreground"
-    >
+  <nav aria-label="Fases desta prancha" className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs max-md:flex-col max-md:items-start max-md:gap-y-0">
+    <span aria-hidden className="text-muted-foreground max-md:hidden">
       Fases desta prancha:
     </span>
     {fases.map(({ nome, atual, endereco, revisao }) =>
       atual ? (
-        <span key={nome} aria-current="page" className="font-bold">
+        <span key={nome} aria-current="page" className="inline-flex items-center font-bold max-md:min-h-11">
           {nome}
         </span>
       ) : (

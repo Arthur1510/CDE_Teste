@@ -15,7 +15,7 @@ O projetista solta vários arquivos, corrige os nomes na própria tela e os envi
 
 | Assunto | Decisão |
 | :--- | :--- |
-| Título | É a descrição lida do nome. Se o padrão não a tem ou ela falta, a tela Enviar oferece um campo opcional. Sem nenhuma, exibe tipo e folha ("Planta F001"). Gravado em cada revisão |
+| Título | É a descrição lida do nome. Se o padrão não a tem ou ela falta, a tela Enviar oferece um campo opcional. Sem nenhuma, mantém o da revisão anterior; se não há, exibe tipo e folha ("Planta F001"). Gravado em cada revisão |
 | Troca da equipe de uma disciplina com documentos (pendência 10) | A nova equipe assume tudo, inclusive o WIP. A antiga deixa de vê-lo |
 | Padrão de nomes com documentos enviados | Trava só o que identifica a prancha. Novas revisões seguem o padrão **atual** |
 | Abrir a prancha na página (pendência 8) | Evento próprio na auditoria, separado do download. Só o download gera o aviso de revisão substituída (F05) |
@@ -90,7 +90,7 @@ Até a F03, nada sai de `WIP` pela interface. Os outros estados são criados pel
 | `documentos/[documentoId]/`, `documentos/[documentoId]/fases/`, `enviar/` (criar) | As outras três telas |
 | `enviar/worker-de-hash.ts` (criar) | SHA-256 e MD5 em blocos, fora da tela principal. Único que importa `hash-wasm` |
 | `enviar/lote.ts` (criar) | Reducer puro com o estado de cada linha do lote |
-| `configuracoes/` (editar) | "Espaço usado" e "Envio de arquivos" em Projeto; travas e avisos em Disciplinas, Equipes, Nomenclatura e Pastas |
+| `configuracoes/` (editar) | "Espaço usado", também para o administrador geral, e "Envio de arquivos", só para a coordenação, em Projeto; travas e avisos em Disciplinas, Equipes, Nomenclatura e Pastas |
 | `eslint.config.mjs`, `tests/estatico/fronteiras.test.ts` (editar, na raiz) | Proibir `pdfjs-dist` e `hash-wasm` fora dos seus módulos |
 
 ---
@@ -120,13 +120,13 @@ Até a F03, nada sai de `WIP` pela interface. Os outros estados são criados pel
 - Cada campo inválido vira seletor (listas) ou campo de texto (folha e revisão). Se a quantidade de campos não bater, todos ficam em branco para preencher. O nome final é sempre montado e conferido no servidor.
 - **Problemas**, que impedem o envio da linha: campo inválido, disciplina de outra equipe, fase não prevista, RXX diferente do esperado, formato não aceito, tamanho zero ou acima do limite, nome com mais de 255 caracteres e mesmo código + RXX + formato repetido no lote (aponta todas as linhas).
 - O RXX esperado só é informado para disciplina da própria equipe: dizê-lo para outra revelaria WIP alheio.
-- Alerta, sem impedir: linhas do mesmo documento com títulos diferentes. Vale o do último arquivo confirmado.
+- Alerta, sem impedir: linhas do mesmo documento com títulos diferentes. Vale o do último arquivo confirmado. As linhas sem título ficam com o das outras.
 
 ### Formatos, tamanho e espaço
 - **Formatos por projeto:** a coordenação marca em um catálogo fechado; no mínimo um. Começa com PDF, DWG, DXF, IFC, RVT, Word (DOCX, DOC) e Excel (XLSX, XLS). Tirar um formato só afeta novos envios.
 - **Word e Excel** só são enviados e baixados, por decisão de 2026-12-29: a página do documento mostra os dados do arquivo e o botão de baixar. DOCM e XLSM ficam fora por levarem macros. Os projetos que ainda tinham a lista inicial passaram a aceitá-los; onde a coordenação já tinha escolhido, nada mudou.
 - **Limites:** 500 MB por arquivo e 10 GB no total, em variáveis de ambiente.
-- O espaço soma os arquivos gravados e as reservas ainda válidas, de todos os projetos. Alerta em 80%; no teto, `iniciarEnvio` recusa. A conta é serializada, para que dois envios não ocupem a mesma sobra.
+- O espaço soma os arquivos gravados e as reservas ainda válidas, de todos os projetos. Alerta em 80%; no teto, `iniciarEnvio` recusa. O total e o alerta aparecem para a coordenação e para o administrador geral, sem dizer quanto é de cada projeto. A conta é serializada, para que dois envios não ocupem a mesma sobra.
 
 ### Visibilidade
 

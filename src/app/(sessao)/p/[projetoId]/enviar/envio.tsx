@@ -97,7 +97,7 @@ export function Envio({ projetoId, preparo }: { projetoId: string; preparo: Prep
         chave: "situacao",
         titulo: "Situação",
         fixaADireita: "md:right-24",
-        className: CAMPO,
+        className: "md:pr-1",
         celula: (linha, posicao) => <CelulaDaSituacao {...daLinha(linha, posicao)} />,
       },
       {

@@ -286,8 +286,11 @@ test("em 360 px, as ações de Documentos começam junto do título, também com
 
 test("o resultado do teste de nome cabe na tela, com rolagem própria, sem rolar o formulário", async ({ page }) => {
   const id = await abrirProjetoSemeado(page, 1280);
-  await page.setViewportSize({ width: 1280, height: 600 });
   await page.goto(`/p/${id}/configuracoes/nomenclatura`);
+  const testar = (await page.getByRole("button", { name: "Testar nome" }).boundingBox())!;
+  const cartao = (await page.getByRole("complementary", { name: "Exemplo e teste" }).boundingBox())!;
+  expect(cartao.y + cartao.height - testar.y - testar.height).toBeLessThanOrEqual(21);
+  await page.setViewportSize({ width: 1280, height: 600 });
   await page.getByLabel("Nome do arquivo").fill("RIA-ARQ-LG-XX-F1-R00.pdf");
   await page.getByRole("button", { name: "Testar nome" }).click();
   const ultimo = page.getByRole("list", { name: "Resultado de cada campo" }).getByRole("listitem").last();

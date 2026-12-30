@@ -115,9 +115,9 @@ describe("o histórico", () => {
 
   it("a versão interna só aparece para quem pode saber dela", () => {
     const eventos = [{ ...envio, versaoInterna: 2 }, { ...envio, versaoInterna: null }];
-    expect(montar("", {}, { eventos })!.eventos.map(({ oQue }) => oQue)).toEqual([
-      "enviou o PDF da R01 v2",
-      "enviou o PDF da R01",
+    expect(montar("", {}, { eventos })!.eventos).toMatchObject([
+      { oQue: "enviou o PDF da", versao: "R01 v2" },
+      { oQue: "enviou o PDF da", versao: "R01" },
     ]);
   });
 
@@ -140,8 +140,8 @@ describe("o histórico", () => {
     expect(resumo(9, [abertura, abertura])).toBe("Os 2 mais recentes, de 9.");
     const baixado: AcessoAoArquivo = { ...abertura, tipo: "ARQUIVO_BAIXADO" };
     expect(montar("", {}, { acessos: { total: 2, recentes: [abertura, baixado] } })!.acessos!.recentes).toMatchObject([
-      { quem: "Paula", oQue: "abriu o PDF da R01 v1" },
-      { quem: "Paula", oQue: "baixou o PDF da R01 v1" },
+      { quem: "Paula", oQue: "abriu o PDF da", versao: "R01 v1" },
+      { quem: "Paula", oQue: "baixou o PDF da", versao: "R01 v1" },
     ]);
   });
 });

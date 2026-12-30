@@ -331,7 +331,7 @@ test("sem descrição no nome, o título é digitado; com ela, vem do nome (C63)
   await expect(resumo(page)).toHaveText("2 prontos");
   await expect(linhaDoLote(page, 1)).toContainText("Cobertura");
   await expect(titulo).toHaveCount(0);
-  await expect(page.getByLabel("Título da linha 2, opcional")).toBeVisible();
+  await expect(page.getByLabel("Título da linha 2, opcional")).toHaveAttribute("placeholder", "Planta baixa do térreo");
 
   await page.getByRole("button", { name: "Remover linha 2" }).click();
   await enviarTudo(page, 1);

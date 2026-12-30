@@ -192,6 +192,7 @@ class LeiturasSemEscopoNoBanco implements LeiturasSemEscopo {
         chavePrancha: tabelaDeDocumentos.chavePrancha,
         numero: tabelaDeRevisoes.numero,
         estado: tabelaDeRevisoes.estado,
+        descricao: tabelaDeRevisoes.descricao,
       })
       .from(tabelaDeDocumentos)
       .innerJoin(tabelaDeRevisoes, eq(tabelaDeRevisoes.documentoId, tabelaDeDocumentos.id))
@@ -200,7 +201,7 @@ class LeiturasSemEscopoNoBanco implements LeiturasSemEscopo {
     return [...Map.groupBy(linhas, ({ id }) => id).values()].map((doDocumento) => ({
       fase: doDocumento[0].fase,
       chavePrancha: doDocumento[0].chavePrancha,
-      revisoes: doDocumento.map(({ numero, estado }) => ({ numero, estado })),
+      revisoes: doDocumento.map(({ numero, estado, descricao }) => ({ numero, estado, descricao })),
     }));
   }
 

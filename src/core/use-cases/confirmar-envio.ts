@@ -1,5 +1,6 @@
 import {
   conferirArquivoDiferente,
+  descricaoAnterior,
   versaoDoProximoArquivo,
   type Arquivo,
   type Documento,
@@ -162,6 +163,8 @@ interface EnvioConferido {
   readonly documento: Documento;
   /** Nula se este arquivo abre uma revisão. */
   readonly emWip: { readonly revisao: Revisao; readonly arquivos: readonly Arquivo[] } | null;
+  /** O título a manter. Nulo se este arquivo trouxe o seu ou se não há outro. */
+  readonly tituloMantido: string | null;
 }
 
 async function conferirDeNovo(
@@ -200,14 +203,15 @@ async function conferirDeNovo(
   });
   const emWip = revisoes.find(({ revisao }) => revisao.estado === "WIP") ?? null;
   if (emWip) conferirArquivoDiferente(emWip.revisao, emWip.arquivos, envio);
-  return { versaoDoPadrao, documento, emWip };
+  const tituloMantido = envio.descricao === null ? descricaoAnterior(revisoes.map(({ revisao }) => revisao)) : null;
+  return { versaoDoPadrao, documento, emWip, tituloMantido };
 }
 
 async function gravarArquivo(
   repositorios: Repositorios,
   { agora }: ContextoDeArquivos,
   envio: Envio,
-  { versaoDoPadrao, documento, emWip }: EnvioConferido,
+  { versaoDoPadrao, documento, emWip, tituloMantido }: EnvioConferido,
 ): Promise<ArquivoDoDocumento> {
   const { documentos } = repositorios;
   const { codigo, numero, descricao, titulo, formato, tamanho, sha256, nomeOriginal, autorId } = envio;
@@ -218,8 +222,8 @@ async function gravarArquivo(
     versaoAtual: versaoInterna,
     versaoDoPadrao,
     codigo,
-    descricao,
-    titulo,
+    descricao: descricao ?? tituloMantido,
+    titulo: tituloMantido ?? titulo,
   };
   const arquivo: Arquivo = {
     id: crypto.randomUUID(),

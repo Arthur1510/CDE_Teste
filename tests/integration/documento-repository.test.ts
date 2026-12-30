@@ -388,7 +388,10 @@ describe("gravação e leituras para decidir", () => {
         {
           fase: "EXECUTIVO",
           chavePrancha: "F001",
-          revisoes: [{ numero: 1, estado: "WIP" }, { numero: 0, estado: "PUBLICADO" }],
+          revisoes: [
+            { numero: 1, estado: "WIP", descricao: null },
+            { numero: 0, estado: "PUBLICADO", descricao: null },
+          ],
         },
       ]);
       expect(await semEscopo.pranchas(ria.id, [])).toEqual([]);

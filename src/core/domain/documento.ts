@@ -28,7 +28,7 @@ export interface Revisao {
   readonly versaoDoPadrao: number;
   /** Como foi escrito nesta revisão: pode mudar de uma para outra. */
   readonly codigo: string;
-  /** Lida do nome ou digitada no envio. */
+  /** Lida do nome, digitada no envio ou, sem nenhuma das duas, a da revisão anterior. */
   readonly descricao: string | null;
   /** O de `tituloExibido`, gravado para que a busca e a lista não dependam do padrão. */
   readonly titulo: string;
@@ -97,13 +97,22 @@ export function conferirArquivoDiferente(
   }
 }
 
-/** `tipo` é o nome, não o código, e é nulo se o padrão não o tem. */
+/** A que um envio sem título mantém. `revisoes`: todas, não só as visíveis. */
+export const descricaoAnterior = (revisoes: readonly Pick<Revisao, "numero" | "descricao">[]): string | null =>
+  maisNova(revisoes.filter(({ descricao }) => descricao !== null))?.descricao ?? null;
+
+/** `anterior`: a de `descricaoAnterior`. `tipo` é o nome, não o código, e é nulo se o padrão não o tem. */
 export const tituloExibido = (dados: {
   readonly descricao: string | null;
   readonly digitado: string | null;
+  readonly anterior: string | null;
   readonly tipo: string | null;
   readonly folha: string;
-}): string => dados.descricao ?? dados.digitado ?? [dados.tipo, dados.folha].filter((parte) => parte !== null).join(" ");
+}): string => 
+  dados.descricao ??
+  dados.digitado ??
+  dados.anterior ??
+  [dados.tipo, dados.folha].filter((parte) => parte !== null).join(" ");
 
 /** Nas funções abaixo, `visiveis` são só as revisões do documento que a pessoa pode ver. */
 export const revisaoVigente = <T extends NumeroEEstado>(visiveis: readonly T[]): T | null =>

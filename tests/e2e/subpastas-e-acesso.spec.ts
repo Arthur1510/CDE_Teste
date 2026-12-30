@@ -327,7 +327,13 @@ test("a liberada em um nível acima diz de onde vem, e o aviso de quem mudou esp
   await expect(itens.nth(0)).toContainText("Lia Leitora");
   await expect(itens.nth(0)).not.toContainText("Vem de cima");
   await expect(itens.nth(1)).toContainText("Vem de cima: liberado para a fase Executivo");
+  // Sobra espaço para o título da pergunta, mas não para os botões.
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  const pessoa = (await itens.nth(1).boundingBox())!;
+  await page.setViewportSize({ width: 1280, height: Math.round(pessoa.y + pessoa.height) + 110 });
   await itens.nth(1).getByRole("button", { name: /^Remover/ }).click();
+  // No fim do painel, a pergunta inteira vem para a vista, e não só o título dela.
+  await expect(itens.nth(1).getByRole("button", { name: "Voltar" })).toBeInViewport({ ratio: 1 });
   await expect(itens.nth(1)).toContainText("Ele foi liberado para a fase Executivo, e deixa de valer lá também");
   await itens.nth(1).getByRole("button", { name: "Voltar" }).click();
 

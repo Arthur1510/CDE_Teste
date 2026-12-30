@@ -71,7 +71,7 @@ function colunasDe(
           }}
           className={cn(ACIONA_A_LINHA, "block w-fit max-w-full text-primary")}
         >
-          <CodigoDocumento codigo={linha.codigo} className={comInspetor ? "md:max-w-38" : "md:max-w-56"} />
+          <CodigoDocumento codigo={linha.codigo} className={comInspetor ? "md:max-w-[clamp(9.5rem,35cqw,14rem)]" : "md:max-w-56"} />
         </Link>
       ),
     },

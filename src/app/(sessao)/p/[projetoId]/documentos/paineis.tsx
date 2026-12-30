@@ -172,6 +172,7 @@ export function MoverDocumento({
         Mover o documento
       </h3>
       <FormularioDeMover
+        secundario
         destinos={destinos}
         mover={(destinoId) =>
           explicar(

@@ -12,10 +12,8 @@
 ## 1. Domínio / Core
 
 ### Documento e conferência
-- [x] **C01** `[unit]`: o RXX esperado é `R00` sem documento, o mesmo com revisão em `WIP` e o maior + 1 sem `WIP`. Mudar de fase recomeça em `R00`.
-  - Prova: `src/core/domain/documento.test.ts` › "é 0 sem documento"; "é o mesmo enquanto houver revisão em WIP, em qualquer ordem"; "RXX esperado (C01) › é o maior + 1 sem WIP: %s" · `src/core/domain/envio.test.ts` › "mudar de fase recomeça em R00".
-- [x] **C02** `[unit]`: formato ausente entra na versão atual; formato já presente abre a próxima, que herda os demais.
-  - Prova: `src/core/domain/documento.test.ts` › "a primeira versão recebe todos os formatos ainda ausentes"; "formato já presente abre a próxima, que herda os demais"; "o formato herdado conta como presente, e o que nunca veio entra na versão atual".
+- **C01**: substituído pelo C01 da [F02B](../F02B-revisoes-e-versoes/contract.md), que aceita duas revisões quando há `WIP`.
+- **C02**: substituído pelo C02 da [F02B](../F02B-revisoes-e-versoes/contract.md): um formato apenas herdado é trocado na versão atual.
 - [x] **C03** `[unit]`: empresa, centro de custo, descrição, ordem e separador diferentes não mudam o documento reconhecido.
   - Prova: `src/core/domain/envio.test.ts` › "documento reconhecido pela prancha, não pelo texto do código (C03) › %s diferente continua o mesmo documento".
 - [x] **C04** `[unit]`: o título é a descrição do nome; sem ela, a digitada; sem nenhuma, o da revisão anterior; sem ele, tipo e folha, ou só a folha se o padrão não tiver tipo.

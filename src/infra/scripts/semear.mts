@@ -146,6 +146,7 @@ async function gravarRevisao(
       chaveStorage: `projetos/${documento.projetoId}/${randomUUID()}`,
       autorId,
       criadoEm: revisao.criadaEm,
+      oQueMudou: null,
     };
     await documentos.acrescentarArquivo(documento, arquivo);
     const por = { usuarioId: autorId, agora: revisao.criadaEm };
@@ -206,6 +207,7 @@ const prepararDocumentos = ({ unitOfWork }: Contexto, projetoId: string): Promis
           descricao: digitado,
           titulo: tituloExibido({ descricao: null, digitado, anterior: null, tipo: nomeDoTipo, folha }),
           criadaEm: diasAntes(diasAtras),
+          compartilhadaEm: estado === "WIP" ? null : diasAntes(diasAtras),
         };
         const nomeCom = (extensao: string) => montarNome(definicao, valores(numero), extensao);
         await gravarRevisao(repositorios, documento, revisao, { versoes, autorId, nomeCom });

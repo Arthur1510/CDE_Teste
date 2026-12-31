@@ -27,7 +27,7 @@
 | Sombra | `shadow-cartao` nos cartões e `shadow-barra` nas barras; mais forte só em elementos flutuantes. Cartão não tem borda |
 
 **Tipografia técnica**
-- `font-mono`: códigos de documento, `RXX`, versão interna e hash.
+- `font-mono`: códigos de documento, `RXX`, versão e hash.
 - `tabular-nums`: datas, tamanhos e contadores.
 - Código de documento nunca quebra linha. Se faltar espaço, corta no **início**, porque o final o distingue.
 - Datas em `dd/mm/aaaa hh:mm`, no horário de Brasília; o tempo relativo só complementa.
@@ -204,7 +204,7 @@ Obra e cliente consultam pelo celular. **Entrar, criar conta e aceitar convite, 
 | `ActionBar` | Desenha os botões a partir de `allowedActions` |
 | `FileDropzone` | Área de soltar, usada em Enviar e Verificar arquivo |
 | `IndicadorCard`, `GraficoCard` | Cartões do Painel; o segundo traz título, período, legenda e "Ver em tabela" |
-| `HistoricoRevisoes` | Linha do tempo de revisões e versões internas |
+| `HistoricoRevisoes` | Uma linha por revisão, com um só botão de baixar, que abre a escolha do formato. Versões e arquivadas ficam recolhidas; "Retomar" fica no menu da revisão. Protótipo: `docs/prototipos/revisoes-e-versoes.html` |
 | `PranchaViewer` | PDF com zoom, a folha no meio da área e aviso se passar 15 segundos sem avançar, com "Tentar de novo" e baixar, e, na F04, as marcas dos apontamentos; sem PDF, mostra os dados do arquivo e o botão de baixar |
 | `FasesDaPrancha` | Atalhos para a mesma prancha em outras fases visíveis |
 | `ApontamentoCard`, `ApontamentoDetalhe`, `ApontamentoForm` | Servem a apontamentos e RFIs; o tipo define os campos |

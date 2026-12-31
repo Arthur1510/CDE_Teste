@@ -66,6 +66,9 @@ export function podeEnviar(acesso: AcessoAoProjeto, { projetoId, equipeId }: Dis
   return membro?.papel === "PROJETISTA" && membro.projetoId === projetoId && membro.equipeId === equipeId;
 }
 
+/** A mesma regra de enviar: a coordenação aprova o conteúdo, e por isso não o escolhe. */
+export const podeRetomarRevisao = podeEnviar;
+
 /** Por `id`, como a conferência do lote as espera. */
 export const disciplinasQueEnvia = (
   acesso: AcessoAoProjeto,
@@ -112,6 +115,14 @@ export function exigirVerDocumentos(acesso: AcessoAoProjeto): void {
 export function exigirEnviar(acesso: AcessoAoProjeto, disciplina: DisciplinaDoAcesso): void {
   exigirVerDocumentos(acesso);
   if (!podeEnviar(acesso, disciplina)) throw negado("Só os projetistas da equipe da disciplina enviam arquivos dela.");
+}
+
+/** Não confere se a pessoa vê a revisão: para quem não a vê, ela precisa ser inexistente, e não negada. */
+export function exigirRetomarRevisao(acesso: AcessoAoProjeto, disciplina: DisciplinaDoAcesso): void {
+  exigirVerDocumentos(acesso);
+  if (!podeRetomarRevisao(acesso, disciplina)) {
+    throw negado("Só os projetistas da equipe da disciplina retomam uma revisão dela.");
+  }
 }
 
 /** Não confere se a pessoa vê a pasta: para quem não a vê, ela precisa ser inexistente, e não negada. */
@@ -224,6 +235,15 @@ export const allowedActionsDoDocumento = (
   enviarRevisao: acao(podeEnviar(acesso, disciplina)),
   mover: acao(podeOrganizarPasta(acesso, disciplina)),
 });
+
+export type AcaoDaRevisao = "retomar";
+
+/** `motivo`: o de `motivoParaNaoRetomar`. Com um, a ação não aparece, em vez de aparecer bloqueada em quase toda linha. */
+export const allowedActionsDaRevisao = (
+  acesso: AcessoAoProjeto,
+  disciplina: DisciplinaDoAcesso,
+  motivo: string | null,
+): AllowedActions<AcaoDaRevisao> => ({ retomar: acao(motivo === null && podeRetomarRevisao(acesso, disciplina)) });
 
 export type AcaoDoNivelGeral = "criarSubpasta" | "liberarAcesso";
 

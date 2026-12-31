@@ -19,9 +19,10 @@ import {
   type LinhaAEnviar,
   type LinhaConferida,
   type LinhaInformada,
+  type RevisaoNaConferencia,
 } from "./envio";
 import type { Fase } from "./fase";
-import { FORMATOS_INICIAIS } from "./formato";
+import { FORMATOS_INICIAIS, type Formato } from "./formato";
 import {
   chaveDaPrancha,
   lerNomeDeArquivo,
@@ -78,9 +79,26 @@ const existente = (
   return {
     fase: documento!.fase,
     chavePrancha: chaveDaPrancha(documento!),
-    revisoes: revisoes.map(([numero, estado, descricao = null]) => ({ numero, estado, descricao })),
+    revisoes: revisoes.map(
+      ([numero, estado, descricao = null]): RevisaoNaConferencia => ({ numero, estado, descricao, versaoAtual: 1, arquivos: [] }),
+    ),
   };
 };
+
+/** Com a versão atual e os formatos enviados nela. */
+const comVersao = (
+  documento: ReturnType<typeof existente>,
+  numero: number,
+  versaoAtual: number,
+  ...formatos: Formato[]
+): ReturnType<typeof existente> => ({
+  ...documento,
+  revisoes: documento.revisoes.map((revisao) =>
+    revisao.numero === numero
+      ? { ...revisao, versaoAtual, arquivos: formatos.map((formato) => ({ formato, versaoInterna: versaoAtual })) }
+      : revisao,
+  ),
+});
 
 const problemas = ({ problemas: lista }: LinhaConferida) =>
   Object.fromEntries(lista.map(({ campo, mensagem }) => [campo, mensagem]));
@@ -112,9 +130,77 @@ describe("linha pronta", () => {
       nomeFinal: NOME,
       titulo: "Planta F001",
       revisaoEsperada: "R00",
+      opcoesDeRevisao: [{ rxx: "R00", efeito: { tipo: "PRIMEIRO_ENVIO" } }],
       problemas: [],
       avisos: [],
     });
+  });
+});
+
+describe("nova versão ou nova revisão (F02B, C05)", () => {
+  const emWip = existente(NOME, [[0, "PUBLICADO"], [1, "ARQUIVADO"], [2, "WIP"]]);
+  const conferir = (revisao: string, documento: ReturnType<typeof existente>, extensao = "pdf") =>
+    conferirLinha(linha(`RIA-ARQ-EX-PL-F001-${revisao}.${extensao}`), contexto({ documentos: [documento] }));
+
+  it("com WIP, as duas opções passam, e cada uma diz o seu efeito", () => {
+    const documento = comVersao(emWip, 2, 2, "PDF");
+    const opcoes = [
+      { rxx: "R02", efeito: { tipo: "NOVA_VERSAO", versao: 3 } },
+      { rxx: "R03", efeito: { tipo: "NOVA_REVISAO", arquivada: "R02" } },
+    ];
+    for (const revisao of ["R02", "R03"]) {
+      expect(conferir(revisao, documento)).toMatchObject({ opcoesDeRevisao: opcoes, problemas: [] });
+    }
+    // O DWG não foi enviado na v2: entra nela.
+    expect(conferir("R02", documento, "dwg").opcoesDeRevisao).toEqual([
+      { rxx: "R02", efeito: { tipo: "COMPLETA_VERSAO", versao: 2 } },
+      opcoes[1],
+    ]);
+  });
+
+  it("depois de uma retomada, a revisão nova usa o maior número, e quem sai é a WIP", () => {
+    const { opcoesDeRevisao } = conferir("R01", existente(NOME, [[2, "ARQUIVADO"], [1, "WIP"], [0, "ARQUIVADO"]]));
+    expect(opcoesDeRevisao).toEqual([
+      { rxx: "R01", efeito: { tipo: "COMPLETA_VERSAO", versao: 1 } },
+      { rxx: "R03", efeito: { tipo: "NOVA_REVISAO", arquivada: "R01" } },
+    ]);
+  });
+
+  it("sem WIP, há uma só, que não arquiva nada", () => {
+    expect(conferir("R01", existente(NOME, [[0, "COMPARTILHADO"]])).opcoesDeRevisao).toEqual([
+      { rxx: "R01", efeito: { tipo: "NOVA_REVISAO", arquivada: null } },
+    ]);
+  });
+
+  it("RXX fora delas é recusado dizendo quais usar", () => {
+    for (const revisao of ["R00", "R01", "R04"]) {
+      expect(problemas(conferir(revisao, emWip))).toEqual({
+        REVISAO: `Revisão “${revisao}” fora da sequência. Use R02 ou R03.`,
+      });
+    }
+  });
+
+  it("as opções vêm mesmo com a revisão ilegível; sem saber qual é a prancha, não há opções", () => {
+    expect(conferir("final", emWip).opcoesDeRevisao?.map(({ rxx }) => rxx)).toEqual(["R02", "R03"]);
+    expect(conferirLinha(linha("planta.pdf"), contexto()).opcoesDeRevisao).toBeNull();
+  });
+
+  it("para disciplina de outra equipe, nem opções nem recusa do RXX", () => {
+    const alheio = "RIA-EST-EX-PL-F001-R09.pdf";
+    const documentos = [existente(alheio, [[0, "WIP"]])];
+    const conferida = conferirLinha(linha(alheio), contexto({ documentos }));
+    expect(conferida).toMatchObject({ opcoesDeRevisao: null, revisaoEsperada: null });
+    expect(camposComProblema(conferida)).toEqual(["DISCIPLINA"]);
+  });
+});
+
+describe("o que mudou (F02B, C29)", () => {
+  const conferir = (oQueMudou?: string) => problemas(conferirLinha(linha(NOME, { oQueMudou }), contexto()));
+
+  it("é opcional, com até 200 caracteres depois de limpo, sem caracteres proibidos", () => {
+    for (const texto of [undefined, "", "  ", "Cota da escada", `  ${"x".repeat(200)}  `]) expect(conferir(texto)).toEqual({});
+    expect(conferir("x".repeat(201))).toEqual({ O_QUE_MUDOU: "Texto com 201 caracteres. Use até 200." });
+    expect(Object.keys(conferir("a\u0000"))).toEqual(["O_QUE_MUDOU"]);
   });
 });
 
@@ -399,6 +485,30 @@ describe("lote (C07)", () => {
     expect(conferidas.flatMap(({ problemas: lista, avisos }) => [...lista, ...avisos])).toEqual([]);
   });
 
+  it("o mesmo documento em duas revisões marca todas as linhas dele, e só elas (F02B, C04)", () => {
+    const conferidas = conferir(
+      [
+        linha(NOME),
+        linha("RIA-ARQ-EX-PL-F002-R00.pdf"),
+        linha("RIA-ARQ-EX-PL-F001-R01.dwg"),
+        linha("RIA-ARQ-EX-PL-F001-R00.ifc"),
+        // A mesma prancha em outra fase é outro documento.
+        linha("RIA-ARQ-AP-PL-F001-R00.pdf"),
+      ],
+      { documentos: [existente(NOME, [[0, "WIP"]])] },
+    );
+    const mensagem = "As linhas 1, 3 e 4 são do mesmo documento, em revisões diferentes. Use a mesma em todas.";
+    expect(conferidas.map(problemas)).toEqual([{ REVISAO: mensagem }, {}, { REVISAO: mensagem }, { REVISAO: mensagem }, {}]);
+  });
+
+  it("a linha cujo RXX já é recusado por outro motivo mantém o dela (F02B, C04)", () => {
+    const conferidas = conferir([linha(NOME), linha("RIA-ARQ-EX-PL-F001-R05.dwg")]);
+    expect(conferidas.map(problemas)).toEqual([
+      { REVISAO: "As linhas 1 e 2 são do mesmo documento, em revisões diferentes. Use a mesma em todas." },
+      { REVISAO: "Revisão “R05” fora da sequência. Use R00." },
+    ]);
+  });
+
   it("nomes que ninguém conseguiu ler não são repetidos entre si", () => {
     expect(conferir([linha("a.pdf"), linha("a.pdf")]).flatMap(camposComProblema)).not.toContain("NOME");
   });
@@ -438,6 +548,7 @@ describe("disciplina de outra equipe não revela nada (C08)", () => {
         expect(conferirLote([linha(nome)], contexto({ documentos })), nome).toEqual(semDocumento);
       }
       expect(semDocumento[0].revisaoEsperada).toBeNull();
+      expect(semDocumento[0].opcoesDeRevisao).toBeNull();
     }
     expect(NOMES.slice(0, 3).map((nome) => camposComProblema(conferirLinha(linha(nome), contexto())))).toEqual([
       ["DISCIPLINA"],
@@ -526,6 +637,7 @@ describe("novo envio", () => {
       sha256: "a".repeat(64),
       md5: "b".repeat(32),
       nomeOriginal: NOME,
+      oQueMudou: null,
       pastaId: null,
       situacao: "AGUARDANDO",
       motivoDaRecusa: null,
@@ -544,12 +656,20 @@ describe("novo envio", () => {
     expect(criar({ nome, titulo: "Digitada" }, { definicao: COM_DESCRICAO })).toMatchObject({ descricao: "Do nome" });
   });
 
+  it("o que mudou é guardado limpo como o título; em branco, nulo (F02B, C29)", () => {
+    const guardado = (oQueMudou?: string) => criar({ oQueMudou }).oQueMudou;
+    // O acento decomposto, como o macOS o envia.
+    expect(guardado("  Cota da   esca\u0301da ")).toBe("Cota da escáda");
+    for (const branco of [undefined, "", "  ", "\u200b"]) expect(guardado(branco)).toBeNull();
+  });
+
   it.each([
     [{ nome: "RIA-ARQ-LG-PL-F001-R00.pdf" }, "FASE"],
     [{ nome: "RIA-ARQ-EX-PL-F001-R01.pdf" }, "REVISAO"],
     [{ tamanho: 0 }, "TAMANHO"],
     [{ tamanho: 10.5 }, "TAMANHO"],
     [{ titulo: "Planta\u0000" }, "TITULO"],
+    [{ oQueMudou: "x".repeat(201) }, "O_QUE_MUDOU"],
     [{ sha256: "a" }, "NOME"],
     [{ sha256: "A".repeat(64) }, "NOME"],
     [{ md5: `${"b".repeat(32)}\n` }, "NOME"],
@@ -638,6 +758,12 @@ describe("conferência ao confirmar", () => {
     expect(recusa(criar(), { formatosAceitos: ["DWG"] })).toContain("não aceita arquivos .pdf");
     const documentos = [existente(NOME, [[0, "PUBLICADO"]])];
     expect(recusa(criar(), { documentos })).toContain("fora da sequência. Use R01");
+  });
+
+  it("vale o RXX escolhido, conferido de novo com as revisões de agora (F02B)", () => {
+    const depois = (...revisoes: Parameters<typeof existente>[1]) => recusa(criar(), { documentos: [existente(NOME, revisoes)] });
+    expect(depois([0, "WIP"])).toBeNull();
+    expect(depois([0, "ARQUIVADO"], [1, "WIP"])).toContain("fora da sequência. Use R01 ou R02");
   });
 
   it("recusa se o código da disciplina passou a ser de outra", () => {

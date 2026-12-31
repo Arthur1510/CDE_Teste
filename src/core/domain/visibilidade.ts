@@ -45,8 +45,9 @@ function regrasDoPapel(funcao: Funcao, { disciplinasDoProjeto, fasesDaObra }: Da
     case "PROJETISTA": {
       const daEquipe = disciplinasDoProjeto.filter(({ equipeId }) => equipeId === funcao.equipeId);
       return [
-        { ...EM_TUDO, estados: ["COMPARTILHADO", "PUBLICADO", "ARQUIVADO"] },
-        { ...EM_TUDO, estados: ["WIP"], disciplinas: daEquipe.map(({ id }) => id) },
+        { ...EM_TUDO, estados: ["COMPARTILHADO", "PUBLICADO"] },
+        // Uma arquivada pode nunca ter saído do WIP: para as outras equipes, nenhuma aparece (ADR-013).
+        { ...EM_TUDO, estados: ["WIP", "ARQUIVADO"], disciplinas: daEquipe.map(({ id }) => id) },
       ];
     }
     case "OBRA":

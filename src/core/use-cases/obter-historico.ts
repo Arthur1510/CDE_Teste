@@ -24,7 +24,19 @@ interface FatoDoArquivo<Tipo extends string> extends Fato<Tipo> {
 export type EnvioNoHistorico = FatoDoArquivo<"ARQUIVO_ENVIADO"> & {
   /** Nula para quem não pode saber que existe mais de uma. */
   readonly versaoInterna: number | null;
+  /** Nulo também para quem não pode lê-lo. */
+  readonly oQueMudou: string | null;
 };
+
+/** Só para quem `podeVerVersoesInternas`: aos demais, nem a linha. */
+export type RevisaoNoHistorico =
+  | (Fato<"REVISAO_ARQUIVADA"> & { readonly rxx: string; readonly substituidaPor: string })
+  | (Fato<"REVISAO_RETOMADA"> & {
+      readonly rxx: string;
+      /** A que estava em `WIP`, como `R02`. */
+      readonly arquivada: string | null;
+      readonly motivo: string | null;
+    });
 
 /**
  * O nome atual de cada subpasta. Nulo se era solto na fase ou se a subpasta foi excluída ou não é visível: a tela não
@@ -34,9 +46,11 @@ export type MudancaDeLugar = Fato<"DOCUMENTO_MOVIDO"> & { readonly de: string | 
 
 export type AcessoAoArquivo = FatoDoArquivo<"ARQUIVO_BAIXADO" | "PRANCHA_ABERTA"> & { readonly versaoInterna: number };
 
+export type FatoDoDocumento = EnvioNoHistorico | RevisaoNoHistorico | MudancaDeLugar;
+
 export interface HistoricoDoDocumento {
-  /** Envios e movimentações, do mais novo ao mais antigo. */
-  readonly eventos: readonly (EnvioNoHistorico | MudancaDeLugar)[];
+  /** Do mais novo ao mais antigo. */
+  readonly eventos: readonly FatoDoDocumento[];
   /** Nulo para quem não é da coordenação. */
   readonly acessos: { readonly total: number; readonly recentes: readonly AcessoAoArquivo[] } | null;
 }
@@ -44,16 +58,23 @@ export interface HistoricoDoDocumento {
 /** Cada download é um evento: sem limite, o histórico de uma prancha muito usada não caberia na página. */
 export const ACESSOS_RECENTES = 100;
 
-type EnvioOuMudanca = EventoDoHistorico<"ARQUIVO_ENVIADO" | "DOCUMENTO_MOVIDO">;
+const TIPOS_DOS_EVENTOS = ["ARQUIVO_ENVIADO", "DOCUMENTO_MOVIDO", "REVISAO_ARQUIVADA", "REVISAO_RETOMADA"] as const;
+type EventoDoDocumento = EventoDoHistorico<(typeof TIPOS_DOS_EVENTOS)[number]>;
 
 function filtroDosEventos({ revisoes }: DocumentoAberto, veVersoesInternas: boolean) {
   const daRevisao = new Set(revisoes.map(({ id }) => id));
   const daVersaoAtual = new Set(revisoes.flatMap(({ arquivos }) => arquivos.map(({ id }) => id)));
-  // Uma mudança anterior à primeira revisão visível contaria que o documento já existia antes dela.
-  const desde = Math.min(...revisoes.map(({ criadaEm }) => criadaEm.getTime()));
-  return (evento: EnvioOuMudanca): boolean => {
+  // Uma mudança anterior ao primeiro envio que a pessoa conhece contaria que houve outro antes dele.
+  const inicioDe = ({ criadaEm, arquivos }: DocumentoAberto["revisoes"][number]) =>
+    veVersoesInternas
+      ? criadaEm.getTime()
+      : Math.max(criadaEm.getTime(), Math.min(...arquivos.map(({ criadoEm }) => criadoEm.getTime())));
+  const desde = Math.min(...revisoes.map(inicioDe));
+  return (evento: EventoDoDocumento): boolean => {
     if (evento.tipo === "DOCUMENTO_MOVIDO") return evento.ocorridoEm.getTime() >= desde;
-    return veVersoesInternas ? daRevisao.has(evento.depois.revisaoId) : daVersaoAtual.has(evento.depois.arquivoId);
+    if (veVersoesInternas) return daRevisao.has(evento.depois.revisaoId);
+    // A troca de revisões cita sempre uma arquivada, que só a equipe e a coordenação veem.
+    return evento.tipo === "ARQUIVO_ENVIADO" && daVersaoAtual.has(evento.depois.arquivoId);
   };
 }
 
@@ -71,7 +92,7 @@ export const obterHistorico = (
     const { documento } = aberto;
     const disciplina = disciplinas.find(({ id }) => id === documento.disciplinaId)!;
     const veVersoesInternas = podeVerVersoesInternas(acesso, disciplina);
-    const gravados = await eventos.doDocumento(documento.id, ["ARQUIVO_ENVIADO", "DOCUMENTO_MOVIDO"]);
+    const gravados = await eventos.doDocumento(documento.id, TIPOS_DOS_EVENTOS);
     const pastas = await pastasDaPessoa(repositorios, acessado);
     const acessos = podeVerAcessosAosArquivos(acesso)
       ? await eventos.doDocumento(documento.id, ["ARQUIVO_BAIXADO", "PRANCHA_ABERTA"], ACESSOS_RECENTES)
@@ -85,23 +106,32 @@ export const obterHistorico = (
   });
 
 function mostrarEvento(
-  evento: EnvioOuMudanca,
+  evento: EventoDoDocumento,
   veVersoesInternas: boolean,
   pastas: readonly Pasta[],
-): EnvioNoHistorico | MudancaDeLugar {
+): FatoDoDocumento {
   const { autor: quem, ocorridoEm: quando } = evento;
   if (evento.tipo === "DOCUMENTO_MOVIDO") {
     const nomeDe = ({ pastaId }: { pastaId: string | null }) => pastas.find(({ id }) => id === pastaId)?.nome ?? null;
     return { tipo: evento.tipo, quem, quando, de: nomeDe(evento.antes), para: nomeDe(evento.depois) };
   }
-  const { numero, formato, versaoInterna } = evento.depois;
+  const rxx = codigoDaRevisao(evento.depois.numero);
+  if (evento.tipo === "REVISAO_ARQUIVADA") {
+    return { tipo: evento.tipo, quem, quando, rxx, substituidaPor: codigoDaRevisao(evento.depois.substituidaPor.numero) };
+  }
+  if (evento.tipo === "REVISAO_RETOMADA") {
+    const { arquivada, motivo } = evento.depois;
+    return { tipo: evento.tipo, quem, quando, rxx, arquivada: arquivada && codigoDaRevisao(arquivada.numero), motivo };
+  }
+  const { formato, versaoInterna, oQueMudou = null } = evento.depois;
   return {
     tipo: evento.tipo,
     quem,
     quando,
-    rxx: codigoDaRevisao(numero),
+    rxx,
     formato,
     versaoInterna: veVersoesInternas ? versaoInterna : null,
+    oQueMudou: veVersoesInternas ? oQueMudou : null,
   };
 }
 

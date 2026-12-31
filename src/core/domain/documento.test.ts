@@ -1,8 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  arquivarWip,
   arquivosDaVersao,
   conferirArquivoDiferente,
-  numeroEsperado,
+  destinoDoArquivo,
+  formatosNaAnterior,
+  motivoParaNaoRetomar,
+  numerosAceitos,
+  problemaDaAnotacao,
+  retomarRevisao,
   revisaoExibida,
   revisaoVigente,
   descricaoAnterior,
@@ -11,25 +17,30 @@ import {
   vigenciaDaRevisao,
   wipMaisNovo,
   type EstadoDaRevisao,
+  type Revisao,
 } from "./documento";
 import type { Formato } from "./formato";
 
 const rev = (numero: number, estado: EstadoDaRevisao) => ({ numero, estado });
 
-describe("RXX esperado (C01)", () => {
-  it("é 0 sem documento", () => {
-    expect(numeroEsperado([])).toBe(0);
+describe("RXX aceito (F02B, C01)", () => {
+  it("é só o 0 sem documento", () => {
+    expect(numerosAceitos([])).toEqual([0]);
   });
 
-  it("é o mesmo enquanto houver revisão em WIP, em qualquer ordem", () => {
-    expect(numeroEsperado([rev(0, "WIP")])).toBe(0);
-    expect(numeroEsperado([rev(2, "WIP"), rev(0, "PUBLICADO"), rev(1, "COMPARTILHADO")])).toBe(2);
-    expect(numeroEsperado([rev(0, "ARQUIVADO"), rev(1, "COMPARTILHADO"), rev(2, "WIP")])).toBe(2);
+  it("com revisão em WIP, é o dela ou o maior + 1, em qualquer ordem", () => {
+    expect(numerosAceitos([rev(0, "WIP")])).toEqual([0, 1]);
+    expect(numerosAceitos([rev(2, "WIP"), rev(0, "PUBLICADO"), rev(1, "COMPARTILHADO")])).toEqual([2, 3]);
+    expect(numerosAceitos([rev(0, "ARQUIVADO"), rev(1, "COMPARTILHADO"), rev(2, "WIP")])).toEqual([2, 3]);
   });
 
-  it.each<EstadoDaRevisao>(["COMPARTILHADO", "PUBLICADO", "ARQUIVADO"])("é o maior + 1 sem WIP: %s", (estado) => {
-    expect(numeroEsperado([rev(0, estado)])).toBe(1);
-    expect(numeroEsperado([rev(9, estado), rev(3, "ARQUIVADO"), rev(10, "COMPARTILHADO")])).toBe(11);
+  it("depois de uma retomada, o maior é o da arquivada: um número nunca é reutilizado", () => {
+    expect(numerosAceitos([rev(3, "ARQUIVADO"), rev(1, "WIP"), rev(2, "ARQUIVADO"), rev(0, "PUBLICADO")])).toEqual([1, 4]);
+  });
+
+  it.each<EstadoDaRevisao>(["COMPARTILHADO", "PUBLICADO", "ARQUIVADO"])("é só o maior + 1 sem WIP: %s", (estado) => {
+    expect(numerosAceitos([rev(0, estado)])).toEqual([1]);
+    expect(numerosAceitos([rev(9, estado), rev(3, "ARQUIVADO"), rev(10, "COMPARTILHADO")])).toEqual([11]);
   });
 });
 
@@ -45,7 +56,7 @@ describe("versão interna (C02)", () => {
     expect(versaoDoProximoArquivo(1, [arquivo("PDF", 1)], "DWG")).toBe(1);
   });
 
-  it("formato já presente abre a próxima, que herda os demais", () => {
+  it("formato já enviado na atual abre a próxima, que herda os demais", () => {
     const v1 = [arquivo("PDF", 1), arquivo("DWG", 1)];
     expect(versaoDoProximoArquivo(1, v1, "PDF")).toBe(2);
 
@@ -54,11 +65,25 @@ describe("versão interna (C02)", () => {
     expect(arquivosDaVersao(v2, 2)).toEqual([arquivo("PDF", 2), arquivo("DWG", 1)]);
   });
 
-  it("o formato herdado conta como presente, e o que nunca veio entra na versão atual", () => {
+  it("o formato apenas herdado é trocado na versão atual, e o que nunca veio entra nela", () => {
     const v2 = [arquivo("PDF", 1), arquivo("DWG", 1), arquivo("PDF", 2)];
-    expect(versaoDoProximoArquivo(2, v2, "DWG")).toBe(3);
+    expect(versaoDoProximoArquivo(2, v2, "DWG")).toBe(2);
     expect(versaoDoProximoArquivo(2, v2, "IFC")).toBe(2);
+    expect(versaoDoProximoArquivo(2, v2, "PDF")).toBe(3);
   });
+
+  it.each<[Formato, Formato]>([["PDF", "DWG"], ["DWG", "PDF"]])(
+    "%s e %s alterados formam uma só v2, com os dois novos",
+    (primeiro, segundo) => {
+      const v1 = [arquivo("PDF", 1), arquivo("DWG", 1)];
+      expect(versaoDoProximoArquivo(1, v1, primeiro)).toBe(2);
+      const comUm = [...v1, arquivo(primeiro, 2)];
+      expect(versaoDoProximoArquivo(2, comUm, segundo)).toBe(2);
+      const v2 = [...comUm, arquivo(segundo, 2)];
+      expect(arquivosDaVersao(v2, 2)).toEqual([arquivo("PDF", 2), arquivo("DWG", 2)]);
+      expect(versaoDoProximoArquivo(2, v2, primeiro)).toBe(3);
+    },
+  );
 
   it("a herança traz o arquivo mais novo de cada formato, em qualquer ordem", () => {
     const todos = [arquivo("PDF", 3), arquivo("DWG", 2), arquivo("PDF", 1), arquivo("DWG", 1), arquivo("PDF", 2)];
@@ -80,6 +105,116 @@ describe("versão interna (C02)", () => {
     for (const [formato, sha256] of [["PDF", "a"], ["DWG", "b"], ["IFC", "b"]] as const) {
       expect(() => conferir(formato, sha256)).not.toThrow();
     }
+  });
+});
+
+interface Recebida extends Pick<Revisao, "numero" | "estado" | "versaoAtual"> {
+  readonly arquivos: readonly ReturnType<typeof arquivo>[];
+}
+const recebida = (
+  numero: number,
+  estado: EstadoDaRevisao,
+  arquivos: Recebida["arquivos"] = [arquivo("PDF", 1, `R0${numero}`)],
+): Recebida => ({ numero, estado, versaoAtual: Math.max(...arquivos.map(({ versaoInterna }) => versaoInterna)), arquivos });
+
+describe("onde o arquivo entra (F02B, C03)", () => {
+  const emWip = recebida(2, "WIP", [arquivo("PDF", 1), arquivo("DWG", 1), arquivo("PDF", 2)]);
+  const revisoes = [recebida(0, "PUBLICADO"), emWip, recebida(1, "COMPARTILHADO")];
+
+  it("com o RXX da WIP, completa a versão atual ou abre a próxima, sem arquivar nada", () => {
+    expect(destinoDoArquivo(revisoes, 2, "PDF")).toEqual({ naWip: emWip, versao: 3, aArquivar: null });
+    expect(destinoDoArquivo(revisoes, 2, "DWG")).toEqual({ naWip: emWip, versao: 2, aArquivar: null });
+  });
+
+  it("com o próximo, cria a revisão na v1 e arquiva só a que estava em WIP", () => {
+    expect(destinoDoArquivo(revisoes, 3, "PDF")).toEqual({ naWip: null, versao: 1, aArquivar: emWip });
+    const semWip = revisoes.filter((revisao) => revisao !== emWip);
+    expect(destinoDoArquivo(semWip, 2, "PDF")).toEqual({ naWip: null, versao: 1, aArquivar: null });
+    expect(destinoDoArquivo([], 0, "PDF")).toEqual({ naWip: null, versao: 1, aArquivar: null });
+  });
+});
+
+const JA = new Date("2027-01-10T12:00:00Z");
+const completa = (numero: number, estado: EstadoDaRevisao, compartilhadaEm: Date | null = null): Revisao => ({
+  id: `r${numero}`,
+  documentoId: "d1",
+  numero,
+  estado,
+  versaoAtual: numero + 1,
+  versaoDoPadrao: 1,
+  codigo: "RIA-ARQ-EX-PL-F001",
+  descricao: null,
+  titulo: "Planta F001",
+  criadaEm: JA,
+  compartilhadaEm,
+});
+
+describe("arquivar e retomar (F02B, C03 e C07)", () => {
+  it("arquivar a WIP só muda o estado", () => {
+    const wip = completa(1, "WIP");
+    expect(arquivarWip(wip)).toEqual({ ...wip, estado: "ARQUIVADO" });
+  });
+
+  it("vale para arquivada maior que todas as já compartilhadas, inclusive as que foram arquivadas depois", () => {
+    const revisoes = [
+      completa(0, "PUBLICADO", JA),
+      completa(1, "ARQUIVADO"),
+      completa(2, "ARQUIVADO", JA),
+      completa(3, "ARQUIVADO"),
+      completa(4, "ARQUIVADO"),
+      completa(5, "WIP"),
+    ];
+    const motivos = revisoes.map((revisao) => motivoParaNaoRetomar(revisao, revisoes));
+    const substituida = "A R02 já foi compartilhada: nem ela nem as anteriores voltam. Envie a R06.";
+    expect(motivos).toEqual([
+      "Só uma revisão arquivada pode ser retomada, e a R00 não está em Arquivado.",
+      substituida,
+      substituida,
+      null,
+      null,
+      "Só uma revisão arquivada pode ser retomada, e a R05 não está em Arquivado.",
+    ]);
+  });
+
+  it("a retomada e a que estava em WIP trocam de estado, e só isso muda", () => {
+    const [arquivada, publicada, wip] = [completa(1, "ARQUIVADO"), completa(0, "PUBLICADO", JA), completa(2, "WIP")];
+    const troca = retomarRevisao(arquivada, [wip, arquivada, publicada]);
+    expect(troca).toEqual({ retomada: { ...arquivada, estado: "WIP" }, arquivada: { ...wip, estado: "ARQUIVADO" } });
+    // E a arquivada agora também pode voltar.
+    expect(motivoParaNaoRetomar(troca.arquivada!, [troca.arquivada!, troca.retomada, publicada])).toBeNull();
+  });
+
+  it("sem WIP, nada é arquivado; fora do limite, é CONFLITO com o motivo", () => {
+    const [compartilhada, arquivada] = [completa(1, "COMPARTILHADO", JA), completa(2, "ARQUIVADO")];
+    expect(retomarRevisao(arquivada, [arquivada, compartilhada])).toEqual({
+      retomada: { ...arquivada, estado: "WIP" },
+      arquivada: null,
+    });
+    const antiga = completa(0, "ARQUIVADO");
+    expect(() => retomarRevisao(antiga, [arquivada, compartilhada, antiga])).toThrow(
+      expect.objectContaining({ codigo: "CONFLITO", message: expect.stringContaining("A R01 já foi compartilhada") }),
+    );
+  });
+});
+
+describe("formatos que só estão em uma revisão anterior", () => {
+  const revisao = (numero: number, ...formatos: Formato[]) => ({ numero, arquivos: formatos.map((formato) => ({ formato })) });
+
+  it("aponta, para cada um que falta, a anterior mais próxima que o tem, na ordem do catálogo", () => {
+    const revisoes = [revisao(0, "IFC", "DWG", "PDF"), revisao(3, "RVT"), revisao(1, "DWG"), revisao(2, "PDF")];
+    expect(formatosNaAnterior(revisoes[3], revisoes)).toEqual([
+      { formato: "DWG", numero: 1 },
+      { formato: "IFC", numero: 0 },
+    ]);
+    expect(formatosNaAnterior(revisoes[0], revisoes)).toEqual([]);
+  });
+});
+
+describe("anotação de trabalho (F02B, C29)", () => {
+  it("aceita vazia e até 200 caracteres", () => {
+    for (const texto of ["", "Cota da escada", "x".repeat(200)]) expect(problemaDaAnotacao(texto)).toBeNull();
+    expect(problemaDaAnotacao("x".repeat(201))).toBe("Texto com 201 caracteres. Use até 200.");
+    expect(problemaDaAnotacao("a\u0000")).toBe("Texto com caracteres invisíveis que não podem ser usados. Digite-o de novo.");
   });
 });
 
@@ -105,10 +240,22 @@ describe("título exibido (C04)", () => {
 
   it("o anterior é o da revisão mais nova que tem um, em qualquer ordem", () => {
     expect(descricaoAnterior([])).toBeNull();
-    expect(descricaoAnterior([{ numero: 0, descricao: null }])).toBeNull();
-    const revisoes = [{ numero: 0, descricao: "A" }, { numero: 2, descricao: null }, { numero: 1, descricao: "B" }];
+    expect(descricaoAnterior([{ ...rev(0, "WIP"), descricao: null }])).toBeNull();
+    const revisoes = [
+      { ...rev(0, "PUBLICADO"), descricao: "A" },
+      { ...rev(2, "WIP"), descricao: null },
+      { ...rev(1, "COMPARTILHADO"), descricao: "B" },
+    ];
     expect(descricaoAnterior(revisoes)).toBe("B");
     expect(descricaoAnterior(revisoes.toReversed())).toBe("B");
+  });
+
+  it("depois de uma retomada, o da arquivada não passa às outras, mesmo que a retomada não tenha um (F02B)", () => {
+    const arquivada = { ...rev(1, "ARQUIVADO"), descricao: "B" };
+    expect(descricaoAnterior([{ ...rev(0, "WIP"), descricao: "A" }, arquivada])).toBe("A");
+    expect(descricaoAnterior([{ ...rev(0, "WIP"), descricao: null }, arquivada])).toBeNull();
+    // Só arquivadas: não há outra de onde tirá-lo.
+    expect(descricaoAnterior([{ ...rev(0, "ARQUIVADO"), descricao: "A" }, arquivada])).toBe("B");
   });
 });
 
@@ -116,7 +263,7 @@ describe("revisão vigente e exibida (C12)", () => {
   /** Quem decide o que cada um vê é a visibilidade; aqui, só o resultado dela importa. */
   const VISTOS_POR = {
     obra: ["PUBLICADO"],
-    projetista: ["COMPARTILHADO", "PUBLICADO", "ARQUIVADO"],
+    projetista: ["COMPARTILHADO", "PUBLICADO"],
     coordenador: ["WIP", "COMPARTILHADO", "PUBLICADO", "ARQUIVADO"],
   } satisfies Record<string, EstadoDaRevisao[]>;
   const visiveis = (quem: keyof typeof VISTOS_POR, revisoes: ReturnType<typeof rev>[]) =>
@@ -168,5 +315,11 @@ describe("revisão vigente e exibida (C12)", () => {
     expect(vigenciaDaRevisao(R01_COMPARTILHADA, visiveis("projetista", TODAS))).toBe("VIGENTE");
     expect(vigenciaDaRevisao(R02_EM_WIP, TODAS)).toBeNull();
     expect(vigenciaDaRevisao(R02_EM_WIP, [R02_EM_WIP])).toBeNull();
+  });
+
+  it("uma arquivada mais nova que a vigente não foi substituída por ela: não tem selo (F02B)", () => {
+    const [vigente, retomada, arquivada] = [rev(1, "COMPARTILHADO"), rev(2, "WIP"), rev(3, "ARQUIVADO")];
+    const todas = [arquivada, retomada, vigente, rev(0, "ARQUIVADO")];
+    expect(todas.map((uma) => vigenciaDaRevisao(uma, todas))).toEqual([null, null, "VIGENTE", "SUBSTITUIDA"]);
   });
 });

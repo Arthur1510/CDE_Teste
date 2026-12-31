@@ -58,7 +58,7 @@ const arquivosGravados = () =>
     FROM cde.arquivo a JOIN cde.revisao r ON r.id = a.revisao_id ORDER BY r.numero, a.versao_interna, a.formato`);
 const eventosDeEnvio = () => consultar(`SELECT * FROM cde.evento WHERE tipo = 'ARQUIVO_ENVIADO'`);
 const mudarEstado = (de: string, para: string) =>
-  consultar(`UPDATE cde.revisao SET estado = $2 WHERE estado = $1`, [de, para]);
+  consultar(`UPDATE cde.revisao SET estado = $2, compartilhada_em = criada_em WHERE estado = $1`, [de, para]);
 
 async function mudarPadrao(mudancas: Partial<DefinicaoInformada>) {
   const { padrao } = await consultarConfiguracoes(ria.coordenador.em(), ria.id);
@@ -86,12 +86,12 @@ const caindoNoEvento: IUnitOfWork = {
 };
 
 describe("conferir o lote (C28)", () => {
-  it("lê os nomes, mostra os problemas e o RXX esperado, e não grava nada", async () => {
+  it("lê os nomes, mostra os problemas e os RXX aceitos, e não grava nada", async () => {
     await enviar(ana, { projetoId: ria.id, nome: NOME });
     const antes = await fotografar();
     const linhas = await conferir(ana, [
       { nome: NOME, tamanho: 10 },
-      { nome: "RIA-ARQ-EX-PL-F001-R01.dwg", tamanho: 10 },
+      { nome: "RIA-ARQ-EX-PL-F002-R01.dwg", tamanho: 10 },
       { nome: "RIA-EST-EX-PL-F001-R00.pdf", tamanho: 10 },
       { nome: "planta.exe", tamanho: 0 },
     ]);
@@ -102,6 +102,15 @@ describe("conferir o lote (C28)", () => {
       ["OBRA", "DISCIPLINA", "FASE", "TIPO", "FOLHA", "REVISAO", "FORMATO", "TAMANHO"],
     ]);
     expect(linhas.map(({ revisaoEsperada }) => revisaoEsperada)).toEqual(["R00", "R00", null, null]);
+    expect(linhas.map(({ opcoesDeRevisao }) => opcoesDeRevisao)).toEqual([
+      [
+        { rxx: "R00", efeito: { tipo: "NOVA_VERSAO", versao: 2 } },
+        { rxx: "R01", efeito: { tipo: "NOVA_REVISAO", arquivada: "R00" } },
+      ],
+      [{ rxx: "R00", efeito: { tipo: "PRIMEIRO_ENVIO" } }],
+      null,
+      null,
+    ]);
     expect(await fotografar()).toEqual(antes);
   });
 

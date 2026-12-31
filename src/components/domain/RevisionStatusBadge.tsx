@@ -33,7 +33,7 @@ export function RevisionStatusBadge({
   return (
     <span
       className={cn(
-        "inline-flex w-fit items-center gap-1 rounded-sm px-2 py-0.5 text-xs font-semibold whitespace-nowrap in-[tr[aria-current=true]]:ring-1 in-[tr[aria-current=true]]:ring-current",
+        "inline-flex w-fit items-center gap-1 rounded-sm px-2 py-0.5 text-xs font-semibold whitespace-nowrap in-[:is(tr,li)[aria-current=true]]:ring-1 in-[:is(tr,li)[aria-current=true]]:ring-current",
         fundo,
         texto,
       )}

@@ -1,4 +1,4 @@
-import { LIMITE_DO_LOTE, type LinhaConferida, type LinhaInformada } from "@/core/domain/envio";
+import { LIMITE_DO_LOTE, type LinhaConferida, type LinhaInformada, type OpcaoDeRevisao } from "@/core/domain/envio";
 import type { ChaveDoCampo, ValoresDosCampos } from "@/core/domain/padrao-nomenclatura";
 import type { ArquivoConfirmado } from "@/core/use-cases/confirmar-envio";
 
@@ -28,6 +28,9 @@ export interface LinhaDoLote {
   readonly tamanho: number;
   readonly correcoes: ValoresDosCampos;
   readonly titulo: string;
+  readonly oQueMudou: string;
+  /** O `id` da linha em que o texto foi digitado, se ele veio de outra do mesmo documento. */
+  readonly oQueMudouDe: number | null;
   /** A última leitura do servidor. Continua à vista enquanto outra é feita. */
   readonly conferida: LinhaConferida | null;
   /** Cresce a cada vez que o envio começa. */
@@ -47,7 +50,7 @@ export interface Lote {
 
 export const LOTE_VAZIO: Lote = { linhas: [], pedido: 0, alteradoEm: 0, emConferencia: null };
 
-type CampoCorrigivel = ChaveDoCampo | "TITULO";
+type CampoCorrigivel = ChaveDoCampo | "TITULO" | "O_QUE_MUDOU";
 interface DeUmaTentativa {
   readonly id: number;
   readonly tentativa: number;
@@ -98,14 +101,35 @@ export function valorDoCampo({ correcoes, conferida, etapa }: LinhaDoLote, chave
   return (etapa.nome === "CONFERINDO" ? (correcoes[chave] ?? lido) : (lido ?? correcoes[chave])) ?? "";
 }
 
+/** Nula enquanto a revisão da linha não é uma das que o servidor aceita. */
+export const opcaoEscolhida = (linha: LinhaDoLote): OpcaoDeRevisao | null =>
+  linha.conferida?.opcoesDeRevisao?.find(({ rxx }) => rxx === valorDoCampo(linha, "REVISAO")) ?? null;
+
+/** O projeto já tem uma revisão deste documento. */
+export const jaExiste = ({ conferida }: LinhaDoLote): boolean =>
+  conferida?.opcoesDeRevisao?.every(({ efeito }) => efeito.tipo !== "PRIMEIRO_ENVIO") ?? false;
+
+/** Igual para os arquivos do mesmo documento; nula se o servidor ainda não o reconheceu. */
+function documentoDaLinha(linha: LinhaDoLote): string | null {
+  if (!linha.conferida?.opcoesDeRevisao) return null;
+  const doCodigo = linha.conferida.campos.filter(({ chave }) => chave !== "REVISAO" && chave !== "DESCRICAO");
+  return JSON.stringify(doCodigo.map(({ chave }) => valorDoCampo(linha, chave)));
+}
+
 /** Uma concluída só guarda o lugar, para os números das outras baterem: o mesmo nome, agora, é uma nova versão. */
 const LUGAR_VAGO: LinhaInformada = { nome: "", tamanho: 0 };
 
+export const informar = ({ nome, tamanho, correcoes, titulo, oQueMudou }: LinhaDoLote): LinhaInformada => ({
+  nome,
+  tamanho,
+  correcoes,
+  titulo,
+  oQueMudou: oQueMudou || undefined,
+});
+
 /** Na ordem da tela, porque as mensagens do servidor citam as linhas pela posição. */
 export const arquivosAConferir = ({ linhas }: Lote): LinhaInformada[] =>
-  linhas.map(({ nome, tamanho, correcoes, titulo, etapa }) =>
-    etapa.nome === "CONCLUIDA" ? LUGAR_VAGO : { nome, tamanho, correcoes, titulo },
-  );
+  linhas.map((linha) => (linha.etapa.nome === "CONCLUIDA" ? LUGAR_VAGO : informar(linha)));
 
 const vagas = ({ linhas }: Lote) => TRANSFERENCIAS_SIMULTANEAS - linhas.filter(transferindo).length;
 
@@ -137,13 +161,20 @@ function pedirConferencia(lote: Lote, alteradoEm = lote.pedido + 1): Lote {
   return { ...lote, pedido, alteradoEm, emConferencia: lote.emConferencia ?? pedido };
 }
 
-/** As mensagens de repetição e de títulos diferentes citam as linhas pela posição. */
+/** As mensagens de repetição, de revisões e de títulos diferentes citam as linhas pela posição. */
 const podeCitarPosicoes = (linha: LinhaDoLote) =>
   antesDoEnvio(linha) &&
   (linha.etapa.nome === "CONFERINDO" ||
     linha.conferida === null ||
     linha.conferida.avisos.length > 0 ||
-    linha.conferida.problemas.some(({ campo }) => campo === "NOME"));
+    linha.conferida.problemas.some(({ campo }) => campo === "NOME" || campo === "REVISAO"));
+
+/** O arquivo que chegou mudou as opções de revisão deles. Quem está na fila é conferido de novo ao começar. */
+function algumEsperaPorConcluido({ linhas }: Lote): boolean {
+  const concluidos = new Set(linhas.filter(({ etapa }) => etapa.nome === "CONCLUIDA").map(documentoDaLinha));
+  concluidos.delete(null);
+  return concluidos.size > 0 && linhas.some((linha) => podeCorrigir(linha) && concluidos.has(documentoDaLinha(linha)));
+}
 
 const precisaReconferir = (lote: Lote) =>
   lote.linhas.some(podeCitarPosicoes) || (lote.emConferencia !== null && lote.linhas.some(antesDoEnvio));
@@ -167,13 +198,37 @@ const depoisDe = (mudado: Lote, original: Lote, seguir: (lote: Lote) => Lote) =>
   mudado === original ? original : seguir(mudado);
 
 function corrigir(lote: Lote, { id, campo, valor }: Extract<EventoDoLote, { tipo: "CORRIGIDA" }>): Lote {
-  const corrigido = mudarLinha(lote, id, (linha) => {
-    const atual = campo === "TITULO" ? linha.titulo : valorDoCampo(linha, campo);
-    if (!podeCorrigir(linha) || atual === valor) return null;
-    const correcao = campo === "TITULO" ? { titulo: valor } : { correcoes: { ...linha.correcoes, [campo]: valor } };
-    return { ...correcao, etapa: { nome: "CONFERINDO", naFila: false } };
+  const corrigida = lote.linhas.find((linha) => linha.id === id);
+  if (!corrigida || !podeCorrigir(corrigida) || lerCampo(corrigida, campo) === valor) return lote;
+  const documento = documentoDaLinha(corrigida);
+  const vaiJunto = (linha: LinhaDoLote) =>
+    documento !== null &&
+    podeCorrigir(linha) &&
+    documentoDaLinha(linha) === documento &&
+    lerCampo(linha, campo) !== valor &&
+    acompanha(linha, corrigida, campo, valor);
+  const linhas = lote.linhas.map((linha): LinhaDoLote => {
+    if (linha !== corrigida && !vaiJunto(linha)) return linha;
+    return { ...linha, ...correcaoDe(linha, corrigida, campo, valor), etapa: { nome: "CONFERINDO", naFila: false } };
   });
-  return depoisDe(corrigido, lote, (mudado) => pedirConferencia(mudado));
+  return pedirConferencia({ ...lote, linhas });
+}
+
+function lerCampo(linha: LinhaDoLote, campo: CampoCorrigivel): string {
+  if (campo === "TITULO") return linha.titulo;
+  return campo === "O_QUE_MUDOU" ? linha.oQueMudou : valorDoCampo(linha, campo);
+}
+
+function correcaoDe(linha: LinhaDoLote, origem: LinhaDoLote, campo: CampoCorrigivel, valor: string): Partial<LinhaDoLote> {
+  if (campo === "TITULO") return { titulo: valor };
+  if (campo === "O_QUE_MUDOU") return { oQueMudou: valor, oQueMudouDe: linha === origem ? null : origem.id };
+  return { correcoes: { ...linha.correcoes, [campo]: valor } };
+}
+
+/** Os arquivos de um documento seguem na mesma revisão; o que a pessoa escreveu em outro, porém, não se perde. */
+function acompanha(linha: LinhaDoLote, corrigida: LinhaDoLote, campo: CampoCorrigivel, valor: string): boolean {
+  if (campo === "REVISAO") return corrigida.conferida!.opcoesDeRevisao!.some(({ rxx }) => rxx === valor);
+  return campo === "O_QUE_MUDOU" && (linha.oQueMudou === "" || linha.oQueMudouDe === corrigida.id);
 }
 
 /** Se as linhas mudaram depois do pedido, elas ficam como estão, e o lote é conferido de novo. */
@@ -183,18 +238,41 @@ function receberResposta(lote: Lote, pedido: number, mudar: (linha: LinhaDoLote)
   const linhas = lote.linhas.map(mudar);
   // Só houve arquivos concluídos desde o pedido. Sem uma mensagem que possa citá-los, conferir de novo a cada um
   // atrasaria o lote inteiro.
-  const repetir = pedido < lote.pedido && linhas.some(podeCitarPosicoes);
+  const repetir =
+    pedido < lote.pedido && (linhas.some(podeCitarPosicoes) || algumEsperaPorConcluido({ ...lote, linhas }));
   return { ...lote, linhas, emConferencia: repetir ? lote.pedido : null };
 }
 
 function receberConferidas(lote: Lote, { pedido, linhas }: Extract<EventoDoLote, { tipo: "CONFERIDAS" }>): Lote {
   const respostas = new Map(linhas.map(({ id, conferida }) => [id, conferida]));
-  return receberResposta(lote, pedido, (linha) => {
+  const recebido = receberResposta(lote, pedido, (linha) => {
     const conferida = respostas.get(linha.id);
     if (!conferida || !antesDoEnvio(linha)) return linha;
     const pronta = conferida.problemas.length === 0;
     return { ...linha, conferida, etapa: pronta ? { nome: "PRONTA", naFila: naFila(linha) } : { nome: "COM_PROBLEMA" } };
   });
+  return recebido.linhas === lote.linhas ? recebido : levarOQueMudou(recebido, lote);
+}
+
+/** A quem acabou de ser reconhecido como de um documento já anotado, por ter sido acrescentado ou corrigido depois. */
+function levarOQueMudou(lote: Lote, anterior: Lote): Lote {
+  const anotadas = new Map<string | null, LinhaDoLote>();
+  for (const linha of lote.linhas) {
+    const recusado = linha.conferida?.problemas.some(({ campo }) => campo === "O_QUE_MUDOU");
+    const documento = documentoDaLinha(linha);
+    if (linha.oQueMudou === "" || recusado || linha.etapa.nome === "CONCLUIDA" || anotadas.has(documento)) continue;
+    anotadas.set(documento, linha);
+  }
+  anotadas.delete(null);
+  if (anotadas.size === 0) return lote;
+  const linhas = lote.linhas.map((linha, indice) => {
+    const documento = documentoDaLinha(linha);
+    const origem = anotadas.get(documento);
+    const jaEra = documentoDaLinha(anterior.linhas[indice]) === documento;
+    if (!origem || jaEra || linha.oQueMudou !== "" || !podeCorrigir(linha)) return linha;
+    return { ...linha, oQueMudou: origem.oQueMudou, oQueMudouDe: origem.oQueMudouDe ?? origem.id };
+  });
+  return { ...lote, linhas };
 }
 
 function tentarDeNovo(lote: Lote, id: number): Lote {
@@ -231,6 +309,8 @@ export function reduzir(lote: Lote, evento: EventoDoLote): Lote {
           tamanho,
           correcoes: {},
           titulo: "",
+          oQueMudou: "",
+          oQueMudouDe: null,
           conferida: null,
           tentativa: 0,
           etapa: { nome: "CONFERINDO", naFila: false },
@@ -287,7 +367,7 @@ export function reduzir(lote: Lote, evento: EventoDoLote): Lote {
       // As linhas são as mesmas, e a resposta a caminho ainda serve. Descartá-la a cada arquivo concluído deixaria uma
       // correção esperando pelo fim do lote.
       return depoisDe(concluido, lote, (mudado) =>
-        precisaReconferir(mudado) ? pedirConferencia(mudado, mudado.alteradoEm) : mudado,
+        precisaReconferir(mudado) || algumEsperaPorConcluido(mudado) ? pedirConferencia(mudado, mudado.alteradoEm) : mudado,
       );
     }
     case "FALHOU":

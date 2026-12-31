@@ -1,8 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
 import { chamarAction } from "../e2e/apoio/action";
 import { emailNovo } from "../e2e/apoio/conta";
+import { pdf } from "../e2e/apoio/pagina-do-documento";
 import { linhaDoDocumento, pastas } from "../e2e/apoio/documentos";
-import { arquivo, enviarTudo, escolher } from "../e2e/apoio/envio";
+import { arquivo, enviarTudo, escolher, resumo } from "../e2e/apoio/envio";
+import { mandar, painelDoDocumento } from "../e2e/apoio/revisoes";
 import { abrirCampo, tirarDoNome } from "../e2e/apoio/nomenclatura";
 import {
   convidarPelaTela,
@@ -154,6 +156,89 @@ test("subpastas, mover e acesso à pasta", async ({ browser }) => {
   await projetista.getByRole("button", { name: "Mover", exact: true }).click();
   await expect(projetista.getByText("Deixam de ver")).toBeVisible();
   await fotografarEmTodas(projetista, "documentos-movido");
+});
+
+test("revisões e versões", async ({ browser }) => {
+  test.setTimeout(420_000);
+  const { projetista: page, codigo, em } = await projetoComProjetista(browser);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const [longa, curta, nova] = ["F001", "F002", "F003"].map((folha) => `${codigo}-ARQ-EX-PL-${folha}`);
+  const enviar = em("enviar");
+  let ordem = 0;
+  // Cada envio é um PDF de verdade e diferente dos outros: a versão anterior é desenhada na página.
+  const folha = (nome: string) => ({ ...pdf(`${nome} ${(ordem += 1)}`), name: nome });
+  const rxx = (numero: number) => `R${String(numero).padStart(2, "0")}`;
+
+  await mandar(page, enviar, [folha(`${curta}-R00.pdf`), arquivo(`${curta}-R00.dwg`)]);
+  for (let numero = 0; numero <= 10; numero += 1) {
+    const formatos = [folha(`${longa}-${rxx(numero)}.pdf`), ...(numero % 3 === 0 ? [arquivo(`${longa}-${rxx(numero)}.dwg`)] : [])];
+    await mandar(page, enviar, formatos, numero > 0 ? `Selo e carimbo da ${rxx(numero)}` : undefined);
+  }
+  for (let versao = 2; versao <= 12; versao += 1) {
+    const texto =
+      versao === 11
+        ? "Cota da escada corrigida, porta do lavabo invertida e paginação do piso revista depois da reunião de terça com a estrutura e as instalações"
+        : versao % 2 === 0
+          ? "Cota da escada corrigida"
+          : undefined;
+    await mandar(page, enviar, [folha(`${longa}-R10.pdf`)], texto);
+  }
+
+  const escolherTodos = async () => {
+    await page.goto(enviar);
+    await escolher(
+      page,
+      folha(`${longa}-R10.pdf`),
+      folha(`${curta}-R01.pdf`),
+      arquivo(`${curta}-R01.dwg`),
+      folha(`${nova}-R00.pdf`),
+    );
+    await expect(resumo(page)).toHaveText("4 prontos");
+  };
+  await escolherTodos();
+  await page.getByLabel("O que mudou na linha 2").fill("Selo novo, com a revisão das cotas");
+  await page.keyboard.press("Enter");
+  await expect(page.getByLabel("O que mudou na linha 3")).toHaveValue("Selo novo, com a revisão das cotas");
+  await expect(resumo(page)).toHaveText("4 prontos");
+  await fotografarEmTodas(page, "enviar-versao-ou-revisao", async () => {
+    if (page.viewportSize()!.width === 360) await page.getByLabel("Remover linha 2").scrollIntoViewIfNeeded();
+  });
+
+  const abrirRevisoes = async (nome: string) => {
+    await page.goto(em("documentos"));
+    await linhaDoDocumento(page, nome).getByRole("link").click();
+    const painel = painelDoDocumento(page, /F\d+$/.exec(nome)![0].replace("F", "Planta F"));
+    await painel.getByRole("tab", { name: "Revisões" }).click();
+    return painel;
+  };
+  await fotografarEmTodas(page, "revisoes-recolhidas", () => abrirRevisoes(longa));
+  await fotografarEmTodas(page, "revisoes-abertas", async () => {
+    const painel = await abrirRevisoes(longa);
+    await painel.getByRole("button", { name: "12 versões da R10" }).click();
+    await painel.getByRole("button", { name: "Arquivadas (10)" }).click();
+  });
+  await fotografarEmTodas(page, "revisoes-retomar", async () => {
+    const painel = await abrirRevisoes(longa);
+    await painel.getByRole("button", { name: "Arquivadas (10)" }).click();
+    await painel.getByRole("button", { name: "Mais ações da R09" }).click();
+    await page.getByRole("menuitem", { name: "Retomar esta revisão" }).click();
+    await expect(painel.getByRole("heading", { name: "Retomar a R09?" })).toBeFocused();
+  });
+  await fotografarEmTodas(page, "revisoes-menu-de-formatos", async () => {
+    const painel = await abrirRevisoes(longa);
+    await painel.getByRole("button", { name: "Arquivadas (10)" }).click();
+    await painel.getByRole("button", { name: "Baixar a R09" }).click();
+    await expect(page.getByRole("menuitem", { name: "Baixar DWG" })).toBeVisible();
+  });
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await abrirRevisoes(longa);
+  await page.getByRole("link", { name: "Abrir", exact: true }).click();
+  await expect(page).toHaveURL(/\/documentos\/[\w-]+$/);
+  await page.goto(`${new URL(page.url()).pathname}?rev=R10&versao=11`);
+  await expect(page.getByText("Você está vendo a v11 da R10")).toBeVisible();
+  await expect(page.getByRole("group", { name: "Zoom" })).toBeVisible();
+  await fotografarEmTodas(page, "documento-versao-anterior");
 });
 
 test("espaço usado acima de 80%", async ({ browser }) => {

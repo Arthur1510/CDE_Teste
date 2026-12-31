@@ -79,6 +79,7 @@ const novaRevisao = (documento_id: string, linha: Linha = {}) =>
     codigo: "RIA-ARQ-EX-PL-F001-R00",
     titulo: "Planta F001",
     criada_em: INSTANTE,
+    compartilhada_em: (linha.estado ?? "WIP") === "WIP" ? null : INSTANTE,
     ...linha,
   });
 
@@ -638,6 +639,35 @@ describe("nada liga projetos diferentes, e os valores são válidos", () => {
     }
     // Acima de 2^31: um arquivo de 3 GB não caberia em `integer`.
     expect(await arquivar({ tamanho: 3 * 1024 ** 3 })).toBe("nenhuma");
+  });
+
+  it("em Compartilhado e Publicado, a data em que a revisão saiu do WIP é obrigatória (F02B, C10)", async () => {
+    for (const estado of ESTADOS) {
+      const circula = estado === "COMPARTILHADO" || estado === "PUBLICADO";
+      const recusa = circula ? "revisao_compartilhada_com_data" : "nenhuma";
+      expect(await violada(novaRevisao(await novoDocumento(), { estado, compartilhada_em: null })), estado).toBe(recusa);
+
+      const emWip = await novaRevisao(await novoDocumento());
+      const mudar = (sql: string) => violada(consultar(`UPDATE cde.revisao SET ${sql} WHERE id = $1`, [emWip]));
+      expect(await mudar(`estado = '${estado}'`), estado).toBe(recusa);
+      expect(await mudar(`estado = '${estado}', compartilhada_em = criada_em`), estado).toBe("nenhuma");
+      if (circula) expect(await mudar("compartilhada_em = NULL"), estado).toBe(recusa);
+    }
+  });
+
+  it("“O que mudou” é opcional, não fica vazio e tem até 200 caracteres (F02B, C29)", async () => {
+    const revisao = await novaRevisao(await novoDocumento());
+    let versao_interna = 0;
+    const gravar = {
+      arquivo: (o_que_mudou: string | null) => novoArquivo(revisao, { versao_interna: (versao_interna += 1), o_que_mudou }),
+      envio: (o_que_mudou: string | null) => novoEnvio({ o_que_mudou }),
+    };
+    for (const [tabela, inserirNela] of Object.entries(gravar)) {
+      for (const texto of [null, "a", "ç".repeat(200)]) expect(await violada(inserirNela(texto)), tabela).toBe("nenhuma");
+      for (const texto of ["", "ç".repeat(201)]) {
+        expect(await violada(inserirNela(texto)), tabela).toBe(`${tabela}_o_que_mudou_valido`);
+      }
+    }
   });
 
   it("o banco conhece todos os estados e formatos do domínio", async () => {

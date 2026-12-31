@@ -146,7 +146,7 @@ it("uma nova revisão confirmada durante a mudança vai junto para o lugar novo 
   const projeto = await montar("REVI");
   const destino = await criar(projeto, "Destino");
   const { documentoId } = await enviar(projeto.projetista, { projetoId: projeto.id, nome: projeto.nomeDe("F001") });
-  await banco`UPDATE cde.revisao SET estado = 'COMPARTILHADO' WHERE documento_id = ${documentoId}`;
+  await banco`UPDATE cde.revisao SET estado = 'COMPARTILHADO', compartilhada_em = criada_em WHERE documento_id = ${documentoId}`;
   const nova = await transferido(projeto.projetista, {
     projetoId: projeto.id,
     nome: projeto.nomeDe("F001", "R01.pdf"),

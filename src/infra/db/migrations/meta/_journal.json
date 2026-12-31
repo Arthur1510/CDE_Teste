@@ -57,6 +57,13 @@
       "when": 1798594136350,
       "tag": "0007_f02_word_e_excel",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798679416611,
+      "tag": "0008_f02b_revisoes_e_versoes",
+      "breakpoints": true
     }
   ]
 }

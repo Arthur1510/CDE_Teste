@@ -1,6 +1,7 @@
 import { conflito } from "./erros";
 import type { Fase } from "./fase";
 import { FORMATOS, type Formato } from "./formato";
+import { falhaDoTexto } from "./nome";
 import { codigoDaRevisao } from "./padrao-nomenclatura";
 
 /** Na ordem em que uma revisão os percorre. */
@@ -33,6 +34,8 @@ export interface Revisao {
   /** O de `tituloExibido`, gravado para que a busca e a lista não dependam do padrão. */
   readonly titulo: string;
   readonly criadaEm: Date;
+  /** A primeira vez que saiu do `WIP`. Nula se nunca circulou: só a equipe e a coordenação podem saber a diferença. */
+  readonly compartilhadaEm: Date | null;
 }
 
 /** Nunca muda depois de gravado. */
@@ -47,6 +50,8 @@ export interface Arquivo {
   readonly chaveStorage: string;
   readonly autorId: string;
   readonly criadoEm: Date;
+  /** Anotação de trabalho: só quem `podeVerVersoesInternas` a lê, também depois de compartilhada a revisão. */
+  readonly oQueMudou: string | null;
 }
 
 type NumeroEEstado = Pick<Revisao, "numero" | "estado">;
@@ -54,12 +59,18 @@ type NumeroEEstado = Pick<Revisao, "numero" | "estado">;
 const maisNova = <T extends Pick<Revisao, "numero">>(revisoes: readonly T[]): T | null =>
   revisoes.reduce<T | null>((maior, revisao) => (maior && maior.numero > revisao.numero ? maior : revisao), null);
 
-/** O RXX que o próximo arquivo do documento precisa trazer. `revisoes`: todas, não só as visíveis. */
-export function numeroEsperado(revisoes: readonly NumeroEEstado[]): number {
-  const emWip = revisoes.find(({ estado }) => estado === "WIP");
-  if (emWip) return emWip.numero;
-  const ultima = maisNova(revisoes);
-  return ultima ? ultima.numero + 1 : 0;
+const emWipDe = <T extends Pick<Revisao, "estado">>(revisoes: readonly T[]): T | null =>
+  revisoes.find(({ estado }) => estado === "WIP") ?? null;
+
+const proximoNumero = (revisoes: readonly Pick<Revisao, "numero">[]): number => (maisNova(revisoes)?.numero ?? -1) + 1;
+
+/**
+ * Os RXX que um arquivo do documento pode trazer: o da `WIP`, se há uma, e o próximo. `revisoes`: todas, não só as
+ * visíveis, porque um número nunca é reutilizado.
+ */
+export function numerosAceitos(revisoes: readonly NumeroEEstado[]): number[] {
+  const emWip = emWipDe(revisoes);
+  return [...(emWip ? [emWip.numero] : []), proximoNumero(revisoes)];
 }
 
 /**
@@ -76,14 +87,38 @@ export function arquivosDaVersao<T extends Pick<Arquivo, "formato" | "versaoInte
   });
 }
 
-/** Um formato herdado conta como presente: trocá-lo na própria versão mudaria o que ela já mostrou. */
+/** Só abre outra se o formato já foi enviado na atual. Assim, PDF e DWG alterados formam juntos uma só versão. */
 export function versaoDoProximoArquivo(
   versaoAtual: number,
   arquivos: readonly Pick<Arquivo, "formato" | "versaoInterna">[],
   formato: Formato,
 ): number {
-  const presente = arquivosDaVersao(arquivos, versaoAtual).some((arquivo) => arquivo.formato === formato);
-  return presente ? versaoAtual + 1 : versaoAtual;
+  const enviado = arquivos.some((arquivo) => arquivo.formato === formato && arquivo.versaoInterna === versaoAtual);
+  return enviado ? versaoAtual + 1 : versaoAtual;
+}
+
+/** `arquivos`: ao menos os enviados na versão atual. */
+export interface RevisaoQueRecebe extends NumeroEEstado, Pick<Revisao, "versaoAtual"> {
+  readonly arquivos: readonly Pick<Arquivo, "formato" | "versaoInterna">[];
+}
+
+export interface DestinoDoArquivo<T> {
+  /** Nula se o arquivo cria uma revisão. */
+  readonly naWip: T | null;
+  readonly versao: number;
+  /** A que sai do `WIP` para dar lugar à nova. */
+  readonly aArquivar: T | null;
+}
+
+/** `numero`: um dos `numerosAceitos`. */
+export function destinoDoArquivo<T extends RevisaoQueRecebe>(
+  revisoes: readonly T[],
+  numero: number,
+  formato: Formato,
+): DestinoDoArquivo<T> {
+  const emWip = emWipDe(revisoes);
+  if (emWip?.numero !== numero) return { naWip: null, versao: 1, aArquivar: emWip };
+  return { naWip: emWip, versao: versaoDoProximoArquivo(emWip.versaoAtual, emWip.arquivos, formato), aArquivar: null };
 }
 
 export function conferirArquivoDiferente(
@@ -97,9 +132,83 @@ export function conferirArquivoDiferente(
   }
 }
 
-/** A que um envio sem título mantém. `revisoes`: todas, não só as visíveis. */
-export const descricaoAnterior = (revisoes: readonly Pick<Revisao, "numero" | "descricao">[]): string | null =>
-  maisNova(revisoes.filter(({ descricao }) => descricao !== null))?.descricao ?? null;
+export const arquivarWip = (revisao: Revisao): Revisao => ({ ...revisao, estado: "ARQUIVADO" });
+
+/** `revisoes`: todas as do documento. Quem tem uma compartilhada confia no número maior, e uma anterior não volta. */
+export function motivoParaNaoRetomar(
+  { numero, estado }: NumeroEEstado,
+  revisoes: readonly Pick<Revisao, "numero" | "compartilhadaEm">[],
+): string | null {
+  if (estado !== "ARQUIVADO") {
+    return `Só uma revisão arquivada pode ser retomada, e a ${codigoDaRevisao(numero)} não está em Arquivado.`;
+  }
+  const compartilhada = maisNova(revisoes.filter(({ compartilhadaEm }) => compartilhadaEm !== null));
+  if (!compartilhada || numero > compartilhada.numero) return null;
+  const proxima = codigoDaRevisao(proximoNumero(revisoes));
+  return `A ${codigoDaRevisao(compartilhada.numero)} já foi compartilhada: nem ela nem as anteriores voltam. Envie a ${proxima}.`;
+}
+
+export interface TrocaDaRetomada {
+  readonly retomada: Revisao;
+  /** A que estava em `WIP`. */
+  readonly arquivada: Revisao | null;
+}
+
+/** `revisoes`: todas as do documento. */
+export function retomarRevisao(revisao: Revisao, revisoes: readonly Revisao[]): TrocaDaRetomada {
+  const motivo = motivoParaNaoRetomar(revisao, revisoes);
+  if (motivo) throw conflito(motivo);
+  const emWip = emWipDe(revisoes);
+  return { retomada: { ...revisao, estado: "WIP" }, arquivada: emWip && arquivarWip(emWip) };
+}
+
+export interface FormatoNaAnterior {
+  readonly formato: Formato;
+  readonly numero: number;
+}
+
+/** Uma revisão não herda arquivos: os formatos que faltam nela e a anterior mais próxima que os tem, entre `visiveis`. */
+export function formatosNaAnterior<
+  T extends Pick<Revisao, "numero"> & { readonly arquivos: readonly Pick<Arquivo, "formato">[] },
+>(revisao: T, visiveis: readonly T[]): FormatoNaAnterior[] {
+  const tem = ({ arquivos }: T, formato: Formato) => arquivos.some((arquivo) => arquivo.formato === formato);
+  const anteriores = visiveis.filter(({ numero }) => numero < revisao.numero);
+  return FORMATOS.filter((formato) => !tem(revisao, formato)).flatMap((formato) => {
+    const anterior = maisNova(anteriores.filter((candidata) => tem(candidata, formato)));
+    return anterior ? [{ formato, numero: anterior.numero }] : [];
+  });
+}
+
+/** De "O que mudou" e do motivo de uma retomada. */
+export const TAMANHO_MAXIMO_DA_ANOTACAO = 200;
+
+/** `texto` já limpo por `lerDescricao`. */
+export function problemaDaAnotacao(texto: string): string | null {
+  switch (falhaDoTexto(texto, TAMANHO_MAXIMO_DA_ANOTACAO)) {
+    case "PROIBIDO":
+      return "Texto com caracteres invisíveis que não podem ser usados. Digite-o de novo.";
+    case "LONGO":
+      return `Texto com ${texto.length} caracteres. Use até ${TAMANHO_MAXIMO_DA_ANOTACAO}.`;
+    default:
+      return null;
+  }
+}
+
+/** A do último arquivo recebido, que está sempre na versão atual. */
+export const ultimaAtualizacao = (
+  { criadaEm }: Pick<Revisao, "criadaEm">,
+  arquivos: readonly Pick<Arquivo, "criadoEm">[],
+): Date => new Date(Math.max(criadaEm.getTime(), ...arquivos.map(({ criadoEm }) => criadoEm.getTime())));
+
+/**
+ * A que um envio sem título mantém. `revisoes`: todas, não só as visíveis. Depois de uma retomada, a de número maior
+ * está arquivada: o título dela é de um conteúdo que a equipe deixou de lado, e nem todos podem lê-lo.
+ */
+export function descricaoAnterior(revisoes: readonly Pick<Revisao, "numero" | "estado" | "descricao">[]): string | null {
+  const emUso = revisoes.filter(({ estado }) => estado !== "ARQUIVADO");
+  const candidatas = emUso.length > 0 ? emUso : revisoes;
+  return maisNova(candidatas.filter(({ descricao }) => descricao !== null))?.descricao ?? null;
+}
 
 /** `anterior`: a de `descricaoAnterior`. `tipo` é o nome, não o código, e é nulo se o padrão não o tem. */
 export const tituloExibido = (dados: {
@@ -130,8 +239,10 @@ export const wipMaisNovo = <T extends NumeroEEstado>(visiveis: readonly T[], exi
 
 export type Vigencia = "VIGENTE" | "SUBSTITUIDA";
 
-/** Nula para o WIP, que não tem selo. */
+/** Nula para o WIP e para a arquivada mais nova que a vigente, que saiu do WIP sem circular: nada a substituiu. */
 export function vigenciaDaRevisao(revisao: NumeroEEstado, visiveis: readonly NumeroEEstado[]): Vigencia | null {
   if (revisao.estado === "WIP") return null;
-  return revisaoVigente(visiveis)?.numero === revisao.numero ? "VIGENTE" : "SUBSTITUIDA";
+  const vigente = revisaoVigente(visiveis);
+  if (vigente && revisao.numero > vigente.numero) return null;
+  return vigente?.numero === revisao.numero ? "VIGENTE" : "SUBSTITUIDA";
 }

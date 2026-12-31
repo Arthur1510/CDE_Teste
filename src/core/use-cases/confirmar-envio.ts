@@ -1,8 +1,10 @@
 import {
+  arquivarWip,
   conferirArquivoDiferente,
   descricaoAnterior,
-  versaoDoProximoArquivo,
+  destinoDoArquivo,
   type Arquivo,
+  type DestinoDoArquivo,
   type Documento,
   type Revisao,
 } from "@/core/domain/documento";
@@ -18,7 +20,7 @@ import {
   type Envio,
 } from "@/core/domain/envio";
 import { conflito, ErroDeDominio, naoEncontrado } from "@/core/domain/erros";
-import { arquivoEnviado, type ArquivoDoDocumento } from "@/core/domain/eventos";
+import { arquivoEnviado, revisaoArquivada, type ArquivoDoDocumento } from "@/core/domain/eventos";
 import { descreverFormato } from "@/core/domain/formato";
 import { exigirEnviar, podeVerDocumentos } from "@/core/domain/policies";
 import type { IStorageGateway } from "@/core/ports/storage-gateway";
@@ -161,10 +163,10 @@ async function lerDesfecho({ documentos }: Repositorios, envio: Envio): Promise<
 interface EnvioConferido {
   readonly versaoDoPadrao: number;
   readonly documento: Documento;
-  /** Nula se este arquivo abre uma revisão. */
-  readonly emWip: { readonly revisao: Revisao; readonly arquivos: readonly Arquivo[] } | null;
-  /** O título a manter. Nulo se este arquivo trouxe o seu ou se não há outro. */
-  readonly tituloMantido: string | null;
+  readonly destino: DestinoDoArquivo<Revisao>;
+  readonly titulo: string;
+  /** A deste arquivo ou, sem ela, a que a revisão mantém. */
+  readonly descricao: string | null;
 }
 
 async function conferirDeNovo(
@@ -196,39 +198,51 @@ async function conferirDeNovo(
     criadoEm: agora,
   });
   // De novo, com o documento travado: outro envio pode ter mudado as revisões durante a espera.
-  const revisoes = await documentos.semEscopo.revisoes(documento.id);
-  conferirEnvio(envio, {
-    ...conferencia,
-    documentos: [{ fase, chavePrancha, revisoes: revisoes.map(({ revisao }) => revisao) }],
-  });
-  const emWip = revisoes.find(({ revisao }) => revisao.estado === "WIP") ?? null;
-  if (emWip) conferirArquivoDiferente(emWip.revisao, emWip.arquivos, envio);
-  const tituloMantido = envio.descricao === null ? descricaoAnterior(revisoes.map(({ revisao }) => revisao)) : null;
-  return { versaoDoPadrao, documento, emWip, tituloMantido };
+  const lidas = await documentos.semEscopo.revisoes(documento.id);
+  const revisoes = lidas.map(({ revisao, arquivos }) => ({ ...revisao, arquivos }));
+  const { titulo } = conferirEnvio(envio, { ...conferencia, documentos: [{ fase, chavePrancha, revisoes }] });
+  const { naWip, versao, aArquivar } = destinoDoArquivo(revisoes, envio.numero, envio.formato);
+  // Só dentro da revisão: em uma nova, o formato que não mudou precisa ir junto, porque ela não herda nada.
+  if (naWip) conferirArquivoDiferente(naWip, naWip.arquivos, envio);
+  const semArquivos = (uma: { readonly id: string } | null) =>
+    lidas.find(({ revisao }) => revisao.id === uma?.id)?.revisao ?? null;
+  return {
+    versaoDoPadrao,
+    documento,
+    destino: { naWip: semArquivos(naWip), versao, aArquivar: semArquivos(aArquivar) },
+    titulo,
+    descricao: envio.descricao ?? descricaoAnterior(revisoes),
+  };
 }
 
 async function gravarArquivo(
   repositorios: Repositorios,
   { agora }: ContextoDeArquivos,
   envio: Envio,
-  { versaoDoPadrao, documento, emWip, tituloMantido }: EnvioConferido,
+  { versaoDoPadrao, documento, destino: { naWip, versao, aArquivar }, titulo, descricao }: EnvioConferido,
 ): Promise<ArquivoDoDocumento> {
   const { documentos } = repositorios;
-  const { codigo, numero, descricao, titulo, formato, tamanho, sha256, nomeOriginal, autorId } = envio;
-  const versaoInterna = emWip ? versaoDoProximoArquivo(emWip.revisao.versaoAtual, emWip.arquivos, formato) : 1;
-  const nova = { id: crypto.randomUUID(), documentoId: documento.id, numero, estado: "WIP", criadaEm: agora } as const;
+  const { codigo, numero, formato, tamanho, sha256, nomeOriginal, oQueMudou, autorId } = envio;
+  const nova = {
+    id: crypto.randomUUID(),
+    documentoId: documento.id,
+    numero,
+    estado: "WIP",
+    criadaEm: agora,
+    compartilhadaEm: null,
+  } as const;
   const revisao: Revisao = {
-    ...(emWip?.revisao ?? nova),
-    versaoAtual: versaoInterna,
+    ...(naWip ?? nova),
+    versaoAtual: versao,
     versaoDoPadrao,
     codigo,
-    descricao: descricao ?? tituloMantido,
-    titulo: tituloMantido ?? titulo,
+    descricao,
+    titulo,
   };
   const arquivo: Arquivo = {
     id: crypto.randomUUID(),
     revisaoId: revisao.id,
-    versaoInterna,
+    versaoInterna: versao,
     formato,
     tamanho,
     sha256,
@@ -236,12 +250,20 @@ async function gravarArquivo(
     chaveStorage: chaveDefinitiva(envio),
     autorId,
     criadoEm: agora,
+    oQueMudou,
   };
   const gravado = { documento, revisao, arquivo };
+  // Antes da nova: o banco só aceita uma em WIP por documento.
+  if (aArquivar) await documentos.salvarRevisao(documento, arquivarWip(aArquivar));
   await documentos.salvarRevisao(documento, revisao);
   await documentos.acrescentarArquivo(documento, arquivo);
   await documentos.salvarEnvio({ ...envio, situacao: "CONFIRMADO", arquivoId: arquivo.id });
-  await registrarEventos(repositorios, arquivoEnviado(gravado, { usuarioId: autorId, agora }));
+  const por = { usuarioId: autorId, agora };
+  await registrarEventos(
+    repositorios,
+    arquivoEnviado(gravado, por),
+    ...(aArquivar ? [revisaoArquivada(documento, { arquivada: aArquivar, nova: revisao }, por)] : []),
+  );
   return gravado;
 }
 

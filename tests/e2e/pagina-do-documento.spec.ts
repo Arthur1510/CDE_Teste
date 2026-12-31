@@ -82,8 +82,11 @@ test("Abrir leva à página, com a prancha desenhada, zoom, revisões e históri
   await esperarDesenho(page);
 
   const revisoes = lateral(page).getByRole("tabpanel").getByRole("list").first().locator("> li");
-  await expect(revisoes).toHaveText([/^R02v2WIP/, /^R01Publicado.*Na tela/, /^R00Arquivado/]);
-  await expect(lateral(page).getByRole("button", { name: "Baixar PDF da R02 v1" })).toBeVisible();
+  await expect(revisoes).toHaveText([/^R02v2WIP/, /^R01Publicado.*na tela/]);
+  await lateral(page).getByRole("button", { name: "2 versões da R02" }).click();
+  await expect(lateral(page).getByRole("button", { name: "Baixar a R02 v1" })).toBeVisible();
+  await lateral(page).getByRole("button", { name: "Arquivadas (1)" }).click();
+  await expect(lateral(page).getByRole("link", { name: "Abrir a R00" })).toBeVisible();
   await lateral(page).getByRole("tab", { name: "Histórico" }).click();
   await expect(page).toHaveURL(/\?aba=historico$/);
   await expect(lateral(page).getByRole("list", { name: "Envios e mudanças de pasta" }).getByRole("listitem").first()).toContainText(
@@ -341,7 +344,7 @@ test("obra e leitor não recebem sinal do que está oculto, na página, nas fase
       const html = await (await dela.request.get(`/p/${id}/documentos/${terreo}${caminho}`)).text();
       expect(html, `${pessoa} ${caminho}`).toContain(TITULO_DO_TERREO);
       expect(html, `${pessoa} ${caminho}`).not.toMatch(
-        /WIP|COMPARTILHADO|Compartilhado|ARQUIVADO|Arquivado|em elaboração|R02|versoes|acessos|baixou|configuracoes\/pastas/,
+        /WIP|COMPARTILHADO|Compartilhado|ARQUIVADO|Arquivado|em elaboração|R02|versao\\*":\\*"(?!R01\\*")|versaoAnterior|versões|oQueMudou|soNaAnterior|retomar|versoes|acessos|baixou|configuracoes\/pastas/,
       );
     }
     const inexistente = await dela.request.get(`/p/${id}/documentos/${randomUUID()}`);
@@ -349,7 +352,7 @@ test("obra e leitor não recebem sinal do que está oculto, na página, nas fase
     await dela.goto(`/p/${id}/documentos/${randomUUID()}`);
     const semDocumento = await dela.locator("body").innerText();
     expect(semDocumento).toContain("Não encontrado");
-    for (const caminho of [oculto, `${oculto}/fases`, `${terreo}?rev=R02`, `${terreo}?rev=R00`, `${terreo}?rev=R77`]) {
+    for (const caminho of [oculto, `${oculto}/fases`, `${terreo}?rev=R02`, `${terreo}?rev=R00`, `${terreo}?rev=R77`, `${terreo}?rev=R01&versao=1`]) {
       expect((await dela.goto(`/p/${id}/documentos/${caminho}`))!.status(), caminho).toBe(404);
       expect(await dela.locator("body").innerText(), caminho).toBe(semDocumento);
     }

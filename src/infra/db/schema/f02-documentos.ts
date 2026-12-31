@@ -11,7 +11,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import type { EstadoDaRevisao } from "@/core/domain/documento";
+import { TAMANHO_MAXIMO_DA_ANOTACAO, type EstadoDaRevisao } from "@/core/domain/documento";
 import type { SituacaoGravadaDoEnvio } from "@/core/domain/envio";
 import type { Fase } from "@/core/domain/fase";
 import type { Formato } from "@/core/domain/formato";
@@ -20,6 +20,8 @@ import { CATALOGO_DE_FORMATOS, cde, disciplina, equipe, membro, projeto, usuario
 import { disciplinaFase, padraoNomenclatura } from "./f01-nomenclatura";
 
 const instante = (nome: string) => timestamp(nome, { withTimezone: true });
+
+const MAXIMO_DA_ANOTACAO = sql.raw(String(TAMANHO_MAXIMO_DA_ANOTACAO));
 
 /** Sai junto com a disciplina ou com a fase; se houver documentos, são eles que impedem a retirada. */
 export const pasta = cde
@@ -107,6 +109,7 @@ export const revisao = cde
       descricao: text(),
       titulo: text().notNull(),
       criadaEm: instante("criada_em").notNull(),
+      compartilhadaEm: instante("compartilhada_em"),
     },
     (t) => [
       unique("revisao_numero_unico").on(t.documentoId, t.numero),
@@ -115,6 +118,11 @@ export const revisao = cde
       check("revisao_numero_valido", sql`${t.numero} >= 0`),
       check("revisao_estado_valido", sql`${t.estado} in ('WIP', 'COMPARTILHADO', 'PUBLICADO', 'ARQUIVADO')`),
       check("revisao_versao_positiva", sql`${t.versaoAtual} > 0`),
+      // A arquivada fica de fora: nela, nula quer dizer que nunca saiu do WIP.
+      check(
+        "revisao_compartilhada_com_data",
+        sql`${t.estado} not in ('COMPARTILHADO', 'PUBLICADO') or ${t.compartilhadaEm} is not null`,
+      ),
       foreignKey({
         name: "revisao_documento_do_projeto",
         columns: [t.projetoId, t.documentoId],
@@ -148,8 +156,10 @@ export const arquivo = cde
         .notNull()
         .references(() => usuario.id),
       criadoEm: instante("criado_em").notNull(),
+      oQueMudou: text("o_que_mudou"),
     },
     (t) => [
+      check("arquivo_o_que_mudou_valido", sql`char_length(${t.oQueMudou}) between 1 and ${MAXIMO_DA_ANOTACAO}`),
       unique("arquivo_formato_unico_na_versao").on(t.revisaoId, t.versaoInterna, t.formato),
       unique("arquivo_chave_unica").on(t.chaveStorage),
       unique("arquivo_projeto_id_unico").on(t.projetoId, t.id),
@@ -194,6 +204,7 @@ export const envio = cde
       sha256: text().notNull(),
       md5: text().notNull(),
       nomeOriginal: text("nome_original").notNull(),
+      oQueMudou: text("o_que_mudou"),
       pastaId: uuid("pasta_id"),
       situacao: text().$type<SituacaoGravadaDoEnvio>().notNull(),
       motivoDaRecusa: text("motivo_da_recusa"),
@@ -211,6 +222,7 @@ export const envio = cde
       check("envio_tamanho_positivo", sql`${t.tamanho} > 0`),
       check("envio_sha256_valido", sql`${t.sha256} ~ '^[0-9a-f]{64}$'`),
       check("envio_md5_valido", sql`${t.md5} ~ '^[0-9a-f]{32}$'`),
+      check("envio_o_que_mudou_valido", sql`char_length(${t.oQueMudou}) between 1 and ${MAXIMO_DA_ANOTACAO}`),
       foreignKey({
         name: "envio_padrao_do_projeto",
         columns: [t.projetoId, t.versaoDoPadrao],

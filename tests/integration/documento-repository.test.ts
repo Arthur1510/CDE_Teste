@@ -111,7 +111,8 @@ describe("lista", () => {
     expect(soWip).toMatchObject({ exibida: { numero: 0, estado: "WIP" }, visiveis: [{ numero: 0, estado: "WIP" }] });
 
     for (const [pessoa, visiveis] of [
-      [engenheiro, [{ numero: 1, estado: "PUBLICADO" }, { numero: 0, estado: "ARQUIVADO" }]],
+      // A arquivada é só da equipe e da coordenação (F02B, C06).
+      [engenheiro, [{ numero: 1, estado: "PUBLICADO" }]],
       [obra, [{ numero: 1, estado: "PUBLICADO" }]],
       [leitor, [{ numero: 1, estado: "PUBLICADO" }]],
     ] as const) {
@@ -147,7 +148,8 @@ describe("lista", () => {
       expect(linha.visiveis.map(({ numero }) => numero)).toEqual([4, 3, 2, 1, 0]);
     }
     expect((await listar(engenheiro, { estado: "WIP" })).total).toBe(0);
-    expect((await listar(engenheiro, { estado: "PUBLICADO" })).linhas[0].visiveis.map(({ numero }) => numero)).toEqual([3, 2, 1, 0]);
+    expect((await listar(engenheiro, { estado: "PUBLICADO" })).linhas[0].visiveis.map(({ numero }) => numero)).toEqual([3, 2]);
+    expect((await listar(engenheiro, { estado: "ARQUIVADO" })).total).toBe(0);
     expect((await listar(leitor, { estado: "PUBLICADO" })).linhas[0].visiveis).toEqual([{ numero: 2, estado: "PUBLICADO" }]);
     expect((await listar(leitor, { estado: "ARQUIVADO" })).total).toBe(0);
   });
@@ -321,7 +323,7 @@ describe("abrir um documento", () => {
       ["EXECUTIVO", ["R00 WIP"]],
     ]);
     expect(await fases(engenheiro)).toEqual([
-      ["ANTEPROJETO", ["R01 PUBLICADO", "R00 ARQUIVADO"]],
+      ["ANTEPROJETO", ["R01 PUBLICADO"]],
       ["PRE_EXECUTIVO", ["R00 COMPARTILHADO"]],
     ]);
     expect(await fases(leitor)).toEqual([["ANTEPROJETO", ["R01 PUBLICADO"]]]);
@@ -360,7 +362,10 @@ describe("gravação e leituras para decidir", () => {
 
   it("`semEscopo` enxerga tudo do projeto, e só dele", async () => {
     const { ARQ, EST } = ria.disciplinas;
-    await gravar({ chavePrancha: "F001", revisoes: [{ estado: "PUBLICADO" }, { estado: "WIP" }] });
+    await gravar({
+      chavePrancha: "F001",
+      revisoes: [{ estado: "PUBLICADO" }, { estado: "WIP", versoes: [["PDF", "IFC"], ["DWG"]] }],
+    });
     await gravar({ chavePrancha: "F001", fase: "ANTEPROJETO", revisoes: [{ estado: "WIP" }] });
     await gravar({ chavePrancha: "F002", disciplinaId: EST, revisoes: [{ estado: "WIP" }] });
     const ipe = await cenario.projeto("IPE");
@@ -388,9 +393,10 @@ describe("gravação e leituras para decidir", () => {
         {
           fase: "EXECUTIVO",
           chavePrancha: "F001",
+          // Só os arquivos da versão atual: são os que dizem se o próximo abre outra (F02B, C02).
           revisoes: [
-            { numero: 1, estado: "WIP", descricao: null },
-            { numero: 0, estado: "PUBLICADO", descricao: null },
+            { numero: 1, estado: "WIP", descricao: null, versaoAtual: 2, arquivos: [{ formato: "DWG", versaoInterna: 2 }] },
+            { numero: 0, estado: "PUBLICADO", descricao: null, versaoAtual: 1, arquivos: [{ formato: "PDF", versaoInterna: 1 }] },
           ],
         },
       ]);

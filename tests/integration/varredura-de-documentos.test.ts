@@ -17,6 +17,7 @@ import { listarDocumentos, type PastaDeDocumentos } from "@/core/use-cases/lista
 import { moverDocumento } from "@/core/use-cases/mover-documento";
 import { obterHistorico } from "@/core/use-cases/obter-historico";
 import { criarSubpasta, excluirSubpasta, moverSubpasta, renomearSubpasta } from "@/core/use-cases/organizar-subpastas";
+import { retomarRevisao } from "@/core/use-cases/retomar-revisao";
 import { AGORA, type MontagemDeProjeto, type Pessoa } from "../apoio/cenario";
 import { LIMITES } from "../apoio/envio";
 import { usarBancoDeTeste } from "./apoio/banco-de-teste";
@@ -113,7 +114,8 @@ const ALCANCES: Record<string, Alcance> = {
     ],
   },
   "projetista de outra equipe": {
-    ve: { A: [0, 1, 2], B: [0], D: [0] },
+    // Sem a R00 de A: a arquivada é só da equipe da disciplina e da coordenação (F02B, C06).
+    ve: { A: [1, 2], B: [0], D: [0] },
     exibe: ["A R02", "B R00", "D R00"],
     versoesInternasDe: ["D"],
     estados: ESTADOS,
@@ -164,6 +166,7 @@ let doIpe: DocumentoGravado;
 let pessoas: Record<string, Pessoa>;
 
 const marca = (nome: string, numero: number) => `Título ${nome}${numero} reservado`;
+const anotacao = (nome: string, numero: number) => `Anotação ${nome}${numero} de trabalho`;
 
 const registrarEnvios = ({ documento, revisoes, arquivos }: DocumentoGravado, usuarioId: string) =>
   unitOfWork.run(({ eventos }) =>
@@ -246,6 +249,7 @@ beforeEach(async () => {
         ...revisao,
         titulo: marca(nome, numero),
         codigo: `RIA-${nome}${numero}`,
+        oQueMudou: anotacao(nome, numero),
       })),
     });
     await registrarEnvios(gravado, ana.usuario.id);
@@ -309,6 +313,8 @@ const acessoAPasta = (
   }),
   removerAcesso(pessoa.em(), { projetoId, liberacaoId: aRemover }),
 ];
+const retomar = (pessoa: Pessoa, documentoId: string, revisaoId: string, projetoId = ria.id) =>
+  retomarRevisao(pessoa.em(), { projetoId, documentoId, revisaoId, motivo: "A R01 foi enviada por engano" });
 const ENTREGAS = { baixar: emitirDownload, "abrir a prancha": abrirPrancha };
 
 const nomeDe = (documentoId: string) => NOMES.find((nome) => gravadas[nome].documento.id === documentoId);
@@ -486,6 +492,8 @@ describe("cada papel, em cada consulta (C53 a C57)", () => {
         ...(numeros.length === 0 ? [documento.id] : []),
         ...revisoes.filter(({ numero }) => !numeros.includes(numero)).flatMap(({ numero }) => sinaisDaRevisao(nome, numero)),
         ...(alcance.versoesInternasDe.includes(nome) ? [] : antigos.map(({ id }) => id)),
+        // “O que mudou” não chega nem com a revisão visível (F02B, C29).
+        ...(alcance.versoesInternasDe.includes(nome) ? [] : revisoes.map(({ numero }) => anotacao(nome, numero))),
       ];
     });
     const deNinguem = [
@@ -503,12 +511,17 @@ describe("cada papel, em cada consulta (C53 a C57)", () => {
     // Sem isto, a busca acima passaria com respostas vazias.
     const visiveis = NOMES.flatMap((nome) => numerosQueVe(alcance, nome).map((numero) => gravadas[nome].revisoes[numero].id));
     expect(visiveis.filter((id) => !texto.includes(id))).toEqual([]);
+    const lidas = NOMES.flatMap((nome) =>
+      alcance.versoesInternasDe.includes(nome) ? numerosQueVe(alcance, nome).map((numero) => anotacao(nome, numero)) : [],
+    );
+    expect(lidas.filter((lida) => !texto.includes(lida))).toEqual([]);
   });
 
   it.each(DE_FORA)("%s: tudo é igual a um projeto que não existe, e nada é gravado", async (quem) => {
     const pessoa = pessoas[quem];
     const antes = await fotografar();
     const [documentoId, arquivoId] = [gravadas.A.documento.id, gravadas.A.arquivos[0].id];
+    const [{ id: arquivadaId }] = gravadas.A.revisoes;
     for (const projetoId of [ria.id, randomUUID(), "x"]) {
       for (const acao of [
         listarDocumentos(pessoa.em(), { projetoId }),
@@ -518,6 +531,7 @@ describe("cada papel, em cada consulta (C53 a C57)", () => {
         emitirDownload(contextoDe(pessoa), { projetoId, arquivoId }),
         abrirPrancha(contextoDe(pessoa), { projetoId, arquivoId }),
         moverDocumento(pessoa.em(), { projetoId, documentoId, destinoId: pastas.plantas.id }),
+        retomar(pessoa, documentoId, arquivadaId, projetoId),
         ...mudancasDaPasta(pessoa, pastas.vazia.id, pastas.plantas.id, projetoId),
         criarSubpasta(pessoa.em(), { projetoId, disciplinaId: ria.disciplinas.ARQ, fase: "EXECUTIVO", maeId: null, nome: "Nova" }),
         ...acessoAPasta(pessoa, { disciplinaId: ria.disciplinas.ARQ, fase: "EXECUTIVO", pastaId: pastas.plantas.id }, liberacaoId, projetoId),
@@ -546,6 +560,7 @@ describe("cada papel, em cada consulta (C53 a C57)", () => {
         emitirDownload(contextoDe(coordenador), dados),
         abrirPrancha(contextoDe(coordenador), dados),
         moverDocumento(coordenador.em(), { projetoId: ria.id, documentoId, destinoId: null }),
+        retomar(coordenador, documentoId, gravadas.A.revisoes[0].id),
         ...mudancasDaPasta(coordenador, documentoId, null),
         ...acessoAPasta(coordenador, { disciplinaId: ria.disciplinas.ARQ, fase: "EXECUTIVO", pastaId: documentoId }, documentoId),
       ]) {
@@ -657,6 +672,31 @@ describe("mover e organizar, por papel (C53)", () => {
       "ARQ/EXECUTIVO/Plantas/Outra 0",
       "ARQ/EXECUTIVO/Plantas/Outra/Dentro 0",
     ]);
+  });
+});
+
+describe("retomar uma revisão, por papel (F02B, C17, C20)", () => {
+  const NEGADO = { codigo: "NEGADO", mensagem: "Só os projetistas da equipe da disciplina retomam uma revisão dela." };
+
+  it.each(PAPEIS)("%s: a oculta é inexistente, a que vê sem ser da equipe é negada, e nada é gravado", async (papel) => {
+    const pessoa = pessoas[papel];
+    const antes = await fotografar();
+    for (const nome of NOMES) {
+      const { documento, revisoes } = gravadas[nome];
+      const daEquipe = papel === "projetista da equipe" && PRANCHAS[nome].disciplina === "ARQ";
+      const daOutra = papel === "projetista de outra equipe" && PRANCHAS[nome].disciplina === "EST";
+      for (const { id, numero } of revisoes) {
+        const ve = numerosQueVe(ALCANCES[papel], nome).includes(numero);
+        // Nenhuma destas pode voltar: as arquivadas já circularam, e as demais não estão em Arquivado.
+        const daAutora = expect.objectContaining({ codigo: "CONFLITO" });
+        const esperado = !ve ? INEXISTENTE : daEquipe || daOutra ? daAutora : NEGADO;
+        expect(await recusa(retomar(pessoa, documento.id, id)), `${nome} R0${numero}`).toEqual(esperado);
+      }
+      for (const id of [randomUUID(), "x", gravadas[nome === "A" ? "B" : "A"].revisoes[0].id]) {
+        expect(await recusa(retomar(pessoa, documento.id, id)), `${nome}: ${id}`).toEqual(INEXISTENTE);
+      }
+    }
+    expect(await fotografar()).toEqual(antes);
   });
 });
 

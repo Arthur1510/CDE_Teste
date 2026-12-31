@@ -35,6 +35,7 @@ let emWip: DocumentoGravado;
 let anteprojeto: DocumentoGravado;
 let leitor: Navegador;
 let coordenador: Navegador;
+let entrar: (papel: string, equipeId?: string, nome?: string) => Promise<Navegador>;
 
 beforeAll(async () => {
   provedor = await provedorLocal();
@@ -66,10 +67,10 @@ beforeAll(async () => {
     chavePrancha: "F002",
     revisoes: [{ estado: "WIP", codigo: "RIA-F002", titulo: "Corte secreto" }],
   });
-  const entrar = async (papel: string) => {
-    const { token } = await cenario.convidar(projeto, provedor.emailNovo(), papel);
+  entrar = async (papel, equipeId, nome = papel) => {
+    const { token } = await cenario.convidar(projeto, provedor.emailNovo(), papel, equipeId);
     const navegador = usarNavegador();
-    expect((await criarContaDoConvite({ token: token!, nome: papel, senha: "senha de quem entrou" })).ok).toBe(true);
+    expect((await criarContaDoConvite({ token: token!, nome, senha: "senha de quem entrou" })).ok).toBe(true);
     await terminarOQueFicouParaDepois();
     return navegador;
   };
@@ -143,6 +144,67 @@ it("documento oculto, revisão oculta e inexistentes dão a mesma resposta, a de
     () => abrirFases(leitor, INEXISTENTE),
   ];
   for (const tentativa of tentativas) expect(await falha(tentativa())).toEqual(esperada);
+});
+
+it("a outra equipe e quem tem a liberação de WIP não recebem nada da arquivada, das versões nem do que mudou (F02B, C18, C29)", async () => {
+  const unitOfWork = criarUnitOfWork(drizzle(banco));
+  const { documento } = await gravarDocumento(unitOfWork, {
+    projetoId: projeto.id,
+    disciplinaId: projeto.disciplinas.ARQ,
+    autorId: projeto.coordenador.usuario.id,
+    chavePrancha: "F003",
+    revisoes: [
+      { estado: "COMPARTILHADO", codigo: "RIA-F003", titulo: "Escada pronta", oQueMudou: "Anotação reservada" },
+      { estado: "ARQUIVADO", compartilhadaEm: null, codigo: "RIA-F003", titulo: "Escada recusada" },
+      { estado: "WIP", codigo: "RIA-F003", titulo: "Escada em estudo", versoes: [["PDF"], ["PDF"]], oQueMudou: "Anotação reservada" },
+    ],
+  });
+  const { id: hidraulica } = await cenario.equipe(projeto, "Hidráulica", ["HID"]);
+  const outraEquipe = await entrar("PROJETISTA", hidraulica, "Hugo");
+  const comLiberacao = await entrar("PROJETISTA", hidraulica, "Lia");
+  const { membro } = (await unitOfWork.run(({ projetos }) => projetos.membrosAtivos(projeto.id))).find(({ pessoa }) => pessoa.nome === "Lia")!;
+  await unitOfWork.run(({ projetos }) =>
+    projetos.salvarLiberacao({
+      id: crypto.randomUUID(),
+      projetoId: projeto.id,
+      disciplinaId: projeto.disciplinas.ARQ,
+      fase: null,
+      pastaId: null,
+      para: { tipo: "MEMBRO", id: membro.id },
+      estados: ["WIP", "COMPARTILHADO"],
+      validoAte: null,
+      liberadaPor: projeto.coordenador.usuario.id,
+      criadaEm: new Date(),
+      encerradaEm: null,
+    }),
+  );
+  const tudoPara = async (quem: Navegador) =>
+    (await abrir(quem, documento.id)).html +
+    (await abrir(quem, documento.id, { aba: "historico" })).html +
+    (await abrirFases(quem, documento.id));
+
+  const daArquivadaOuInterno = /recusada|R01|reservada|>v[12]\b|Retomar/;
+  const daCoordenacao = await tudoPara(coordenador);
+  for (const sinal of ["R01", ">v2"]) expect(daCoordenacao).toContain(sinal);
+  expect((await abrir(coordenador, documento.id, { rev: "R01" })).html).toContain("Escada recusada");
+
+  const deHugo = await tudoPara(outraEquipe);
+  expect(deHugo).toContain("Escada pronta");
+  expect(deHugo.match(daArquivadaOuInterno)).toBeNull();
+  expect(deHugo.match(/em estudo|R02/)).toBeNull();
+  const deLia = await tudoPara(comLiberacao);
+  expect(deLia).toContain("R02");
+  expect(deLia.match(daArquivadaOuInterno)).toBeNull();
+
+  const falha = async (acao: Promise<unknown>) => acao.then(() => null, (erro: unknown) => erro);
+  const inexistente = await falha(abrir(outraEquipe, documento.id, { rev: "R77" }));
+  expect(inexistente).toMatchObject({ digest: "NEXT_HTTP_ERROR_FALLBACK;404" });
+  for (const quem of [outraEquipe, comLiberacao]) expect(await falha(abrir(quem, documento.id, { rev: "R01" }))).toEqual(inexistente);
+  // Também a versão atual: o número dela diria quantas existem.
+  for (const versao of ["1", "2", "3"]) {
+    expect(await falha(abrir(comLiberacao, documento.id, { rev: "R02", versao })), versao).toEqual(inexistente);
+  }
+  expect((await abrir(coordenador, documento.id, { rev: "R02", versao: "1" })).title).toBe("RIA-F003 R02 v1 · CDE");
 });
 
 it("cada papel recebe os estados que pode ver, e quem não é do projeto não recebe nada", async () => {

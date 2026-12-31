@@ -44,9 +44,10 @@ export type AbaDoDocumento = (typeof ABAS_DO_DOCUMENTO)[number];
 export function enderecoDoDocumento(
   projetoId: string,
   documentoId: string,
-  { rxx }: { readonly rxx?: string } = {},
+  { rxx, versao }: { readonly rxx?: string; /** Só a que não é a atual. */ readonly versao?: number } = {},
 ): string {
-  return `/p/${projetoId}/documentos/${documentoId}${rxx ? `?${new URLSearchParams({ rev: rxx })}` : ""}`;
+  const consulta = new URLSearchParams({ ...(rxx && { rev: rxx }), ...(versao && { versao: String(versao) }) });
+  return `/p/${projetoId}/documentos/${documentoId}${consulta.size > 0 ? `?${consulta}` : ""}`;
 }
 
 /** O mesmo endereço, da página do documento, em outra aba. A primeira é o padrão e não aparece. */

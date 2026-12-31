@@ -51,6 +51,14 @@ const ULTIMA_SEM_VIGENCIA = "md:@max-[44rem]/lista:pr-4";
 
 const contar = (total: number) => `${total} ${total === 1 ? "documento" : "documentos"}`;
 
+const Versao = ({ nome }: { nome?: string }) =>
+  nome && (
+    <>
+      {" "}
+      <span className="text-xs font-normal text-muted-foreground">{nome}</span>
+    </>
+  );
+
 function colunasDe(
   { emPastaDeEstado, ordens }: TelaDeDocumentos,
   comInspetor: boolean,
@@ -91,16 +99,24 @@ function colunasDe(
       titulo: "Revisão",
       ordemNoServidor: ordens.REVISAO,
       className: COM_REVISAO,
-      celula: ({ rxx }) => <span className="font-mono">{rxx}</span>,
+      celula: ({ rxx, versao }) => (
+        <span className="font-mono whitespace-nowrap">
+          {rxx}
+          <Versao nome={versao} />
+        </span>
+      ),
     },
     {
       titulo: emPastaDeEstado ? "Em outros estados" : "Estado",
       semRotuloNaLista: true,
       className: comInspetor ? ULTIMA_SEM_VIGENCIA : undefined,
-      celula: ({ rxx, estado, vigencia, outras }) => (
+      celula: ({ rxx, versao, estado, vigencia, outras }) => (
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className={cn("flex items-center gap-2", emPastaDeEstado && SEM_REVISAO)}>
-            <span className={cn("font-mono font-semibold", SEM_REVISAO)}>{rxx}</span>
+            <span className={cn("font-mono font-semibold whitespace-nowrap", SEM_REVISAO)}>
+              {rxx}
+              <Versao nome={versao} />
+            </span>
             {!emPastaDeEstado && <RevisionStatusBadge estado={estado} />}
           </span>
           {vigencia && (

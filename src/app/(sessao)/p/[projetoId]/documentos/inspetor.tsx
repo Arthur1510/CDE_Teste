@@ -5,7 +5,6 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { ActionBar } from "@/components/domain/ActionBar";
 import { CodigoDocumento } from "@/components/domain/CodigoDocumento";
-import { HistoricoRevisoes } from "@/components/domain/HistoricoRevisoes";
 import { InspectorPanel } from "@/components/domain/InspectorPanel";
 import { RevisionStatusBadge } from "@/components/domain/RevisionStatusBadge";
 import { VigenciaBadge } from "@/components/domain/VigenciaBadge";
@@ -14,11 +13,14 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Baixar } from "./baixar";
 import { AvisoDeAcesso, MoverDocumento, type MudancaExibida } from "./paineis";
+import { Revisoes } from "./revisoes";
 import type { DocumentoNoInspetor, RevisaoNoInspetor } from "./tela";
 
-const Situacao = ({ rxx, estado, vigencia, atual }: Omit<RevisaoNoInspetor, "arquivos" | "data"> & Partial<Pick<DocumentoNoInspetor, "atual">>) => (
+const Situacao = ({ rxx, versao, estado, vigencia, atual }: Omit<RevisaoNoInspetor, "arquivos" | "data"> & Partial<Pick<DocumentoNoInspetor, "atual">>) => (
   <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-    <span className="font-mono font-semibold">{rxx}</span>
+    <span className="font-mono font-semibold">
+      {rxx} {versao && <span className="text-xs font-normal text-muted-foreground">{versao}</span>}
+    </span>
     <RevisionStatusBadge estado={estado} />
     {vigencia && <VigenciaBadge vigencia={vigencia} atual={atual} />}
   </div>
@@ -149,10 +151,7 @@ export function Inspetor({
           <Detalhes documento={situacao} />
         </TabsContent>
         <TabsContent value="revisoes">
-          <HistoricoRevisoes
-            revisoes={revisoes}
-            baixar={(arquivos, de) => <Baixar projetoId={projetoId} arquivos={arquivos} revisao={de} />}
-          />
+          <Revisoes projetoId={projetoId} documentoId={documentoId} revisoes={revisoes} />
         </TabsContent>
       </Tabs>
     </InspectorPanel>

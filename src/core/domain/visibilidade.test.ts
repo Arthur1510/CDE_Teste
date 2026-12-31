@@ -89,7 +89,8 @@ const estadosVistos = (membro: Membro, onde: Local, dados: Partial<DadosDaVisibi
 
 const NADA: readonly EstadoDaRevisao[] = [];
 const TUDO = ["WIP", "COMPARTILHADO", "PUBLICADO", "ARQUIVADO"] as const;
-const SEM_WIP = ["COMPARTILHADO", "PUBLICADO", "ARQUIVADO"] as const;
+/** O que as outras equipes veem: nem o WIP, nem as arquivadas. */
+const CIRCULA = ["COMPARTILHADO", "PUBLICADO"] as const;
 const PUBLICADO = ["PUBLICADO"] as const;
 
 /** A tabela "Visibilidade" da spec. A obra recebe o pré-executivo e o executivo. */
@@ -105,8 +106,8 @@ const MATRIZ: readonly {
   { quem: "COORDENADOR", onde: "outra equipe", recebida: TUDO, naoRecebida: TUDO },
   { quem: "COORDENADOR", onde: "sem equipe", recebida: TUDO, naoRecebida: TUDO },
   { quem: "PROJETISTA", onde: "equipe própria", recebida: TUDO, naoRecebida: TUDO },
-  { quem: "PROJETISTA", onde: "outra equipe", recebida: SEM_WIP, naoRecebida: SEM_WIP },
-  { quem: "PROJETISTA", onde: "sem equipe", recebida: SEM_WIP, naoRecebida: SEM_WIP },
+  { quem: "PROJETISTA", onde: "outra equipe", recebida: CIRCULA, naoRecebida: CIRCULA },
+  { quem: "PROJETISTA", onde: "sem equipe", recebida: CIRCULA, naoRecebida: CIRCULA },
   { quem: "OBRA", onde: "equipe própria", recebida: PUBLICADO, naoRecebida: NADA },
   { quem: "OBRA", onde: "outra equipe", recebida: PUBLICADO, naoRecebida: NADA },
   { quem: "OBRA", onde: "sem equipe", recebida: PUBLICADO, naoRecebida: NADA },
@@ -170,8 +171,8 @@ describe("matriz de visibilidade (C10)", () => {
     expect(escopo).toEqual({
       projetoId: "p1",
       regras: [
-        { estados: ["COMPARTILHADO", "PUBLICADO", "ARQUIVADO"], disciplinas: "TODAS", fases: "TODAS", pastas: "TODAS" },
-        { estados: ["WIP"], disciplinas: ["est"], fases: "TODAS", pastas: "TODAS" },
+        { estados: ["COMPARTILHADO", "PUBLICADO"], disciplinas: "TODAS", fases: "TODAS", pastas: "TODAS" },
+        { estados: ["WIP", "ARQUIVADO"], disciplinas: ["est"], fases: "TODAS", pastas: "TODAS" },
         { estados: ["WIP"], disciplinas: ["arq"], fases: ["EXECUTIVO"], pastas: ["plantas", "terreo", "sala"] },
       ],
     });
@@ -249,7 +250,7 @@ describe("liberação de pasta (C11)", () => {
   it("pasta excluída não é alcançada", () => {
     const pastas = [pasta("plantas", null, { excluidaEm: AGORA })];
     const liberacoes = [liberacao({ fase: "EXECUTIVO", pastaId: "plantas" })];
-    expect(estadosVistos(projetista, local("arq", "EXECUTIVO", "plantas"), { liberacoes, pastas })).toEqual(SEM_WIP);
+    expect(estadosVistos(projetista, local("arq", "EXECUTIVO", "plantas"), { liberacoes, pastas })).toEqual(CIRCULA);
   });
 
   it.each<[string, Partial<LiberacaoPasta>, "VALIDA" | "VENCIDA" | "ENCERRADA"]>([
@@ -263,12 +264,13 @@ describe("liberação de pasta (C11)", () => {
   ])("%s", (_, mudanca, situacao) => {
     const liberacoes = [liberacao(mudanca)];
     expect(situacaoDaLiberacao(liberacoes[0], AGORA)).toBe(situacao);
-    expect(estadosVistos(projetista, local("arq"), { liberacoes })).toEqual(situacao === "VALIDA" ? TUDO : SEM_WIP);
+    const comWip = ["WIP", ...CIRCULA];
+    expect(estadosVistos(projetista, local("arq"), { liberacoes })).toEqual(situacao === "VALIDA" ? comWip : CIRCULA);
   });
 
   it("`agora` inválido também conta como vencida", () => {
     const liberacoes = [liberacao({ validoAte: depoisDe(UM_MS) })];
-    expect(estadosVistos(projetista, local("arq"), { liberacoes }, new Date("x"))).toEqual(SEM_WIP);
+    expect(estadosVistos(projetista, local("arq"), { liberacoes }, new Date("x"))).toEqual(CIRCULA);
   });
 
   it("de outra equipe, de outra pessoa ou de outro projeto não soma nada", () => {
@@ -280,7 +282,7 @@ describe("liberação de pasta (C11)", () => {
       { para: { tipo: "EQUIPE", id: "m-eu" } },
       { projetoId: "p2" },
     ] as const) {
-      expect(estadosVistos(projetista, local("arq"), { liberacoes: [liberacao(mudanca)] })).toEqual(SEM_WIP);
+      expect(estadosVistos(projetista, local("arq"), { liberacoes: [liberacao(mudanca)] })).toEqual(CIRCULA);
     }
     for (const semEquipe of [obra, leitor]) {
       expect(estadosVistos(semEquipe, local("arq"), { liberacoes: [liberacao()] })).toEqual(PUBLICADO);
@@ -301,6 +303,44 @@ describe("liberação de pasta (C11)", () => {
     ];
     expect(estadosVistos(leitor, local("arq"), { liberacoes })).toEqual(["COMPARTILHADO", "PUBLICADO"]);
     expect(estadosVistos(leitor, local("pai"), { liberacoes })).toEqual(["WIP", "PUBLICADO"]);
+  });
+});
+
+describe("arquivadas (F02B, C06)", () => {
+  const veArquivada = (membro: Membro, onde: Local, dados?: Partial<DadosDaVisibilidade>) =>
+    estadosVistos(membro, onde, dados).includes("ARQUIVADO");
+
+  it("só a coordenação e a equipe da disciplina as veem, em todas as fases e subpastas", () => {
+    for (const fase of FASES) {
+      for (const pastaId of [null, "plantas"]) {
+        const quemVe = (["COORDENADOR", "PROJETISTA", "OBRA", "LEITOR"] as const).map((quem) =>
+          ["est", "arq", "pai"].map((id) => veArquivada(membroDe(FUNCOES[quem]), local(id, fase, pastaId))),
+        );
+        expect(quemVe, fase).toEqual([[true, true, true], [true, false, false], [false, false, false], [false, false, false]]);
+      }
+    }
+  });
+
+  it("nenhuma liberação as alcança, com qualquer estado e em qualquer nível", () => {
+    const niveis = [{}, { fase: "EXECUTIVO" }, { fase: "EXECUTIVO", pastaId: "plantas" }] as const;
+    for (const funcao of [FUNCOES.PROJETISTA, FUNCOES.OBRA, FUNCOES.LEITOR]) {
+      for (const nivel of niveis) {
+        const liberacoes = [
+          liberacao({ ...nivel, para: { tipo: "MEMBRO", id: "m-eu" }, estados: ["WIP", "COMPARTILHADO"] }),
+        ];
+        const onde = local("arq", "EXECUTIVO", "plantas");
+        expect(estadosVistos(membroDe(funcao), onde, { liberacoes })).toEqual(["WIP", ...CIRCULA]);
+      }
+    }
+  });
+
+  it("trocar a equipe da disciplina as passa à nova", () => {
+    const [antiga, nova] = ["eq-est", "eq-arq"].map((equipeId) => membroDe({ papel: "PROJETISTA", equipeId }));
+    const vemCom = (equipeId: string | null) => {
+      const disciplinasDoProjeto = [{ ...EST, equipeId }, ARQ, PAI];
+      return [antiga, nova].map((membro) => veArquivada(membro, local("est"), { disciplinasDoProjeto }));
+    };
+    expect([vemCom("eq-est"), vemCom("eq-arq"), vemCom(null)]).toEqual([[true, false], [false, true], [false, false]]);
   });
 });
 
@@ -349,7 +389,7 @@ describe("estados que a pessoa pode ver no projeto", () => {
   });
 
   it("projetista de uma equipe sem disciplinas não alcança o WIP, e quem saiu não alcança nada", () => {
-    expect(alcancados(membroDe({ papel: "PROJETISTA", equipeId: "eq-nova" }))).toEqual(SEM_WIP);
+    expect(alcancados(membroDe({ papel: "PROJETISTA", equipeId: "eq-nova" }))).toEqual(CIRCULA);
     expect(alcancados({ ...membroDe(FUNCOES.COORDENADOR), encerradoEm: AGORA })).toEqual(NADA);
   });
 });
@@ -386,7 +426,7 @@ describe("quem vê um lugar pelo papel (C60)", () => {
     ]);
 
   it("em uma fase que a obra recebe, em uma que não recebe e em uma subpasta", () => {
-    const comuns = [["coord", TUDO, null], ["equipe", TUDO, null], ["outras", SEM_WIP, null], ["leitor", PUBLICADO, null]];
+    const comuns = [["coord", TUDO, null], ["equipe", TUDO, null], ["outras", CIRCULA, null], ["leitor", PUBLICADO, null]];
     for (const pastaId of [null, "plantas"]) {
       const naFase = (fase: Fase) => resumo({ disciplinaId: "arq", fase, pastaId });
       expect(naFase("EXECUTIVO")).toEqual([...comuns, ["obra", PUBLICADO, null]]);
@@ -405,7 +445,7 @@ describe("quem vê um lugar pelo papel (C60)", () => {
   it("sem equipe na disciplina, essa linha não existe; as liberações não entram", () => {
     const liberacoes = [liberacao({ disciplinaId: "pai" })];
     const quem = resumo({ disciplinaId: "pai", fase: "EXECUTIVO", pastaId: null }, { liberacoes });
-    expect(quem).toEqual([["coord", TUDO, null], ["outras", SEM_WIP, null], ["leitor", PUBLICADO, null], ["obra", PUBLICADO, null]]);
+    expect(quem).toEqual([["coord", TUDO, null], ["outras", CIRCULA, null], ["leitor", PUBLICADO, null], ["obra", PUBLICADO, null]]);
   });
 
   it("é sempre o mesmo que as consultas mostram a quem tem aquele papel", () => {

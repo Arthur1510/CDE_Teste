@@ -138,7 +138,10 @@ test("um clique na linha abre o inspetor, que fica no endereço e devolve o foco
   expect(parametros(page)).toEqual({ doc: await idDoDocumento(page, TERREO) });
 
   await painel.getByRole("tab", { name: "Revisões" }).click();
-  await expect(painel.getByRole("tabpanel").getByRole("listitem")).toHaveText([/^R02.*WIP/, /^R01.*Publicado/, /^R00.*Arquivado/]);
+  const revisoes = painel.getByRole("tabpanel").getByRole("list").filter({ visible: true }).locator("> li");
+  await expect(revisoes).toHaveText([/^R02.*WIP/, /^R01.*Publicado/]);
+  await painel.getByRole("button", { name: "Arquivadas (1)" }).click();
+  await expect(revisoes).toHaveText([/^R02.*WIP/, /^R01.*Publicado/, /^R00.*Arquivado/]);
   await expect(painel.getByRole("button", { name: "Baixar PDF da R00" })).toBeVisible();
 
   await page.reload();

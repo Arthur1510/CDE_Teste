@@ -61,6 +61,7 @@ interface DadosDoEnvio {
   readonly conteudo?: string;
   readonly pastaId?: string | null;
   readonly titulo?: string;
+  readonly oQueMudou?: string;
   readonly correcoes?: LinhaAEnviar["correcoes"];
   readonly agora?: Date;
 }
@@ -83,8 +84,8 @@ export function usarArmazenamento() {
 
   /** Sem confirmar: o arquivo já está em `pendentes/`. */
   async function transferido(pessoa: Pessoa, dados: DadosDoEnvio): Promise<EnvioIniciado> {
-    const { projetoId, nome, conteudo = randomUUID(), pastaId, titulo, correcoes, agora } = dados;
-    const arquivo = arquivoCom(nome, conteudo, { titulo, correcoes });
+    const { projetoId, nome, conteudo = randomUUID(), pastaId, titulo, oQueMudou, correcoes, agora } = dados;
+    const arquivo = arquivoCom(nome, conteudo, { titulo, oQueMudou, correcoes });
     const iniciado = await iniciarEnvio(contextoDe(pessoa, { agora }), { projetoId, arquivo, pastaId });
     const resposta = await transferir(iniciado, conteudo);
     if (!resposta.ok) throw new Error(`O servidor de arquivos recusou o envio (${resposta.status}).`);

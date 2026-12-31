@@ -1,5 +1,14 @@
 import type { Disciplina } from "./disciplina";
-import { descricaoAnterior, numeroEsperado, tituloExibido, type Documento, type Revisao } from "./documento";
+import {
+  descricaoAnterior,
+  destinoDoArquivo,
+  numerosAceitos,
+  problemaDaAnotacao,
+  tituloExibido,
+  type Arquivo,
+  type Documento,
+  type Revisao,
+} from "./documento";
 import { conflito, invalido } from "./erros";
 import type { EstruturaPastas } from "./estrutura-pastas";
 import { descreverFase, type Fase } from "./fase";
@@ -47,6 +56,7 @@ export interface Envio {
   readonly sha256: string;
   readonly md5: string;
   readonly nomeOriginal: string;
+  readonly oQueMudou: string | null;
   /** A subpasta aberta ao enviar. */
   readonly pastaId: string | null;
   readonly situacao: SituacaoGravadaDoEnvio;
@@ -123,9 +133,15 @@ export interface LinhaInformada {
   readonly correcoes?: ValoresDosCampos;
   /** Vale só se o nome não trouxer a descrição. */
   readonly titulo?: string;
+  readonly oQueMudou?: string;
 }
 
 export type PranchaNaFase = Pick<Documento, "fase" | "chavePrancha">;
+
+export interface RevisaoNaConferencia extends Pick<Revisao, "numero" | "estado" | "descricao" | "versaoAtual"> {
+  /** Ao menos os enviados na versão atual. */
+  readonly arquivos: readonly Pick<Arquivo, "formato" | "versaoInterna">[];
+}
 
 export interface ContextoDaConferencia extends ContextoDaLeitura {
   readonly disciplinas: readonly Disciplina[];
@@ -136,19 +152,32 @@ export interface ContextoDaConferencia extends ContextoDaLeitura {
   /** Em bytes. */
   readonly tamanhoMaximo: number;
   /** Os que já existem entre os de `pranchasDoLote`, com todas as revisões, mesmo as que a pessoa não vê. */
-  readonly documentos: readonly (PranchaNaFase & {
-    readonly revisoes: readonly Pick<Revisao, "numero" | "estado" | "descricao">[];
-  })[];
+  readonly documentos: readonly (PranchaNaFase & { readonly revisoes: readonly RevisaoNaConferencia[] })[];
 }
 
 export interface ProblemaDaLinha {
   /** `NOME` é o do arquivo inteiro. */
-  readonly campo: ChaveDoCampo | "TITULO" | "FORMATO" | "TAMANHO" | "NOME";
+  readonly campo: ChaveDoCampo | "TITULO" | "O_QUE_MUDOU" | "FORMATO" | "TAMANHO" | "NOME";
   readonly mensagem: string;
 }
 
 export interface CampoConferido extends Pick<CampoLido, "nome" | "valor" | "significado"> {
   readonly chave: ChaveDoCampo;
+}
+
+/** Como as revisões estão agora: outro arquivo do mesmo documento, confirmado antes, pode mudar o número da versão. */
+export type EfeitoDoEnvio =
+  | { readonly tipo: "PRIMEIRO_ENVIO" }
+  /** O formato ainda não foi enviado na versão atual: entra nela, no lugar do herdado, se há um. */
+  | { readonly tipo: "COMPLETA_VERSAO"; readonly versao: number }
+  | { readonly tipo: "NOVA_VERSAO"; readonly versao: number }
+  /** `arquivada`: a que sai do `WIP`, como `R02`. Nula se não há nenhuma. */
+  | { readonly tipo: "NOVA_REVISAO"; readonly arquivada: string | null };
+
+export interface OpcaoDeRevisao {
+  /** Como `R02`. */
+  readonly rxx: string;
+  readonly efeito: EfeitoDoEnvio;
 }
 
 export interface LinhaConferida {
@@ -160,8 +189,13 @@ export interface LinhaConferida {
   readonly formato: Formato | null;
   readonly nomeFinal: string | null;
   readonly titulo: string | null;
-  /** Nula também quando a disciplina é de outra equipe: o RXX revelaria um WIP alheio. */
+  /** A sugerida se o nome não traz uma das opções: a primeira delas. Nula nos mesmos casos. */
   readonly revisaoEsperada: string | null;
+  /**
+   * As aceitas, qualquer que seja a do nome: a da `WIP`, se há uma, e a próxima. Nulas se não se sabe qual é a prancha e
+   * quando a disciplina é de outra equipe, porque revelariam um WIP alheio.
+   */
+  readonly opcoesDeRevisao: readonly OpcaoDeRevisao[] | null;
   /** Vazio: a linha está pronta. */
   readonly problemas: readonly ProblemaDaLinha[];
   /** Não impedem o envio. */
@@ -223,6 +257,13 @@ function revisoesDaPrancha({ podeEnviar, prancha }: LinhaLida, { documentos }: C
   return documentos.find((candidato) => mesmaPrancha(candidato, prancha))?.revisoes ?? [];
 }
 
+function efeitoDoEnvio(revisoes: readonly RevisaoNaConferencia[], numero: number, formato: Formato): EfeitoDoEnvio {
+  if (revisoes.length === 0) return { tipo: "PRIMEIRO_ENVIO" };
+  const { naWip, versao, aArquivar } = destinoDoArquivo(revisoes, numero, formato);
+  if (!naWip) return { tipo: "NOVA_REVISAO", arquivada: aArquivar && codigoDaRevisao(aArquivar.numero) };
+  return { tipo: versao > naWip.versaoAtual ? "NOVA_VERSAO" : "COMPLETA_VERSAO", versao };
+}
+
 /** A de uma disciplina inexistente lista os códigos a escolher: só os que o seletor da tela oferece à pessoa. */
 function mensagemDaDisciplina({ valores }: LinhaLida, contexto: ContextoDaConferencia): string | null {
   const disciplinas = contexto.disciplinas.filter(({ id }) => contexto.disciplinasQueEnvia.has(id));
@@ -233,7 +274,7 @@ function mensagemDaDisciplina({ valores }: LinhaLida, contexto: ContextoDaConfer
 function problemasDosCampos(
   lida: LinhaLida,
   contexto: ContextoDaConferencia,
-  revisaoEsperada: string | null,
+  revisoesAceitas: readonly string[] | null,
 ): ProblemaDaLinha[] {
   const { chaves, campos, disciplina, podeEnviar, fase, revisao } = lida;
   const { fasesPorDisciplina } = contexto;
@@ -247,8 +288,8 @@ function problemasDosCampos(
   if (disciplina && fase && !fasesPorDisciplina[disciplina.id]?.includes(fase)) {
     doProjeto.FASE = `A fase ${descreverFase(fase).nome} não está prevista para ${disciplina.nome}.`;
   }
-  if (revisao !== null && revisaoEsperada !== null && revisao !== revisaoEsperada) {
-    doProjeto.REVISAO = `Revisão “${revisao}” fora da sequência. Use ${revisaoEsperada}.`;
+  if (revisao !== null && revisoesAceitas !== null && !revisoesAceitas.includes(revisao)) {
+    doProjeto.REVISAO = `Revisão “${revisao}” fora da sequência. Use ${listar(revisoesAceitas, "disjunction")}.`;
   }
   return chaves.flatMap((campo, indice) => {
     const doCampo = campo === "DISCIPLINA" && !disciplina ? mensagemDaDisciplina(lida, contexto) : campos[indice].problema;
@@ -312,7 +353,15 @@ function conferir(linha: LinhaInformada, contexto: ContextoDaConferencia): Linha
   const { extensao } = separarExtensao(linha.nome);
   const formato = formatoDaExtensao(extensao ?? "");
   const revisoes = revisoesDaPrancha(lida, contexto);
-  const revisaoEsperada = revisoes && codigoDaRevisao(numeroEsperado(revisoes));
+  const numeros = revisoes && numerosAceitos(revisoes);
+  const revisoesAceitas = numeros && numeros.map(codigoDaRevisao);
+  // Um formato que o sistema não reconhece já impede a linha: qualquer um serve para dizer o efeito de cada opção.
+  const opcoesDeRevisao =
+    revisoes &&
+    numeros!.map((numero) => ({
+      rxx: codigoDaRevisao(numero),
+      efeito: efeitoDoEnvio(revisoes, numero, formato ?? "PDF"),
+    }));
 
   const daDescricao = campos.find(({ tipo }) => tipo === "DESCRICAO")?.valor;
   const digitado = daDescricao ? "" : lerDescricao(linha.titulo ?? "");
@@ -343,10 +392,12 @@ function conferir(linha: LinhaInformada, contexto: ContextoDaConferencia): Linha
           tipo: doTipo,
           folha: documento.folha,
         }),
-      revisaoEsperada,
+      revisaoEsperada: revisoesAceitas && revisoesAceitas[0],
+      opcoesDeRevisao,
       problemas: [
-        ...problemasDosCampos(lida, contexto, revisaoEsperada),
+        ...problemasDosCampos(lida, contexto, revisoesAceitas),
         ...doArquivo("TITULO", problemaDoTitulo(digitado)),
+        ...doArquivo("O_QUE_MUDOU", problemaDaAnotacao(lerDescricao(linha.oQueMudou ?? ""))),
         ...doArquivo("FORMATO", problemaDoFormato(extensao, formato, contexto.formatosAceitos)),
         ...doArquivo("TAMANHO", problemaDoTamanho(linha.tamanho, contexto.tamanhoMaximo)),
         ...doArquivo("NOME", problemaDoNomeDoArquivo(linha.nome)),
@@ -412,12 +463,18 @@ export function conferirLote(linhas: readonly LinhaInformada[], contexto: Contex
     }
   }
 
+  const emRevisoesDiferentes = new Map<number, ProblemaDaLinha>();
   const comTitulosDiferentes = new Map<number, string>();
   const titulosDoLote = new Map<number, string>();
   const doMesmoDocumento = agrupar(
     lote.map(({ prancha }) => prancha && JSON.stringify([prancha.fase, prancha.chavePrancha])),
   );
   for (const grupo of doMesmoDocumento) {
+    if (new Set(grupo.map((indice) => lote[indice].conferida.documento!.revisao)).size > 1) {
+      const mensagem = `As linhas ${numerosDasLinhas(grupo)} são do mesmo documento, em revisões diferentes. Use a mesma em todas.`;
+      for (const indice of grupo) emRevisoesDiferentes.set(indice, { campo: "REVISAO", mensagem });
+    }
+
     const comTitulo = grupo.filter((indice) => lote[indice].tituloProprio !== null);
     const [titulo, ...outros] = new Set(comTitulo.map((indice) => lote[indice].tituloProprio!));
     // As linhas sem título ficam com o das outras, qualquer que seja a ordem em que chegarem.
@@ -428,12 +485,13 @@ export function conferirLote(linhas: readonly LinhaInformada[], contexto: Contex
   }
 
   return lote.map(({ conferida }, indice) => {
-    const repetida = repetidas.get(indice);
     const aviso = comTitulosDiferentes.get(indice);
+    const jaRecusada = conferida.problemas.some(({ campo }) => campo === "REVISAO");
+    const doLote = [repetidas.get(indice), jaRecusada ? undefined : emRevisoesDiferentes.get(indice)];
     return {
       ...conferida,
       titulo: titulosDoLote.get(indice) ?? conferida.titulo,
-      problemas: repetida ? [...conferida.problemas, repetida] : conferida.problemas,
+      problemas: [...conferida.problemas, ...doLote.filter((problema) => problema !== undefined)],
       avisos: aviso ? [...conferida.avisos, aviso] : conferida.avisos,
     };
   });
@@ -487,6 +545,7 @@ export function novoEnvio(
     sha256: arquivo.sha256,
     md5: arquivo.md5,
     nomeOriginal: trocarProibidos(arquivo.nome),
+    oQueMudou: lerDescricao(arquivo.oQueMudou ?? "") || null,
     pastaId: subpastaDoEnvio({ pastaId: dados.pastaId, disciplinaId, fase: documento.fase }, dados.pastas),
     situacao: "AGUARDANDO",
     motivoDaRecusa: null,
@@ -498,9 +557,10 @@ export function novoEnvio(
 
 /**
  * Confere de novo, com a configuração de agora, o que foi aceito ao iniciar. O que vale para o projeto inteiro vem do
- * padrão atual: se isso mudou, o código também muda, e a cópia já feita teria o nome antigo.
+ * padrão atual: se isso mudou, o código também muda, e a cópia já feita teria o nome antigo. O título é o de agora: o do
+ * início pode ser o de uma revisão arquivada desde então.
  */
-export function conferirEnvio(envio: Envio, contexto: ContextoDaConferencia): void {
+export function conferirEnvio(envio: Envio, contexto: ContextoDaConferencia): { readonly titulo: string } {
   const { definicao, codigoDaObra } = contexto;
   const prancha = lerChaveDaPrancha(envio.chavePrancha);
   const valorDe = (campo: CampoDoPadrao): string => {
@@ -526,7 +586,7 @@ export function conferirEnvio(envio: Envio, contexto: ContextoDaConferencia): vo
         return envio.descricao ?? "";
     }
   };
-  const { problemas, documento, disciplinaId } = conferirLinha(
+  const { problemas, documento, disciplinaId, titulo } = conferirLinha(
     {
       nome: `arquivo.${descreverFormato(envio.formato).extensao}`,
       tamanho: envio.tamanho,
@@ -543,4 +603,5 @@ export function conferirEnvio(envio: Envio, contexto: ContextoDaConferencia): vo
   if (!mesmaIdentidade) {
     throw conflito("O padrão de nomes do projeto mudou durante o envio. Confira o nome do arquivo e envie de novo.");
   }
+  return { titulo: titulo ?? envio.titulo };
 }

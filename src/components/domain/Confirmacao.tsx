@@ -4,12 +4,13 @@ import { useEffect, useId, useRef, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import type { ResultadoDaAction } from "@/core/domain/erros";
 import { useFocoEmprestado } from "../hooks/use-foco-emprestado";
-import { Formulario } from "./Formulario";
+import { Formulario, type Valores } from "./Formulario";
 
 /** No próprio painel, e não em um diálogo: no celular o painel já é um, e eles não se empilham. */
 export function Confirmacao<T>({
   titulo,
   children,
+  campos,
   rotulo,
   destrutiva,
   confirmar,
@@ -19,9 +20,10 @@ export function Confirmacao<T>({
   titulo: string;
   /** O que acontece depois. */
   children: ReactNode;
+  campos?: ReactNode;
   rotulo: string;
   destrutiva?: boolean;
-  confirmar: () => Promise<ResultadoDaAction<T>>;
+  confirmar: (valores: Valores) => Promise<ResultadoDaAction<T>>;
   aoConcluir: (dados: T) => void;
   aoDesistir: () => void;
 }) {
@@ -38,7 +40,9 @@ export function Confirmacao<T>({
         {titulo}
       </h3>
       <p>{children}</p>
-      <Formulario rotulo={rotulo} destrutivo={destrutiva} enviar={confirmar} aoConcluir={aoConcluir} />
+      <Formulario rotulo={rotulo} destrutivo={destrutiva} enviar={confirmar} aoConcluir={aoConcluir}>
+        {campos}
+      </Formulario>
       <Button variant="outline" onClick={aoDesistir} className="h-11 md:h-10 md:justify-self-start">
         Voltar
       </Button>

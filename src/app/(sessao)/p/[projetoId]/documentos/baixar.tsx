@@ -2,10 +2,16 @@
 
 import { Download } from "lucide-react";
 import { useRef, useState, useTransition, type MouseEvent } from "react";
+import type { ArquivoParaBaixar, PedidoDeDownload } from "@/components/domain/HistoricoRevisoes";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import type { CodigoDeErro } from "@/core/domain/erros";
 import { baixarArquivo } from "./actions";
-import type { ArquivoNoInspetor } from "./tela";
 
 const SEM_RESPOSTA = "Não foi possível baixar. Confira a sua conexão e tente de novo.";
 
@@ -24,16 +30,7 @@ function receber(url: string) {
   link.click();
 }
 
-export function Baixar({
-  projetoId,
-  arquivos,
-  revisao,
-}: {
-  projetoId: string;
-  arquivos: readonly Pick<ArquivoNoInspetor, "id" | "formato">[];
-  /** Como `R02`, onde há arquivos de mais de uma. */
-  revisao?: string;
-}) {
+function useBaixar(projetoId: string) {
   const [erro, setErro] = useState<string | null>(null);
   const [pendente, iniciar] = useTransition();
   const emCurso = useRef(false);
@@ -51,6 +48,18 @@ export function Baixar({
     });
   };
 
+  return { baixar, pendente, erro };
+}
+
+const Falha = ({ erro }: { erro: string | null }) =>
+  erro && (
+    <p role="alert" className="col-span-full rounded-lg bg-validation-error-bg px-3 py-2 text-validation-error-fg">
+      {erro}
+    </p>
+  );
+
+export function Baixar({ projetoId, arquivos }: { projetoId: string; arquivos: readonly ArquivoParaBaixar[] }) {
+  const { baixar, pendente, erro } = useBaixar(projetoId);
   return (
     <div className="grid gap-2">
       <div className="flex flex-wrap gap-2">
@@ -60,20 +69,52 @@ export function Baixar({
             variant="outline"
             disabled={pendente}
             focusableWhenDisabled
-            aria-label={revisao && `Baixar ${formato} da ${revisao}`}
             onClick={baixar(id)}
             className="data-disabled:opacity-50 max-md:h-11"
           >
             <Download aria-hidden />
-            {revisao ? formato : `Baixar ${formato}`}
+            {`Baixar ${formato}`}
           </Button>
         ))}
       </div>
-      {erro && (
-        <p role="alert" className="rounded-lg bg-validation-error-bg px-3 py-2 text-validation-error-fg">
-          {erro}
-        </p>
-      )}
+      <Falha erro={erro} />
     </div>
+  );
+}
+
+/** Um só botão, só com o ícone. Com mais de um formato, ele pergunta qual. */
+export function BaixarDaLinha({ projetoId, arquivos, de, compacto }: { projetoId: string } & PedidoDeDownload) {
+  const { baixar, pendente, erro } = useBaixar(projetoId);
+  const comum = {
+    variant: "ghost",
+    size: compacto ? "icon-sm" : "icon",
+    title: "Baixar",
+    disabled: pendente,
+    focusableWhenDisabled: true,
+    className: "text-primary data-disabled:opacity-50 max-md:size-11",
+  } as const;
+  const [primeiro, ...outros] = arquivos;
+  return (
+    <>
+      {outros.length === 0 ? (
+        <Button {...comum} aria-label={`Baixar ${primeiro.formato} da ${de}`} onClick={baixar(primeiro.id)}>
+          <Download aria-hidden />
+        </Button>
+      ) : (
+        <DropdownMenu>
+          <DropdownMenuTrigger render={<Button {...comum} aria-label={`Baixar a ${de}`} />}>
+            <Download aria-hidden />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-40">
+            {arquivos.map(({ id, formato }) => (
+              <DropdownMenuItem key={id} className="min-h-11 px-3 md:min-h-10" onClick={baixar(id)}>
+                {`Baixar ${formato}`}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+      <Falha erro={erro} />
+    </>
   );
 }

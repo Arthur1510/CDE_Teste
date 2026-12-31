@@ -7,7 +7,6 @@ import { useSearchParams } from "next/navigation";
 import { Cartao, SUPERFICIE, TituloDoCartao } from "@/components/domain/Cartao";
 import { CodigoDocumento } from "@/components/domain/CodigoDocumento";
 import { FasesDaPrancha } from "@/components/domain/FasesDaPrancha";
-import { HistoricoRevisoes } from "@/components/domain/HistoricoRevisoes";
 import { PranchaViewer, SemPrancha, type EnderecoDaPrancha } from "@/components/domain/PranchaViewer";
 import { RevisionStatusBadge } from "@/components/domain/RevisionStatusBadge";
 import { TituloDaPagina } from "@/components/domain/TituloDaPagina";
@@ -24,6 +23,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { abrirPrancha } from "../actions";
 import { Baixar } from "../baixar";
 import { ABAS_DO_DOCUMENTO, comAba, type AbaDoDocumento } from "../endereco";
+import { Revisoes } from "../revisoes";
 import type { FatoNaTela, TelaDoDocumento } from "./tela";
 
 async function pedirEndereco(projetoId: string, arquivoId: string): Promise<EnderecoDaPrancha> {
@@ -42,13 +42,23 @@ function useAba() {
   return [aba, mudar] as const;
 }
 
+const LINK_DO_AVISO =
+  "inline-flex items-center rounded-sm font-semibold text-primary outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring max-md:min-h-11";
+
 /** Um menu, e não um `select`: nele, passar pelas opções com as setas já abriria cada revisão. */
-const TrocarRevisao = ({ rxx, revisoes }: Pick<TelaDoDocumento, "rxx" | "revisoes">) => (
+const TrocarRevisao = ({ rxx, versaoAnterior, revisoes }: Pick<TelaDoDocumento, "rxx" | "versaoAnterior" | "revisoes">) => (
   <DropdownMenu>
     <DropdownMenuTrigger
-      render={<Button variant="outline" aria-label={`Revisão ${rxx}. Trocar`} className="font-mono max-md:h-11" />}
+      render={
+        <Button
+          variant="outline"
+          aria-label={`Revisão ${rxx}${versaoAnterior ? `, ${versaoAnterior.nome}` : ""}. Trocar`}
+          className="font-mono max-md:h-11"
+        />
+      }
     >
       {rxx}
+      {versaoAnterior && <span className="font-normal">{versaoAnterior.nome}</span>}
       <ChevronDown aria-hidden />
     </DropdownMenuTrigger>
     <DropdownMenuContent className="w-60">
@@ -56,7 +66,7 @@ const TrocarRevisao = ({ rxx, revisoes }: Pick<TelaDoDocumento, "rxx" | "revisoe
         <DropdownMenuItem
           key={revisao.rxx}
           className="min-h-11 gap-3 px-3"
-          render={<Link href={revisao.endereco!} prefetch={false} aria-current={revisao.aberta ? "true" : undefined} />}
+          render={<Link href={revisao.endereco} prefetch={false} aria-current={revisao.aberta ? "true" : undefined} />}
         >
           <span className="font-mono font-semibold">{revisao.rxx}</span>
           <RevisionStatusBadge estado={revisao.estado} />
@@ -69,12 +79,18 @@ const TrocarRevisao = ({ rxx, revisoes }: Pick<TelaDoDocumento, "rxx" | "revisoe
 
 const Fatos = ({ rotulo, fatos }: { rotulo: string; fatos: readonly FatoNaTela[] }) => (
   <ul aria-label={rotulo} className="grid divide-y divide-divider">
-    {fatos.map(({ quem, oQue, versao, quando }, indice) => (
+    {fatos.map(({ quem, oQue, versao, nota, quando }, indice) => (
       <li key={indice} className="py-2 first:pt-0 last:pb-0">
         <p className="wrap-anywhere">
           <bdi className="font-semibold">{quem}</bdi> {oQue}{" "}
           {versao && <span className="font-mono whitespace-nowrap">{versao}</span>}
         </p>
+        {nota && (
+          <p className="text-xs wrap-anywhere">
+            <span className="text-muted-foreground">{nota.rotulo}: </span>
+            <bdi>{nota.texto}</bdi>
+          </p>
+        )}
         <p className="text-xs text-muted-foreground tabular-nums">{quando}</p>
       </li>
     ))}
@@ -96,8 +112,8 @@ const Historico = ({ eventos, acessos }: Pick<TelaDoDocumento, "eventos" | "aces
 
 export function Documento({ projetoId, tela }: { projetoId: string; tela: TelaDoDocumento }) {
   const [aba, mudarAba] = useAba();
-  const { codigo, titulo, rxx, estado, vigencia, atual, pdf, arquivos } = tela;
-  const revisoes = tela.revisoes.map((revisao) => ({ ...revisao, endereco: comAba(revisao.endereco!, aba) }));
+  const { codigo, titulo, rxx, versaoAnterior, estado, vigencia, atual, pdf, arquivos, revisoes } = tela;
+  const naMesmaAba = (endereco: string) => comAba(endereco, aba);
   const fases = <FasesDaPrancha fases={tela.fases} enderecoDasFases={tela.enderecoDasFases} />;
   const daEsquerda = "shrink-0 lg:min-h-0 lg:flex-1 lg:shrink";
   return (
@@ -121,7 +137,11 @@ export function Documento({ projetoId, tela }: { projetoId: string; tela: TelaDo
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <TrocarRevisao rxx={rxx} revisoes={revisoes} />
+            <TrocarRevisao
+              rxx={rxx}
+              versaoAnterior={versaoAnterior}
+              revisoes={revisoes.map((revisao) => ({ ...revisao, endereco: naMesmaAba(revisao.endereco) }))}
+            />
             <RevisionStatusBadge estado={estado} />
             {vigencia && <VigenciaBadge vigencia={vigencia} atual={atual} />}
           </div>
@@ -136,6 +156,16 @@ export function Documento({ projetoId, tela }: { projetoId: string; tela: TelaDo
             </div>
           )}
         </div>
+        {versaoAnterior && (
+          <p className="flex flex-wrap items-center gap-x-3 rounded-lg bg-selected px-3 py-2 max-md:py-0.5">
+            <span className="max-md:pt-2">
+              Você está vendo a {versaoAnterior.nome} da {rxx}, que não é a atual.
+            </span>
+            <Link href={naMesmaAba(versaoAnterior.enderecoDaAtual)} prefetch={false} className={LINK_DO_AVISO}>
+              Abrir a {versaoAnterior.atual}
+            </Link>
+          </p>
+        )}
         <div className="border-t border-divider pt-3 max-md:hidden">{fases}</div>
       </Cartao>
       <div className="flex flex-col gap-4 lg:min-h-0 lg:flex-1 lg:flex-row">
@@ -160,7 +190,7 @@ export function Documento({ projetoId, tela }: { projetoId: string; tela: TelaDo
         </Cartao>
         <aside
           aria-label="Revisões e histórico"
-          className={cn(SUPERFICIE, "shrink-0 p-4 md:p-5 lg:max-h-full lg:w-90 lg:self-start lg:overflow-auto amplo:w-105")}
+          className={cn(SUPERFICIE, "shrink-0 p-(--lado) [--lado:--spacing(4)] md:[--lado:--spacing(5)] lg:max-h-full lg:w-90 lg:self-start lg:overflow-auto amplo:w-105")}
         >
           <Tabs value={aba} onValueChange={(nova: AbaDoDocumento) => mudarAba(nova)}>
             <TabsList aria-label="Sobre o documento">
@@ -168,10 +198,7 @@ export function Documento({ projetoId, tela }: { projetoId: string; tela: TelaDo
               <TabsTrigger value="historico">Histórico</TabsTrigger>
             </TabsList>
             <TabsContent value="revisoes">
-              <HistoricoRevisoes
-                revisoes={revisoes}
-                baixar={(dela, de) => <Baixar projetoId={projetoId} arquivos={dela} revisao={de} />}
-              />
+              <Revisoes projetoId={projetoId} documentoId={tela.documentoId} revisoes={revisoes} />
             </TabsContent>
             <TabsContent value="historico">
               <Historico eventos={tela.eventos} acessos={tela.acessos} />

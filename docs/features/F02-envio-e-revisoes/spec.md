@@ -5,6 +5,8 @@
 - **Revisão Humana Obrigatória:** Sim (pontos na seção 7), aprovada em 2026-12-29
 - **Dependências:** `F00` e `F01`, integradas na `main`. Só o Estágio 6 depende da nuvem (conta no Cloudflare R2); o resto roda em `APP_RUNTIME=local`
 
+> **Revista pela [F02B](../F02B-revisoes-e-versoes/spec.md):** quando ela for implementada, muda a seção "Revisão esperada e versão interna" e quem vê `ARQUIVADO`.
+
 ---
 
 ## 1. Resumo Técnico
@@ -133,12 +135,12 @@ Até a F03, nada sai de `WIP` pela interface. Os outros estados são criados pel
 | Quem | Vê |
 | :--- | :--- |
 | `COORDENADOR` | Todos os estados, com versões internas |
-| `PROJETISTA` | `COMPARTILHADO`, `PUBLICADO` e `ARQUIVADO` de todas as disciplinas; `WIP` das disciplinas da sua equipe |
+| `PROJETISTA` | `COMPARTILHADO` e `PUBLICADO` de todas as disciplinas; `WIP` e `ARQUIVADO` das disciplinas da sua equipe (F02B) |
 | `OBRA` | `PUBLICADO` das fases que a obra recebe |
 | `LEITOR` | `PUBLICADO` de qualquer fase |
 | Liberação válida | Soma `WIP` e/ou `COMPARTILHADO` na pasta indicada e nas subpastas |
 
-- Uma revisão só é arquivada depois de compartilhada, então toda `ARQUIVADO` pode ser vista pelos projetistas, como manda o PRD.
+- Desde a [F02B](../F02B-revisoes-e-versoes/spec.md), uma revisão pode ser arquivada sem nunca ter sido compartilhada. Por isso, só a coordenação e a equipe da disciplina veem `ARQUIVADO`.
 - **Revisão exibida** em "Todos": a vigente para a pessoa; sem ela, a `WIP`. Dentro de uma pasta de estado, a daquele estado; em Arquivado, a de maior RXX. Se houver WIP mais novo visível, a linha mostra "R02 em WIP".
 - Busca, contagens, páginas e "outras fases" passam pelo escopo **na consulta**. A busca olha só código e título da revisão exibida.
 - Pasta sem documento visível só aparece para quem pode organizá-la. Vale também para os níveis de disciplina e fase.

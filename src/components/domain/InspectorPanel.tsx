@@ -29,7 +29,8 @@ export function InspectorPanel(propriedades: Propriedades) {
 
 const TITULO = "min-w-0 pt-1.5 text-lg font-bold outline-none wrap-anywhere";
 const TOPO = "grid shrink-0 grid-cols-1 gap-3 px-4 pb-3 lg:px-5";
-const CORPO = "grid grid-cols-1 content-start gap-4 overflow-auto px-4 pt-1 pb-6 lg:px-5 lg:pb-5";
+const CORPO =
+  "grid grid-cols-1 content-start gap-4 overflow-auto px-(--lado) pt-1 pb-6 [--lado:--spacing(4)] lg:pb-5 lg:[--lado:--spacing(5)]";
 
 function PainelFixo({ titulo, aoFechar, topo, children }: Propriedades) {
   const id = useId();
@@ -37,7 +38,10 @@ function PainelFixo({ titulo, aoFechar, topo, children }: Propriedades) {
   return (
     <aside
       aria-labelledby={id}
-      onKeyDown={(evento) => evento.key === "Escape" && aoFechar()}
+      // O Esc que fecha um menu do painel também chega aqui, embora o menu esteja em outro lugar da página.
+      onKeyDown={(evento) => {
+        if (evento.key === "Escape" && evento.currentTarget.contains(evento.target as Node)) aoFechar();
+      }}
       className={cn(SUPERFICIE, "flex max-h-full w-90 shrink-0 flex-col max-lg:hidden amplo:w-105")}
     >
       <div className="flex items-start justify-between gap-2 pt-4 pr-3 pb-2 pl-5">

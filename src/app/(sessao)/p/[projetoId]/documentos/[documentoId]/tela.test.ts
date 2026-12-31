@@ -23,10 +23,12 @@ const revisao = (numero: number, estado: EstadoDaRevisao, mudancas: Partial<Revi
   estado,
   codigo: "RIA-ARQ-EX-PL-F001",
   titulo: `Térreo ${numero}`,
-  criadaEm: EM(10 + numero),
+  atualizadaEm: EM(10 + numero),
   vigencia: null,
   arquivos: [arquivo(`a${numero}`)],
   versoesInternas: null,
+  soNaAnterior: [],
+  allowedActions: { retomar: NEGADA },
   ...mudancas,
 });
 const naFase = (fase: Fase, mudancas: Partial<FaseDaPrancha> = {}): FaseDaPrancha => ({
@@ -53,8 +55,14 @@ const documento = (mudancas: Partial<DocumentoDaPessoa> = {}): DocumentoDaPessoa
   ...mudancas,
 });
 
-const montar = (rxx = "", mudancas?: Partial<DocumentoDaPessoa>, historico: Partial<HistoricoDoDocumento> = {}) =>
-  montarPagina({ projetoId: "p", documento: documento(mudancas), historico: { eventos: [], acessos: null, ...historico }, rxx });
+const montar = (rxx = "", mudancas?: Partial<DocumentoDaPessoa>, historico: Partial<HistoricoDoDocumento> = {}, versao = "") =>
+  montarPagina({
+    projetoId: "p",
+    documento: documento(mudancas),
+    historico: { eventos: [], acessos: null, ...historico },
+    rxx,
+    versao,
+  });
 
 describe("a revisão aberta", () => {
   it("sem escolha, é a que vale hoje, e não a mais nova", () => {
@@ -98,26 +106,97 @@ describe("a revisão aberta", () => {
   });
 });
 
-describe("as versões internas", () => {
-  const versao = (numero: number, atual: boolean, ...arquivos: RevisaoAberta["arquivos"]) => ({ numero, atual, arquivos });
+const versao = (numero: number, atual: boolean, ...arquivos: RevisaoAberta["arquivos"]) => ({
+  numero,
+  atual,
+  criadaEm: EM(11 + numero),
+  oQueMudou: [] as readonly string[],
+  arquivos,
+});
 
-  it("com mais de uma, as anteriores aparecem com a data em que nasceram", () => {
-    const duas = [versao(2, true, arquivo("v2", "PDF", 14)), versao(1, false, arquivo("v1", "PDF", 12), arquivo("dwg", "DWG", 13))];
-    const { versoes } = montar("", { revisoes: [{ ...PUBLICADA, versoesInternas: duas }] })!.revisoes[0];
-    expect(versoes).toMatchObject({ atual: "v2", anteriores: [{ nome: "v1", arquivos: [{ id: "v1" }, { id: "dwg" }] }] });
-    expect(versoes!.anteriores[0].data).toContain("13/03/2026");
+describe("as versões internas", () => {
+  const V2 = versao(2, true, arquivo("v2", "PDF", 14));
+  const V1 = versao(1, false, arquivo("v1", "PDF", 12), arquivo("dwg", "DWG", 13));
+  const COM_DUAS = { ...PUBLICADA, atualizadaEm: EM(13), versoesInternas: [V2, V1], arquivos: V2.arquivos };
+  const naLista = (mudancas: Partial<RevisaoAberta>) => montar("", { revisoes: [{ ...COM_DUAS, ...mudancas }] })!.revisoes[0];
+
+  it("com mais de uma, a revisão diz em qual está, e cada uma tem a sua data, os seus arquivos e o seu endereço", () => {
+    const revisao = naLista({});
+    expect(revisao).toMatchObject({ versao: "v2", arquivos: [{ id: "v2", formato: "PDF" }], endereco: "/p/p/documentos/d1?rev=R01" });
+    expect(revisao.data).toContain("13/03/2026");
+    expect(revisao.versoes).toEqual([
+      { nome: "v2", data: expect.stringContaining("13/03/2026"), atual: true, aberta: false, endereco: "/p/p/documentos/d1?rev=R01", arquivos: [{ id: "v2", formato: "PDF" }] },
+      {
+        nome: "v1",
+        data: expect.stringContaining("12/03/2026"),
+        atual: false,
+        aberta: false,
+        endereco: "/p/p/documentos/d1?rev=R01&versao=1",
+        arquivos: [{ id: "v1", formato: "PDF" }, { id: "dwg", formato: "DWG" }],
+      },
+    ]);
+  });
+
+  it("o que mudou fica na versão; com uma só, na própria revisão (C30)", () => {
+    const comTexto = { ...V1, oQueMudou: ["Cota da escada", "Porta"] };
+    const duas = naLista({ versoesInternas: [V2, comTexto] });
+    expect(duas.versoes!.map((uma) => uma.oQueMudou)).toEqual([undefined, ["Cota da escada", "Porta"]]);
+    expect(duas).not.toHaveProperty("oQueMudou");
+    const uma = naLista({ versoesInternas: [{ ...comTexto, atual: true }] });
+    expect(uma).toMatchObject({ oQueMudou: ["Cota da escada", "Porta"] });
+    expect(uma).not.toHaveProperty("versoes");
   });
 
   it("nem o campo existe com uma só, ou para quem não pode saber delas (C68)", () => {
-    const uma = { ...PUBLICADA, versoesInternas: [versao(1, true, arquivo("v1"))] };
-    expect(montar("", { revisoes: [uma] })!.revisoes[0]).not.toHaveProperty("versoes");
-    expect(montar("", { revisoes: [PUBLICADA] })!.revisoes[0]).not.toHaveProperty("versoes");
+    for (const versoesInternas of [[{ ...V1, atual: true }], null]) {
+      const mostrada = naLista({ versoesInternas });
+      for (const campo of ["versao", "versoes", "oQueMudou", "soNaAnterior", "retomar"]) expect(mostrada).not.toHaveProperty(campo);
+    }
+  });
+
+  it("a escolhida na URL abre com os arquivos dela, e diz qual é a atual (C25)", () => {
+    const abrir = (pedida: string) => montar("R01", { revisoes: [COM_DUAS] }, {}, pedida);
+    const primeira = abrir("1")!;
+    expect(primeira).toMatchObject({
+      rxx: "R01",
+      versaoAnterior: { nome: "v1", atual: "v2", enderecoDaAtual: "/p/p/documentos/d1?rev=R01" },
+      pdf: { id: "v1" },
+      arquivos: [{ id: "v1" }, { id: "dwg" }],
+    });
+    expect(primeira.revisoes[0].aberta).toBe(false);
+    expect(primeira.revisoes[0].versoes!.map(({ aberta }) => aberta)).toEqual([false, true]);
+
+    for (const pedida of ["", "2"]) {
+      expect(abrir(pedida)).toMatchObject({ pdf: { id: "v2" }, revisoes: [{ aberta: true }] });
+      expect(abrir(pedida)).not.toHaveProperty("versaoAnterior");
+    }
+  });
+
+  it("uma que não existe, ou que a pessoa não pode saber que existe, não abre (C68)", () => {
+    for (const pedida of ["3", "0", "-1", "01", "1.0", "v1", " "]) expect(montar("R01", { revisoes: [COM_DUAS] }, {}, pedida), pedida).toBeNull();
+    for (const pedida of ["1", "2", "3"]) expect(montar("R01", { revisoes: [PUBLICADA] }, {}, pedida), pedida).toBeNull();
+  });
+});
+
+describe("as ações e os formatos de cada revisão", () => {
+  it("retomar só vai com a permissão do servidor", () => {
+    const retomavel = revisao(0, "ARQUIVADO", { allowedActions: { retomar: { permitida: true, motivoDoBloqueio: null } } });
+    const mostradas = montar("", { revisoes: [revisao(1, "WIP"), retomavel] })!.revisoes;
+    expect(mostradas[1]).toMatchObject({ retomar: { revisaoId: "r0" } });
+    expect(mostradas[0]).not.toHaveProperty("retomar");
+  });
+
+  it("o formato que falta aponta a revisão anterior que o tem (C27)", () => {
+    const semDwg = { ...PUBLICADA, soNaAnterior: [{ formato: "DWG", numero: 0, rxx: "R00" } as const] };
+    expect(montar("", { revisoes: [semDwg, ANTIGA] })!.revisoes[0].soNaAnterior).toEqual([
+      { formato: "DWG", rxx: "R00", endereco: "/p/p/documentos/d1?rev=R00" },
+    ]);
   });
 });
 
 describe("o histórico", () => {
   const comum = { quem: "Paula", quando: EM(10) };
-  const envio = { ...comum, tipo: "ARQUIVO_ENVIADO", rxx: "R01", formato: "PDF" } as const;
+  const envio = { ...comum, tipo: "ARQUIVO_ENVIADO", rxx: "R01", formato: "PDF", oQueMudou: null } as const;
   const mudanca = (de: string | null, para: string | null) => ({ ...comum, tipo: "DOCUMENTO_MOVIDO", de, para }) as const;
   const abertura: AcessoAoArquivo = { ...comum, tipo: "PRANCHA_ABERTA", rxx: "R01", formato: "PDF", versaoInterna: 1 };
 
@@ -127,6 +206,36 @@ describe("o histórico", () => {
       { oQue: "enviou o PDF da", versao: "R01 v2" },
       { oQue: "enviou o PDF da", versao: "R01" },
     ]);
+  });
+
+  it("uma revisão nova diz a que arquivou, e uma retomada, a que voltou (F02B)", () => {
+    const troca = { ...comum, tipo: "REVISAO_RETOMADA", rxx: "R00", motivo: null } as const;
+    const eventos = [
+      { ...troca, arquivada: "R01" },
+      { ...troca, arquivada: null },
+      { ...comum, tipo: "REVISAO_ARQUIVADA", rxx: "R00", substituidaPor: "R01" } as const,
+    ];
+    expect(montar("", {}, { eventos })!.eventos).toMatchObject([
+      { oQue: "arquivou a R01 e retomou a", versao: "R00" },
+      { oQue: "retomou a", versao: "R00" },
+      { oQue: "enviou a R01 e arquivou a", versao: "R00" },
+    ]);
+  });
+
+  it("o que mudou e o motivo vão com o fato, e nem o campo existe sem eles (C30)", () => {
+    const retomada = { ...comum, tipo: "REVISAO_RETOMADA", rxx: "R00", arquivada: null } as const;
+    const eventos = [
+      { ...envio, versaoInterna: 2, oQueMudou: "Cota da escada" },
+      { ...retomada, motivo: "A R01 não foi aprovada" },
+      { ...envio, versaoInterna: null },
+      { ...retomada, motivo: null },
+    ];
+    const fatos = montar("", {}, { eventos })!.eventos;
+    expect(fatos.slice(0, 2).map(({ nota }) => nota)).toEqual([
+      { rotulo: "O que mudou", texto: "Cota da escada" },
+      { rotulo: "Motivo", texto: "A R01 não foi aprovada" },
+    ]);
+    for (const fato of fatos.slice(2)) expect(fato).not.toHaveProperty("nota");
   });
 
   it("uma mudança de pasta não afirma o que o servidor não disse", () => {
@@ -194,12 +303,20 @@ describe("as outras fases", () => {
 });
 
 it("nenhum texto de pessoas inverte a direção do que está em volta", () => {
-  const disfarcada = { ...PUBLICADA, titulo: "planta \u202Efdp.exe", arquivos: [{ ...arquivo("a"), nomeOriginal: "a\u202Efdp.exe" }] };
+  const disfarcada = {
+    ...PUBLICADA,
+    titulo: "planta \u202Efdp.exe",
+    versoesInternas: [{ ...versao(1, true, arquivo("a")), oQueMudou: ["cota \u202Efdp.exe"] }],
+    arquivos: [{ ...arquivo("a"), nomeOriginal: "a\u202Efdp.exe" }],
+  };
   const aberto = {
     revisoes: [disfarcada],
     disciplina: { id: "arq", codigo: "ARQ", nome: "Arq\u202E" },
   };
   const mudanca = { tipo: "DOCUMENTO_MOVIDO", quem: "Ana\u202E", quando: EM(1), de: "X\u202E", para: "Y\u2066" } as const;
-  const telas = [montar("", aberto, { eventos: [mudanca] }), montarFases("p", documento(aberto))];
+  const comum = { quem: "Ana", quando: EM(1), rxx: "R01" };
+  const envio = { ...comum, tipo: "ARQUIVO_ENVIADO", formato: "PDF", versaoInterna: 1, oQueMudou: "a\u202Eb" } as const;
+  const retomada = { ...comum, tipo: "REVISAO_RETOMADA", arquivada: null, motivo: "a\u202Eb" } as const;
+  const telas = [montar("", aberto, { eventos: [mudanca, envio, retomada] }), montarFases("p", documento(aberto))];
   expect(JSON.stringify(telas)).not.toMatch(/[\u202A-\u202E\u2066-\u2069]/);
 });

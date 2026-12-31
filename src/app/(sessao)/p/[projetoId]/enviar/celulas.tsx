@@ -287,7 +287,7 @@ function OQueMudou({ linha, numero, despachar, vaiNoPedido }: PropriedadesDoTitu
   const aberto = podeCorrigir(linha);
   if (!conferida || (oQueMudou === "" && !(aberto && jaExiste(linha)))) return null;
   return (
-    <div className="grid gap-1 md:min-w-40">
+    <div className="grid gap-1 md:min-w-36">
       <label htmlFor={`${id}-campo`} className="text-xs font-semibold">
         O que mudou<span className="sr-only"> na linha {numero}, opcional</span>
       </label>
@@ -327,7 +327,7 @@ function Titulo({ descricao, ...propriedades }: PropriedadesDoTitulo) {
 
   const mensagem = mensagemDoCampo(linha, "TITULO");
   return (
-    <div className="grid gap-1 md:min-w-28">
+    <div className="grid gap-1 md:min-w-32">
       <Texto
         valor={semInverterDirecao(titulo)}
         aoConcluir={(novo) => despachar({ tipo: "CORRIGIDA", id: linha.id, campo: "TITULO", valor: novo })}
@@ -342,7 +342,8 @@ function Titulo({ descricao, ...propriedades }: PropriedadesDoTitulo) {
 }
 
 /** Das situações com mensagem: em telas amplas sobra espaço ao lado, e ela quebraria em muitas linhas curtas. */
-const COM_MENSAGEM = "md:w-34 amplo:w-64 2xl:w-96";
+const COM_MENSAGEM = "md:w-30 amplo:w-64 2xl:w-96";
+const BOTAO_DA_SITUACAO = "max-md:h-11 md:px-2 amplo:px-4";
 
 const TONS = {
   bom: "bg-status-publicado-bg text-status-publicado-fg",
@@ -419,7 +420,7 @@ function SituacaoDoPedido({ pedido, numero, despachar }: Omit<PropriedadesDaCelu
               currentTarget.closest<HTMLElement>("[data-recebido]")?.focus();
               despachar({ tipo: "PEDIDO_TENTADO_DE_NOVO", id });
             }}
-            className="max-md:h-11"
+            className={BOTAO_DA_SITUACAO}
           >
             Pedir de novo
           </Button>
@@ -496,7 +497,7 @@ export const CelulaDaSituacao = memo(function CelulaDaSituacao({
               passarFocoAoRemover(clique);
               despachar({ tipo: "TENTADA_DE_NOVO", id: linha.id });
             }}
-            className="max-md:h-11"
+            className={BOTAO_DA_SITUACAO}
           >
             Tentar de novo
           </Button>

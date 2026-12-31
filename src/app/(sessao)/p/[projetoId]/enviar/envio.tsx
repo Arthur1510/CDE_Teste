@@ -143,7 +143,7 @@ export function Envio({ projetoId, preparo }: { projetoId: string; preparo: Prep
         chave: "situacao",
         titulo: "Situação",
         fixaADireita: "md:right-24",
-        className: "md:pr-1",
+        className: "md:pr-1 md:pl-3",
         celula: (linha, posicao) => (
           <CelulaDaSituacao pedido={pedidoDaLinha({ pedidosDeAprovacao }, linha.id)} {...daLinha(linha, posicao)} />
         ),

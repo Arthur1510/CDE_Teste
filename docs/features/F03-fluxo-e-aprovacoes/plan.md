@@ -18,7 +18,7 @@
 - [x] **2c.** Publicar, decisões em lote e fila.
 - [x] **2d.** Consultas: ações, textos, situação, histórico e "quem passa a ver". Varredura por papel com pedidos nas quatro situações.
 - [x] **2e.** Casos de concorrência. Revisor de acesso isolado sobre o diff.
-- [ ] **Checkpoint:** C11 a C31 e C49. C27 a C29 só rodam no CI.
+- [x] **Checkpoint:** C11 a C31 e C49. C27 a C29 só rodam no CI.
 
 ### Estágio 3 — Telas do projetista
 - [x] **3a.** Enviar: a opção, o pedido por documento, as falhas e o aviso ao sair.
@@ -30,16 +30,16 @@
 - [x] **4b.** Aprovações: abas, mesa e decisão individual; as mesmas ações na página do documento.
 - [x] **4c.** Decisão em lote.
 - [x] `/revisar-frontend` e avaliador isolado sobre a Entrega A.
-- [ ] **Checkpoint:** C37 a C42, C45 em Aprovações, C48 e C50.
+- [x] **Checkpoint:** C37 a C42, C45 em Aprovações, C48 e C50.
 
 ### Publicação da Entrega A
-- [ ] Aplicar a migração na nuvem **antes** do merge, com autorização. A versão no ar precisa continuar funcionando com as colunas novas (C12).
+- [x] Aplicar a migração na nuvem **antes** do merge, com autorização. Aplicada em 2026-12-31. A versão no ar precisa continuar funcionando com as colunas novas (C12).
 - [ ] Depois do merge, não voltar o site a uma versão anterior à F03. Corrigir para a frente.
 
 ## Entrega B — Auditoria e o que espera por você
 
 ### Estágio 5 — Auditoria e Meus projetos
-- [ ] **5a.** `consultarAuditoria`, com filtros, páginas e a descrição de todos os tipos de evento.
-- [ ] **5b.** Tela Auditoria e o que espera por você em Meus projetos.
-- [ ] `/revisar-frontend` e avaliador isolado sobre a Entrega B.
+- [x] **5a.** `consultarAuditoria`, com filtros, páginas e a descrição de todos os tipos de evento.
+- [x] **5b.** Tela Auditoria e o que espera por você em Meus projetos.
+- [x] `/revisar-frontend` e avaliador isolado sobre a Entrega B.
 - [ ] **Checkpoint:** C43 a C48.

@@ -321,6 +321,12 @@ const DA_COORDENACAO: readonly TelaCapturada[] = [
       await expect(page.getByRole("status").filter({ hasText: "Carregando…" })).toBeVisible();
     },
   },
+  { nome: "auditoria", caminho: "auditoria", comMenuAberto: true },
+  { nome: "auditoria-aprovacoes", caminho: "auditoria?grupo=aprovacoes" },
+  {
+    nome: "auditoria-sem-resultado",
+    caminho: "auditoria?grupo=downloads",
+  },
 ];
 
 const DA_CONTA: readonly TelaCapturada[] = [
@@ -451,6 +457,7 @@ test.describe("situações, em 1440 px", () => {
 
   const enviar = (page: Page, botao: string) => page.getByRole("button", { name: botao, exact: true }).click();
   const SITUACOES: readonly (TelaCapturada & { readonly pessoa: string })[] = [
+    { nome: "projetos-projetista", pessoa: DO_HIDROSSANITARIO, caminho: "/projetos" },
     { nome: "projetos-administrador", pessoa: "Administrador geral", caminho: "/projetos" },
     {
       nome: "projetos-novo",

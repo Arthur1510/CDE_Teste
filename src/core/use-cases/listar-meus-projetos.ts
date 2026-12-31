@@ -1,13 +1,18 @@
 import { descreverPapel, type DescricaoDoPapel } from "@/core/domain/membro";
 import { podeCriarProjeto } from "@/core/domain/policies";
 import type { Projeto } from "@/core/domain/projeto";
+import { contarPendenciasDosProjetos, type PendenciaDoProjeto } from "./contar-pedidos";
 import { exigirUsuario, type Contexto } from "./contexto";
+
+export type { PendenciaDoProjeto } from "./contar-pedidos";
 
 export interface MeuProjeto {
   readonly projeto: Projeto;
   /** Nulo onde o administrador geral não é membro. */
   readonly papel: DescricaoDoPapel | null;
   readonly equipe: string | null;
+  /** O que espera pela pessoa neste projeto. Nulo quando nada espera ou quando o papel não tem fila nem devoluções. */
+  readonly pendencia: PendenciaDoProjeto | null;
 }
 
 export const listarMeusProjetos = (
@@ -16,12 +21,17 @@ export const listarMeusProjetos = (
   contexto.unitOfWork.run(async (repositorios) => {
     const usuario = await exigirUsuario(repositorios, contexto);
     const lista = await repositorios.projetos.listar(usuario.id, usuario.adminGeral ? "TODOS" : "VINCULADOS");
+    const pendencias = await contarPendenciasDosProjetos(
+      repositorios,
+      lista.map(({ projeto, membro }) => ({ projetoId: projeto.id, membro })),
+    );
     return {
       podeCriarProjeto: podeCriarProjeto(usuario),
       projetos: lista.map(({ projeto, membro, equipe }) => ({
         projeto,
         papel: membro && descreverPapel(membro.papel),
         equipe: equipe?.nome ?? null,
+        pendencia: pendencias.get(projeto.id) ?? null,
       })),
     };
   });

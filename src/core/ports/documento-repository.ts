@@ -160,6 +160,12 @@ export interface LeiturasSemEscopo {
   arquivoGravado(arquivoId: string): Promise<ArquivoDoDocumento | null>;
   /** Quantos esperam decisão. Uma contagem só, com o índice da fila: roda em toda página da coordenação. */
   pedidosPendentes(projetoId: string): Promise<number>;
+  /** Por `projetoId`, só os projetos com ao menos um pedido esperando decisão. */
+  pedidosPendentesPorProjeto(projetoIds: readonly string[]): Promise<ReadonlyMap<string, number>>;
+  /** Por `projetoId`, quantas revisões em `WIP` estão devolvidas nas disciplinas da equipe informada. */
+  devolvidasPorEquipe(
+    pares: readonly { readonly projetoId: string; readonly equipeId: string }[],
+  ): Promise<ReadonlyMap<string, number>>;
   /** Em bytes, de todos os projetos: os arquivos gravados e as reservas ainda válidas em `agora`. */
   espacoEmUso(agora: Date): Promise<number>;
 }

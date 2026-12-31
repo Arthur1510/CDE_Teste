@@ -4,7 +4,7 @@ import { DataTableComFalha } from "@/components/domain/DataTable";
 import { ListaComPainel } from "@/components/domain/ListaComPainel";
 import { TituloDaPagina } from "@/components/domain/TituloDaPagina";
 import { consultarPerfil } from "@/core/use-cases/consultar-perfil";
-import { listarMeusProjetos } from "@/core/use-cases/listar-meus-projetos";
+import { listarMeusProjetos, type PendenciaDoProjeto } from "@/core/use-cases/listar-meus-projetos";
 import { carregarPagina } from "../../_servidor/sessao";
 import { MolduraDaConta } from "../moldura";
 import { CartoesCarregando, MeusProjetos } from "./meus-projetos";
@@ -16,6 +16,21 @@ export const metadata: Metadata = { title: "Meus projetos · CDE" };
 const titulo = <TituloDaPagina>Meus projetos</TituloDaPagina>;
 const tituloDeQuemAdministra = <TituloDaPagina>Todos os projetos</TituloDaPagina>;
 
+function mostrarPendencia(projetoId: string, pendencia: PendenciaDoProjeto | null) {
+  if (!pendencia) return null;
+  const { quantidade } = pendencia;
+  if (pendencia.tipo === "PEDIDOS_PARA_DECIDIR") {
+    return {
+      rotulo: quantidade === 1 ? "1 pedido para decidir" : `${quantidade} pedidos para decidir`,
+      endereco: `/p/${projetoId}/aprovacoes`,
+    };
+  }
+  return {
+    rotulo: quantidade === 1 ? "1 devolvida para corrigir" : `${quantidade} devolvidas para corrigir`,
+    endereco: `/p/${projetoId}/documentos?pedido=devolvido`,
+  };
+}
+
 async function Lista({ email }: { email: string }) {
   const { projetos, podeCriarProjeto } = await carregarPagina(CAMINHO, listarMeusProjetos);
   return (
@@ -23,13 +38,14 @@ async function Lista({ email }: { email: string }) {
       titulo={podeCriarProjeto ? tituloDeQuemAdministra : titulo}
       email={email}
       novoProjeto={{ permitida: podeCriarProjeto, motivoDoBloqueio: null }}
-      projetos={projetos.map(({ projeto, papel, equipe }) => ({
+      projetos={projetos.map(({ projeto, papel, equipe, pendencia }) => ({
         id: projeto.id,
         codigo: projeto.codigo,
         nome: projeto.nome,
         papel: papel && [papel.nome, equipe].filter(Boolean).join(" · "),
         // Quem administra sem ser membro não tem Documentos.
         endereco: `/p/${projeto.id}/${papel ? "documentos" : "configuracoes/projeto"}`,
+        pendencia: mostrarPendencia(projeto.id, pendencia),
       }))}
     />
   );

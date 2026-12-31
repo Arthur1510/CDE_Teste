@@ -15,6 +15,7 @@ import {
   allowedActionsDoProjeto,
   exigirAbrirProjeto,
   exigirVerAprovacoes,
+  exigirVerAuditoria,
   exigirVerDocumentos,
   type AcaoDaEquipe,
   type AcaoDoConvite,
@@ -38,7 +39,7 @@ export interface ProjetoAberto {
   readonly allowedActions: AllowedActions<AcaoDoProjeto>;
 }
 
-type Tela = "DOCUMENTOS" | "APROVACOES" | AbaDeConfiguracoes;
+type Tela = "DOCUMENTOS" | "APROVACOES" | "AUDITORIA" | AbaDeConfiguracoes;
 
 /** Porta de entrada de toda rota `/p/[projetoId]`: tela fora do alcance é inexistente, e não negada. */
 export const abrirProjeto = (
@@ -50,6 +51,7 @@ export const abrirProjeto = (
     exigirAbrirProjeto(acesso);
     if (tela === "DOCUMENTOS") exigirVerDocumentos(acesso);
     else if (tela === "APROVACOES") exigirVerAprovacoes(acesso);
+    else if (tela === "AUDITORIA") exigirVerAuditoria(acesso);
     else if (tela) exigirAba(acesso, tela);
 
     return {

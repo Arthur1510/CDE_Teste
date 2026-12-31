@@ -59,6 +59,7 @@ import type {
 import type { Banco } from "../banco";
 import { escopoEmSql } from "../escopo-em-sql";
 import { idValido } from "../id-valido";
+import { disciplina as tabelaDeDisciplinas } from "../schema/f00-fundacao";
 import {
   arquivo as tabelaDeArquivos,
   documento as tabelaDeDocumentos,
@@ -333,6 +334,40 @@ class LeiturasSemEscopoNoBanco implements LeiturasSemEscopo {
       .from(tabelaDeSubmissoes)
       .where(and(eq(tabelaDeSubmissoes.projetoId, projetoId), ESTA_PENDENTE));
     return total;
+  }
+
+  async pedidosPendentesPorProjeto(projetoIds: readonly string[]): Promise<ReadonlyMap<string, number>> {
+    if (projetoIds.length === 0) return new Map();
+    const linhas = await this.banco
+      .select({ projetoId: tabelaDeSubmissoes.projetoId, total: count() })
+      .from(tabelaDeSubmissoes)
+      .where(and(inArray(tabelaDeSubmissoes.projetoId, [...projetoIds]), ESTA_PENDENTE))
+      .groupBy(tabelaDeSubmissoes.projetoId);
+    return new Map(linhas.map(({ projetoId, total }) => [projetoId, total]));
+  }
+
+  async devolvidasPorEquipe(
+    pares: readonly { readonly projetoId: string; readonly equipeId: string }[],
+  ): Promise<ReadonlyMap<string, number>> {
+    if (pares.length === 0) return new Map();
+    const linhas = await this.banco
+      .select({ projetoId: tabelaDeDocumentos.projetoId, total: count() })
+      .from(tabelaDeDocumentos)
+      .innerJoin(tabelaDeDisciplinas, eq(tabelaDeDisciplinas.id, tabelaDeDocumentos.disciplinaId))
+      .innerJoin(tabelaDeRevisoes, eq(tabelaDeRevisoes.documentoId, tabelaDeDocumentos.id))
+      .where(
+        and(
+          eq(tabelaDeRevisoes.estado, "WIP"),
+          or(
+            ...pares.map(({ projetoId, equipeId }) =>
+              and(eq(tabelaDeDocumentos.projetoId, projetoId), eq(tabelaDeDisciplinas.equipeId, equipeId)),
+            ),
+          ),
+          sql`${SITUACAO_DO_PEDIDO} = 'DEVOLVIDO'`,
+        ),
+      )
+      .groupBy(tabelaDeDocumentos.projetoId);
+    return new Map(linhas.map(({ projetoId, total }) => [projetoId, total]));
   }
 
   async espacoEmUso(agora: Date): Promise<number> {

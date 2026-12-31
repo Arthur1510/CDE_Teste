@@ -41,9 +41,9 @@
 - [x] **C24** `[integration]`: sem sessão, toda action e tela nova responde `NAO_AUTENTICADO` ou leva a Entrar. As actions estão na varredura da F00.
 - [x] **C25** `[integration]`: cada ação sem permissão é `NEGADO` para quem vê a revisão e `NAO_ENCONTRADO` para quem não a vê, igual a uma inexistente ou de outro projeto. Nada é gravado.
 - [x] **C26** `[integration]`: outra equipe, obra, leitor e quem tem liberação de `WIP` recebem a mesma resposta com pedido pendente, devolvido, cancelado ou sem pedido, em lista, filtro, árvore, contagem, busca, página, histórico e código da página.
-- [ ] **C27** `[concorrencia]`: duas decisões simultâneas sobre o mesmo pedido: uma vale, e a outra recebe `CONFLITO` com o nome de quem decidiu. Vale para duas aprovações, aprovar e devolver, e aprovar e cancelar.
-- [ ] **C28** `[concorrencia]`: pedir aprovação ao mesmo tempo que um envio do mesmo documento: ou o arquivo entra antes, e o pedido da versão antiga é recusado, ou o pedido vale, e o arquivo é recusado.
-- [ ] **C29** `[concorrencia]`: duas publicações simultâneas da mesma revisão terminam com uma só publicação e um só evento.
+- [x] **C27** `[concorrencia]`: duas decisões simultâneas sobre o mesmo pedido: uma vale, e a outra recebe `CONFLITO` com o nome de quem decidiu. Vale para duas aprovações, aprovar e devolver, e aprovar e cancelar.
+- [x] **C28** `[concorrencia]`: pedir aprovação ao mesmo tempo que um envio do mesmo documento: ou o arquivo entra antes, e o pedido da versão antiga é recusado, ou o pedido vale, e o arquivo é recusado.
+- [x] **C29** `[concorrencia]`: duas publicações simultâneas da mesma revisão terminam com uma só publicação e um só evento.
 - [x] **C30** `[integration]`: o texto do pedido só chega às outras equipes, à obra e ao leitor depois da aprovação; a anotação de cada arquivo (F02B), nunca. As ressalvas chegam a todos os que veem a revisão. O motivo da devolução só chega à equipe e à coordenação.
 - [x] **C31** `[integration]`: no histórico, pedido, cancelamento, devolução e arquivamento só aparecem à equipe e à coordenação; "compartilhou", a quem alcança `COMPARTILHADO` ali; "publicou", a todos os que veem a revisão. `allowedActions` só oferece o que o servidor aceitaria.
 
@@ -67,11 +67,11 @@
 - [x] **C50** `[e2e]`: com a `R01` compartilhada, a equipe envia a `R02`, que é devolvida, corrigida e aprovada. A outra equipe vê a `R01` até a aprovação e a `R02` depois dela. Na aba Publicar, a `R01` traz o aviso da `R02` na lista, na mesa e na confirmação.
 
 ### Auditoria e Meus projetos (Entrega B)
-- [ ] **C43** `[integration]`: a auditoria traz todos os tipos de evento do projeto, com quem, ação e alvo legíveis, também de pessoa que saiu e de equipe, disciplina ou subpasta excluída, e nenhum de outro projeto.
-- [ ] **C44** `[integration]`: filtros de pessoa, grupo e período se somam; o dia vira à meia-noite de Brasília; as páginas não repetem nem pulam eventos do mesmo instante.
-- [ ] **C45** `[integration]`: projetista, obra, leitor e administrador geral não membro recebem `NAO_ENCONTRADO` em Auditoria e Aprovações, e o menu deles não as mostra.
-- [ ] **C46** `[e2e]`: o coordenador filtra a auditoria, encontra a devolução com o motivo e a publicação com as ressalvas, e o endereço reproduz a tela.
-- [ ] **C47** `[e2e]`: Meus projetos mostra à coordenação os pedidos para decidir e ao projetista as devolvidas da sua equipe; o link abre a lista filtrada, com o mesmo total. Os demais não veem contagem.
+- [x] **C43** `[integration]`: a auditoria traz todos os tipos de evento do projeto, com quem, ação e alvo legíveis, também de pessoa que saiu e de equipe, disciplina ou subpasta excluída, e nenhum de outro projeto.
+- [x] **C44** `[integration]`: filtros de pessoa, grupo e período se somam; o dia vira à meia-noite de Brasília; as páginas não repetem nem pulam eventos do mesmo instante.
+- [x] **C45** `[integration]`: projetista, obra, leitor e administrador geral não membro recebem `NAO_ENCONTRADO` em Auditoria e Aprovações, e o menu deles não as mostra.
+- [x] **C46** `[e2e]`: o coordenador filtra a auditoria, encontra a devolução com o motivo e a publicação com as ressalvas, e o endereço reproduz a tela.
+- [x] **C47** `[e2e]`: Meus projetos mostra à coordenação os pedidos para decidir e ao projetista as devolvidas da sua equipe; o link abre a lista filtrada, com o mesmo total. Os demais não veem contagem.
 
 ## 5. Critérios Não-Funcionais
 

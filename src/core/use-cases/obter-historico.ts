@@ -64,8 +64,12 @@ type EventoDoDocumento = EventoDoHistorico<(typeof TIPOS_DOS_EVENTOS)[number]>;
 function filtroDosEventos({ revisoes }: DocumentoAberto, veVersoesInternas: boolean) {
   const daRevisao = new Set(revisoes.map(({ id }) => id));
   const daVersaoAtual = new Set(revisoes.flatMap(({ arquivos }) => arquivos.map(({ id }) => id)));
-  // Uma mudança anterior à primeira revisão visível contaria que o documento já existia antes dela.
-  const desde = Math.min(...revisoes.map(({ criadaEm }) => criadaEm.getTime()));
+  // Uma mudança anterior ao primeiro envio que a pessoa conhece contaria que houve outro antes dele.
+  const inicioDe = ({ criadaEm, arquivos }: DocumentoAberto["revisoes"][number]) =>
+    veVersoesInternas
+      ? criadaEm.getTime()
+      : Math.max(criadaEm.getTime(), Math.min(...arquivos.map(({ criadoEm }) => criadoEm.getTime())));
+  const desde = Math.min(...revisoes.map(inicioDe));
   return (evento: EventoDoDocumento): boolean => {
     if (evento.tipo === "DOCUMENTO_MOVIDO") return evento.ocorridoEm.getTime() >= desde;
     if (veVersoesInternas) return daRevisao.has(evento.depois.revisaoId);

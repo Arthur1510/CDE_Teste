@@ -9,7 +9,9 @@ import { confirmarEnvio } from "@/core/use-cases/confirmar-envio";
 import { abrirPrancha, emitirDownload } from "@/core/use-cases/emitir-download";
 import { alterarDisciplina } from "@/core/use-cases/gerenciar-disciplinas";
 import { listarDocumentos } from "@/core/use-cases/listar-documentos";
+import { moverDocumento } from "@/core/use-cases/mover-documento";
 import { obterHistorico } from "@/core/use-cases/obter-historico";
+import { criarSubpasta } from "@/core/use-cases/organizar-subpastas";
 import { retomarRevisao } from "@/core/use-cases/retomar-revisao";
 import { AGORA, codigoDoErro, diasDepois, type MontagemDeProjeto, type Pessoa } from "../apoio/cenario";
 import { arquivoCom, usarArmazenamento } from "../apoio/envio";
@@ -335,6 +337,17 @@ describe("retomar (C16)", () => {
     ]);
   });
 
+  it("um envio iniciado antes da retomada e confirmado depois não leva o título da que foi arquivada", async () => {
+    const { documentoId } = await mandar("R00.pdf");
+    await mandar("R01.pdf", { titulo: "Planta com escada nova" });
+    const daR02 = await preparar("R02.pdf");
+    await retomar(documentoId, "R00");
+    await confirmar(ana, daR02);
+    expect(await consultar("SELECT titulo, descricao FROM cde.revisao WHERE numero = 2")).toEqual([
+      { titulo: "Planta F001", descricao: null },
+    ]);
+  });
+
   it("sem nenhuma em WIP, só a retomada muda", async () => {
     const { documentoId } = await mandar("R00.pdf");
     await mudarEstado(documentoId, 0, "PUBLICADO");
@@ -516,6 +529,28 @@ describe("arquivadas e versões não dão sinal a quem não as vê (C18)", () =>
       "ARQUIVO_ENVIADO",
       "ARQUIVO_ENVIADO",
     ]);
+  });
+
+  it("uma mudança de pasta entre duas versões não aparece a quem só conhece o último envio", async () => {
+    await liberarWip();
+    const { documentoId } = await mandar("R00.pdf");
+    const lugar = { projetoId: ria.id, disciplinaId: ria.disciplinas.ARQ, fase: "EXECUTIVO", maeId: null } as const;
+    await criarSubpasta(ana.em(diasDepois(1)), { ...lugar, nome: "Plantas" });
+    const [{ id }] = await consultar("SELECT id FROM cde.pasta");
+    const mover = (destinoId: string | null, dia: number) =>
+      moverDocumento(ana.em(diasDepois(dia)), { projetoId: ria.id, documentoId, destinoId });
+    await mover(id as string, 2);
+    await mandar("R00.pdf", { agora: diasDepois(3) });
+    await mover(null, 4);
+    const fatos = async (pessoa: Pessoa) => (await historico(pessoa, documentoId)).eventos.map(({ tipo, quando }) => [tipo, quando]);
+    const depoisDoEnvio = [
+      ["DOCUMENTO_MOVIDO", diasDepois(4)],
+      ["ARQUIVO_ENVIADO", diasDepois(3)],
+    ];
+    expect(await fatos(liberado)).toEqual(depoisDoEnvio);
+    await mudarEstado(documentoId, 0, "PUBLICADO");
+    for (const [quem, pessoa] of Object.entries({ edu, obra, leitor })) expect(await fatos(pessoa), quem).toEqual(depoisDoEnvio);
+    expect(await fatos(ana)).toEqual([...depoisDoEnvio, ["DOCUMENTO_MOVIDO", diasDepois(2)], ["ARQUIVO_ENVIADO", AGORA]]);
   });
 
   it("a lista ordena pela data do último arquivo recebido, e não pela do primeiro", async () => {

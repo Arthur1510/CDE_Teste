@@ -59,6 +59,7 @@ Com uma revisão em `WIP`, quem envia escolhe: ajuste pequeno, com o mesmo selo,
 ### Data e nome do arquivo
 
 - A data de uma revisão, na lista, no painel e na página, é a do último arquivo recebido (ajuste de 2026-12-30). A do primeiro envio, ao lado do histórico, contaria a quem não vê versões que houve outra.
+- No histórico, quem não pode ver as versões só recebe mudanças de pasta posteriores ao primeiro envio que conhece.
 - Quem não pode ver as versões lê o nome oficial do arquivo, o mesmo do download. O nome original pode citar a revisão de que ele saiu, e só a equipe da disciplina e a coordenação o leem.
 
 ### Visibilidade

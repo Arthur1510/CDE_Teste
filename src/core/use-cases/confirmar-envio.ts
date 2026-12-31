@@ -164,8 +164,9 @@ interface EnvioConferido {
   readonly versaoDoPadrao: number;
   readonly documento: Documento;
   readonly destino: DestinoDoArquivo<Revisao>;
-  /** O título a manter. Nulo se este arquivo trouxe o seu ou se não há outro. */
-  readonly tituloMantido: string | null;
+  readonly titulo: string;
+  /** A deste arquivo ou, sem ela, a que a revisão mantém. */
+  readonly descricao: string | null;
 }
 
 async function conferirDeNovo(
@@ -199,7 +200,7 @@ async function conferirDeNovo(
   // De novo, com o documento travado: outro envio pode ter mudado as revisões durante a espera.
   const lidas = await documentos.semEscopo.revisoes(documento.id);
   const revisoes = lidas.map(({ revisao, arquivos }) => ({ ...revisao, arquivos }));
-  conferirEnvio(envio, { ...conferencia, documentos: [{ fase, chavePrancha, revisoes }] });
+  const { titulo } = conferirEnvio(envio, { ...conferencia, documentos: [{ fase, chavePrancha, revisoes }] });
   const { naWip, versao, aArquivar } = destinoDoArquivo(revisoes, envio.numero, envio.formato);
   // Só dentro da revisão: em uma nova, o formato que não mudou precisa ir junto, porque ela não herda nada.
   if (naWip) conferirArquivoDiferente(naWip, naWip.arquivos, envio);
@@ -209,7 +210,8 @@ async function conferirDeNovo(
     versaoDoPadrao,
     documento,
     destino: { naWip: semArquivos(naWip), versao, aArquivar: semArquivos(aArquivar) },
-    tituloMantido: envio.descricao === null ? descricaoAnterior(revisoes) : null,
+    titulo,
+    descricao: envio.descricao ?? descricaoAnterior(revisoes),
   };
 }
 
@@ -217,10 +219,10 @@ async function gravarArquivo(
   repositorios: Repositorios,
   { agora }: ContextoDeArquivos,
   envio: Envio,
-  { versaoDoPadrao, documento, destino: { naWip, versao, aArquivar }, tituloMantido }: EnvioConferido,
+  { versaoDoPadrao, documento, destino: { naWip, versao, aArquivar }, titulo, descricao }: EnvioConferido,
 ): Promise<ArquivoDoDocumento> {
   const { documentos } = repositorios;
-  const { codigo, numero, descricao, titulo, formato, tamanho, sha256, nomeOriginal, oQueMudou, autorId } = envio;
+  const { codigo, numero, formato, tamanho, sha256, nomeOriginal, oQueMudou, autorId } = envio;
   const nova = {
     id: crypto.randomUUID(),
     documentoId: documento.id,
@@ -234,8 +236,8 @@ async function gravarArquivo(
     versaoAtual: versao,
     versaoDoPadrao,
     codigo,
-    descricao: descricao ?? tituloMantido,
-    titulo: tituloMantido ?? titulo,
+    descricao,
+    titulo,
   };
   const arquivo: Arquivo = {
     id: crypto.randomUUID(),

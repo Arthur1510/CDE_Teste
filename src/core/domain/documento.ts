@@ -239,8 +239,10 @@ export const wipMaisNovo = <T extends NumeroEEstado>(visiveis: readonly T[], exi
 
 export type Vigencia = "VIGENTE" | "SUBSTITUIDA";
 
-/** Nula para o WIP, que não tem selo. */
+/** Nula para o WIP e para a arquivada mais nova que a vigente, que saiu do WIP sem circular: nada a substituiu. */
 export function vigenciaDaRevisao(revisao: NumeroEEstado, visiveis: readonly NumeroEEstado[]): Vigencia | null {
   if (revisao.estado === "WIP") return null;
-  return revisaoVigente(visiveis)?.numero === revisao.numero ? "VIGENTE" : "SUBSTITUIDA";
+  const vigente = revisaoVigente(visiveis);
+  if (vigente && revisao.numero > vigente.numero) return null;
+  return vigente?.numero === revisao.numero ? "VIGENTE" : "SUBSTITUIDA";
 }

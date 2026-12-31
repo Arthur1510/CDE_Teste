@@ -316,4 +316,10 @@ describe("revisão vigente e exibida (C12)", () => {
     expect(vigenciaDaRevisao(R02_EM_WIP, TODAS)).toBeNull();
     expect(vigenciaDaRevisao(R02_EM_WIP, [R02_EM_WIP])).toBeNull();
   });
+
+  it("uma arquivada mais nova que a vigente não foi substituída por ela: não tem selo (F02B)", () => {
+    const [vigente, retomada, arquivada] = [rev(1, "COMPARTILHADO"), rev(2, "WIP"), rev(3, "ARQUIVADO")];
+    const todas = [arquivada, retomada, vigente, rev(0, "ARQUIVADO")];
+    expect(todas.map((uma) => vigenciaDaRevisao(uma, todas))).toEqual([null, null, "VIGENTE", "SUBSTITUIDA"]);
+  });
 });

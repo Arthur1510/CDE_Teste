@@ -557,9 +557,10 @@ export function novoEnvio(
 
 /**
  * Confere de novo, com a configuração de agora, o que foi aceito ao iniciar. O que vale para o projeto inteiro vem do
- * padrão atual: se isso mudou, o código também muda, e a cópia já feita teria o nome antigo.
+ * padrão atual: se isso mudou, o código também muda, e a cópia já feita teria o nome antigo. O título é o de agora: o do
+ * início pode ser o de uma revisão arquivada desde então.
  */
-export function conferirEnvio(envio: Envio, contexto: ContextoDaConferencia): void {
+export function conferirEnvio(envio: Envio, contexto: ContextoDaConferencia): { readonly titulo: string } {
   const { definicao, codigoDaObra } = contexto;
   const prancha = lerChaveDaPrancha(envio.chavePrancha);
   const valorDe = (campo: CampoDoPadrao): string => {
@@ -585,7 +586,7 @@ export function conferirEnvio(envio: Envio, contexto: ContextoDaConferencia): vo
         return envio.descricao ?? "";
     }
   };
-  const { problemas, documento, disciplinaId } = conferirLinha(
+  const { problemas, documento, disciplinaId, titulo } = conferirLinha(
     {
       nome: `arquivo.${descreverFormato(envio.formato).extensao}`,
       tamanho: envio.tamanho,
@@ -602,4 +603,5 @@ export function conferirEnvio(envio: Envio, contexto: ContextoDaConferencia): vo
   if (!mesmaIdentidade) {
     throw conflito("O padrão de nomes do projeto mudou durante o envio. Confira o nome do arquivo e envie de novo.");
   }
+  return { titulo: titulo ?? envio.titulo };
 }

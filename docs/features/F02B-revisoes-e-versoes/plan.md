@@ -21,6 +21,6 @@
 - [x] **Checkpoint:** C21 a C27 e C30.
 
 ## Estágio 4 — Publicação
-- [ ] Aplicar a migração na nuvem **antes** do merge, com autorização. A versão publicada continua funcionando com as colunas novas.
+- [x] Aplicar a migração na nuvem **antes** do merge, com autorização. Aplicada em 2026-12-31. A versão publicada continua funcionando com as colunas novas.
 - [ ] Não voltar o site a uma versão anterior à F02B depois do primeiro uso: a regra antiga mostraria a todas as equipes as arquivadas que nunca saíram do WIP. Corrigir para a frente.
 - [x] Na F02, trocar os critérios substituídos por um ponteiro para este contract.

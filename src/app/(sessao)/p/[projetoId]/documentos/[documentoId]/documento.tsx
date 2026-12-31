@@ -1,17 +1,17 @@
 "use client";
 
 import { cn } from "cn";
-import { Check, ChevronDown, ChevronLeft } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, MoreHorizontal, PanelRightClose, PanelRightOpen } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { useState } from "react";
+import { ActionBar } from "@/components/domain/ActionBar";
 import { Cartao, SUPERFICIE, TituloDoCartao } from "@/components/domain/Cartao";
 import { CodigoDocumento } from "@/components/domain/CodigoDocumento";
 import { FasesDaPrancha } from "@/components/domain/FasesDaPrancha";
 import { PranchaViewer, SemPrancha } from "@/components/domain/PranchaViewer";
-import { ActionBar } from "@/components/domain/ActionBar";
-import { RessalvaAviso } from "@/components/domain/RessalvaAviso";
+import { FaixaDeRessalvas, RessalvaAviso } from "@/components/domain/RessalvaAviso";
 import { EtiquetaDeDevolvida, RevisionStatusBadge } from "@/components/domain/RevisionStatusBadge";
-import { TituloDaPagina } from "@/components/domain/TituloDaPagina";
 import { VigenciaBadge } from "@/components/domain/VigenciaBadge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -43,6 +43,8 @@ function useAba() {
 const LINK_DO_AVISO =
   "inline-flex items-center rounded-sm font-semibold text-primary outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring max-md:min-h-11";
 
+const BOTAO_NEUTRO = "border border-border bg-card text-foreground hover:bg-surface";
+
 /** Um menu, e não um `select`: nele, passar pelas opções com as setas já abriria cada revisão. */
 const TrocarRevisao = ({ rxx, versaoAnterior, revisoes }: Pick<TelaDoDocumento, "rxx" | "versaoAnterior" | "revisoes">) => (
   <DropdownMenu>
@@ -51,7 +53,7 @@ const TrocarRevisao = ({ rxx, versaoAnterior, revisoes }: Pick<TelaDoDocumento, 
         <Button
           variant="outline"
           aria-label={`Revisão ${rxx}${versaoAnterior ? `, ${versaoAnterior.nome}` : ""}. Trocar`}
-          className="font-mono max-md:h-11"
+          className="font-mono max-md:h-11 md:h-9 md:px-3"
         />
       }
     >
@@ -110,61 +112,128 @@ const Historico = ({ eventos, acessos }: Pick<TelaDoDocumento, "eventos" | "aces
 
 export function Documento({ projetoId, tela }: { projetoId: string; tela: TelaDoDocumento }) {
   const [aba, mudarAba] = useAba();
+  const [painelRecolhido, setPainelRecolhido] = useState(false);
   const { codigo, titulo, rxx, versaoAnterior, estado, pedido, fluxo, vigencia, atual, pdf, arquivos, revisoes } = tela;
   const { acoes, aberta, fechar } = useAcoesDoFluxo(fluxo);
   const decidir = useDecidir({ projetoId, decisao: fluxo.decidir });
   const comFormulario = aberta !== null || decidir.formulario !== null;
+  const painelOculto = painelRecolhido && !comFormulario;
   const naMesmaAba = (endereco: string) => comAba(endereco, aba);
-  const fases = <FasesDaPrancha fases={tela.fases} enderecoDasFases={tela.enderecoDasFases} />;
+  const acoesDoCabecalho = [...decidir.acoes, ...acoes].map((acao) =>
+    acao.abreFormulario
+      ? {
+          ...acao,
+          aoAcionar: () => {
+            setPainelRecolhido(false);
+            acao.aoAcionar();
+          },
+        }
+      : acao,
+  );
+  const controlesFinais = (
+    <>
+      {tela.enderecoDeMover && (
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Mais ações"
+                title="Mais ações"
+                className={cn(BOTAO_NEUTRO, "size-9 max-md:size-11")}
+              />
+            }
+          >
+            <MoreHorizontal aria-hidden />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-44">
+            <DropdownMenuItem
+              className="min-h-11 px-3 md:min-h-10"
+              render={<Link href={tela.enderecoDeMover} prefetch={false} />}
+            >
+              Mover
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label={painelOculto ? "Mostrar painel" : "Recolher painel"}
+        title={painelOculto ? "Mostrar painel" : "Recolher painel"}
+        onClick={() => setPainelRecolhido((anterior) => !anterior)}
+        className={cn(BOTAO_NEUTRO, "hidden size-9 lg:inline-flex")}
+      >
+        {painelOculto ? <PanelRightOpen aria-hidden /> : <PanelRightClose aria-hidden />}
+      </Button>
+    </>
+  );
   // Em telas estreitas, a prancha dá lugar ao formulário, que fica abaixo dela.
   const daEsquerda = cn("shrink-0 lg:min-h-0 lg:flex-1 lg:shrink", comFormulario && "max-lg:hidden");
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto px-4 py-4 md:px-6 md:pb-6 lg:overflow-hidden">
-      <Cartao className="grid shrink-0 gap-3 md:py-4">
+    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto px-4 py-3 md:px-6 lg:overflow-hidden">
+      <div className={cn(SUPERFICIE, "shrink-0 overflow-hidden")}>
+        {fluxo.ressalvas && <FaixaDeRessalvas key={rxx} texto={fluxo.ressalvas} />}
         {/* Pelo alto: o motivo de um bloqueio, abaixo dos botões, tiraria o seletor da linha deles. */}
-        <div className="flex flex-wrap items-start gap-x-6 gap-y-3">
-          <div className="flex min-w-0 flex-1 basis-60 items-start gap-2">
+        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-3 py-1.5 md:min-h-14 md:px-4">
+          <div className="flex min-w-0 flex-1 basis-56 items-center gap-1.5">
             <Link
               href={tela.enderecoDaPasta}
               aria-label="Voltar para a pasta"
               title="Voltar para a pasta"
-              className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "-ml-2 max-md:size-11")}
+              className={cn(buttonVariants({ variant: "ghost", size: "icon-sm" }), "-ml-1 shrink-0 max-md:size-11")}
             >
               <ChevronLeft aria-hidden className="size-5" />
             </Link>
             <div className="min-w-0 flex-1">
-              <CodigoDocumento codigo={codigo} copiavel />
-              <TituloDaPagina>
+              <div className="flex min-w-0 items-center gap-1.5">
+                <CodigoDocumento codigo={codigo} copiavel compacto />
+                <span aria-hidden className="text-border max-md:hidden">
+                  ·
+                </span>
+                <div className="shrink-0 max-md:hidden">
+                  <FasesDaPrancha compacto fases={tela.fases} enderecoDasFases={tela.enderecoDasFases} />
+                </div>
+              </div>
+              <h1
+                tabIndex={-1}
+                data-foco-reserva
+                className="text-lg leading-snug font-bold outline-none md:truncate md:text-base md:leading-5"
+              >
                 <bdi className="wrap-anywhere">{titulo}</bdi>
-              </TituloDaPagina>
+              </h1>
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 md:min-h-10">
-            <TrocarRevisao
-              rxx={rxx}
-              versaoAnterior={versaoAnterior}
-              revisoes={revisoes.map((revisao) => ({ ...revisao, endereco: naMesmaAba(revisao.endereco) }))}
-            />
-            <RevisionStatusBadge estado={estado} pendente={pedido === "PENDENTE"} />
-            {pedido === "DEVOLVIDO" && <EtiquetaDeDevolvida />}
-            {vigencia && <VigenciaBadge vigencia={vigencia} atual={atual} />}
-          </div>
-          {fluxo.ressalvas && <RessalvaAviso texto={fluxo.ressalvas} className="basis-full" />}
-          {(pdf || tela.enderecoDeMover || acoes.length + decidir.acoes.length > 0 || decidir.falha) && (
+          <div className="flex flex-wrap items-start gap-x-2.5 gap-y-2 md:pt-1">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+              <TrocarRevisao
+                rxx={rxx}
+                versaoAnterior={versaoAnterior}
+                revisoes={revisoes.map((revisao) => ({ ...revisao, endereco: naMesmaAba(revisao.endereco) }))}
+              />
+              <RevisionStatusBadge estado={estado} pendente={pedido === "PENDENTE"} />
+              {pedido === "DEVOLVIDO" && <EtiquetaDeDevolvida />}
+              {fluxo.ressalvas && <RessalvaAviso />}
+              {vigencia && <VigenciaBadge vigencia={vigencia} atual={atual} />}
+            </div>
+            <span aria-hidden className="mt-2 hidden h-5 w-px bg-divider xl:block" />
             <div className="flex flex-wrap items-start gap-2">
-              {pdf && <Baixar projetoId={projetoId} arquivos={arquivos} />}
-              {tela.enderecoDeMover && (
-                <Link href={tela.enderecoDeMover} prefetch={false} className={cn(buttonVariants({ variant: "outline" }), "max-md:h-11")}>
-                  Mover
-                </Link>
-              )}
+              {pdf && <Baixar projetoId={projetoId} arquivos={arquivos} unificado compacto />}
               {/* Por último: o motivo de um bloqueio alarga a barra e afastaria o que viesse depois. */}
-              <ActionBar acoes={[...decidir.acoes, ...acoes]} ocupada={decidir.ocupada} falha={decidir.falha} motivoSobOBotao />
+              <ActionBar
+                acoes={acoesDoCabecalho}
+                ocupada={decidir.ocupada}
+                falha={decidir.falha}
+                motivoSobOBotao
+                compacto
+                depois={controlesFinais}
+              />
             </div>
-          )}
+          </div>
         </div>
         {versaoAnterior && (
-          <p className="flex flex-wrap items-center gap-x-3 rounded-lg bg-selected px-3 py-2 max-md:py-0.5">
+          <p className="flex flex-wrap items-center gap-x-3 border-t border-divider bg-selected px-4 py-1.5 text-xs max-md:py-0.5">
             <span className="max-md:pt-2">
               Você está vendo a {versaoAnterior.nome} da {rxx}, que não é a atual.
             </span>
@@ -173,14 +242,20 @@ export function Documento({ projetoId, tela }: { projetoId: string; tela: TelaDo
             </Link>
           </p>
         )}
-        <div className="border-t border-divider pt-3 max-md:hidden">{fases}</div>
-      </Cartao>
-      <div className="flex flex-col gap-4 lg:min-h-0 lg:flex-1 lg:flex-row">
+      </div>
+      <div className="flex flex-col gap-3 lg:min-h-0 lg:flex-1 lg:flex-row">
         {pdf ? (
           <PranchaViewer
             key={pdf.id}
             pedirEndereco={() => pedirEndereco(projetoId, pdf.id)}
             baixar={<Baixar projetoId={projetoId} arquivos={[pdf]} />}
+            cabecalhoTelaCheia={
+              <>
+                <CodigoDocumento codigo={codigo} />
+                <span className="font-mono text-xs font-semibold">{rxx}</span>
+                {fluxo.ressalvas && <RessalvaAviso />}
+              </>
+            }
             className={daEsquerda}
           />
         ) : (
@@ -193,16 +268,20 @@ export function Documento({ projetoId, tela }: { projetoId: string; tela: TelaDo
         {/* No celular, em cima, as fases tirariam a prancha da primeira tela. */}
         <Cartao className="grid shrink-0 gap-1 pb-2 md:hidden">
           <TituloDoCartao>Fases desta prancha</TituloDoCartao>
-          {fases}
+          <FasesDaPrancha fases={tela.fases} enderecoDasFases={tela.enderecoDasFases} />
         </Cartao>
+        {decidir.dialogo}
         <aside
           aria-label="Revisões e histórico"
-          className={cn(SUPERFICIE, "shrink-0 p-(--lado) [--lado:--spacing(4)] md:[--lado:--spacing(5)] lg:max-h-full lg:w-90 lg:self-start lg:overflow-auto amplo:w-105")}
+          className={cn(
+            SUPERFICIE,
+            "shrink-0 p-(--lado) [--lado:--spacing(4)] md:[--lado:--spacing(5)] lg:max-h-full lg:w-90 lg:self-start lg:overflow-auto amplo:w-105",
+            painelOculto && "lg:hidden",
+          )}
         >
           <div className="grid gap-4 pb-4 empty:hidden">
             <SituacaoDoFluxo projetoId={projetoId} documentoId={tela.documentoId} fluxo={fluxo} />
             {decidir.formulario}
-            {decidir.dialogo}
             <FormularioDoFluxo
               projetoId={projetoId}
               documentoId={tela.documentoId}

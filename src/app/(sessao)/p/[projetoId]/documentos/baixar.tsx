@@ -1,6 +1,7 @@
 "use client";
 
-import { Download } from "lucide-react";
+import { cn } from "cn";
+import { ChevronDown, Download } from "lucide-react";
 import { useRef, useState, useTransition, type MouseEvent } from "react";
 import type { ArquivoParaBaixar, PedidoDeDownload } from "@/components/domain/HistoricoRevisoes";
 import { Button } from "@/components/ui/button";
@@ -58,8 +59,53 @@ const Falha = ({ erro }: { erro: string | null }) =>
     </p>
   );
 
-export function Baixar({ projetoId, arquivos }: { projetoId: string; arquivos: readonly ArquivoParaBaixar[] }) {
+export function Baixar({
+  projetoId,
+  arquivos,
+  unificado = false,
+  compacto = false,
+}: {
+  projetoId: string;
+  arquivos: readonly ArquivoParaBaixar[];
+  /** Um só botão com menu quando houver mais de um formato (barra compacta da página do documento). */
+  unificado?: boolean;
+  compacto?: boolean;
+}) {
   const { baixar, pendente, erro } = useBaixar(projetoId);
+  const estiloBotao = cn("data-disabled:opacity-50 max-md:h-11", compacto && "md:h-9 md:px-3");
+
+  if (unificado && arquivos.length > 0) {
+    const [primeiro, ...outros] = arquivos;
+    return (
+      <div className="grid gap-2">
+        {outros.length === 0 ? (
+          <Button variant="outline" disabled={pendente} focusableWhenDisabled onClick={baixar(primeiro.id)} className={estiloBotao}>
+            <Download aria-hidden />
+            {`Baixar ${primeiro.formato}`}
+          </Button>
+        ) : (
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={<Button variant="outline" disabled={pendente} focusableWhenDisabled className={estiloBotao} />}
+            >
+              <Download aria-hidden />
+              Baixar
+              <ChevronDown aria-hidden />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-44">
+              {arquivos.map(({ id, formato }) => (
+                <DropdownMenuItem key={id} className="min-h-11 px-3 md:min-h-10" onClick={baixar(id)}>
+                  {`Baixar ${formato}`}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+        <Falha erro={erro} />
+      </div>
+    );
+  }
+
   return (
     <div className="grid gap-2">
       <div className="flex flex-wrap gap-2">
@@ -70,7 +116,7 @@ export function Baixar({ projetoId, arquivos }: { projetoId: string; arquivos: r
             disabled={pendente}
             focusableWhenDisabled
             onClick={baixar(id)}
-            className="data-disabled:opacity-50 max-md:h-11"
+            className={estiloBotao}
           >
             <Download aria-hidden />
             {`Baixar ${formato}`}

@@ -95,7 +95,13 @@ export function useDecidir({
   const acoes: AcaoDaBarra[] = decisao
     ? [
         { rotulo: "Aprovar", estado: decisao.acoes.aprovar, tipo: principal, aoAcionar: aprovar(decisao) },
-        { rotulo: "Devolver", estado: decisao.acoes.devolver, tipo: "DESTRUTIVA", aoAcionar: abrir("DEVOLVER", decisao) },
+        {
+          rotulo: "Devolver",
+          estado: decisao.acoes.devolver,
+          tipo: "DESTRUTIVA",
+          abreFormulario: true,
+          aoAcionar: abrir("DEVOLVER", decisao),
+        },
         {
           rotulo: "Publicar",
           estado: decisao.acoes.publicar,
@@ -105,7 +111,12 @@ export function useDecidir({
             setPublicando({ alvo: decisao, ressalvas: null });
           },
         },
-        { rotulo: "Publicar com ressalvas", estado: decisao.acoes.publicar, aoAcionar: abrir("RESSALVAS", decisao) },
+        {
+          rotulo: "Publicar com ressalvas",
+          estado: decisao.acoes.publicar,
+          abreFormulario: true,
+          aoAcionar: abrir("RESSALVAS", decisao),
+        },
       ]
     : [];
 

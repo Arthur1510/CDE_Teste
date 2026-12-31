@@ -262,6 +262,7 @@ test("só com o teclado, a coordenação libera o WIP a outra equipe e o tira; q
   await expect(instalador.getByRole("heading", { level: 1 })).toBeVisible();
   await expect(instalador.getByRole("main")).toContainText(naPasta);
   await expect(instalador.getByRole("link", { name: "Mover" })).toHaveCount(0);
+  await expect(instalador.getByRole("button", { name: "Mais ações" })).toHaveCount(0);
   expect(await html(leitor, em("documentos"))).not.toMatch(/PL-F00|Plantas/);
 
   // Pela página do documento, que leva ao formulário na pasta em que ele está.
@@ -270,7 +271,9 @@ test("só com o teclado, a coordenação libera o WIP a outra equipe e o tira; q
     return idDoDocumento(projetista, solto);
   })();
   await projetista.goto(em(`documentos/${soltoId}`));
-  await acionarPeloTeclado(projetista, projetista.getByRole("link", { name: "Mover" }));
+  await acionarPeloTeclado(projetista, projetista.getByRole("button", { name: "Mais ações" }));
+  await expect(projetista.getByRole("menuitem", { name: "Mover" })).toBeFocused();
+  await projetista.keyboard.press("Enter");
   await escolherPeloTeclado(projetista, projetista.getByLabel("Novo lugar"), "Plantas");
   await acionarPeloTeclado(projetista, projetista.getByRole("complementary").getByRole("button", { name: "Mover", exact: true }));
   await expect(projetista.getByRole("heading", { name: "Movido para Plantas" })).toBeFocused();

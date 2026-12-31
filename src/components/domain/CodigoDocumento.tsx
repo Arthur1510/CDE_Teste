@@ -19,10 +19,12 @@ async function copiar(codigo: string) {
 export function CodigoDocumento({
   codigo,
   copiavel,
+  compacto = false,
   className,
 }: {
   codigo: string;
   copiavel?: boolean;
+  compacto?: boolean;
   className?: string;
 }) {
   const texto = (
@@ -36,10 +38,10 @@ export function CodigoDocumento({
       {texto}
       <Button
         variant="ghost"
-        size="icon-sm"
+        size={compacto ? "icon-xs" : "icon-sm"}
         aria-label="Copiar código"
         onClick={() => void copiar(codigo)}
-        className="text-primary max-md:size-11"
+        className={cn("shrink-0 text-primary max-md:size-11", compacto && "max-md:[&_svg]:size-4")}
       >
         <Copy />
       </Button>

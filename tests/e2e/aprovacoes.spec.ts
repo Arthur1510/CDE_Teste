@@ -1020,3 +1020,21 @@ test("o resumo do lote só fala em Arquivado como consequência de aprovar, e os
     await expect(botao(formulario, "Voltar"), `${width} px`).toBeInViewport({ ratio: 1 });
   }
 });
+
+test("na mesa de aprovações, Esc sai da tela cheia da prancha sem fechar a mesa e devolve o foco ao botão", async ({ page }) => {
+  await entrarComo(page, "Coordenador");
+  const id = await abrirDaLista(page, PROJETO_SEMEADO);
+  await page.goto(`/p/${id}/aprovacoes`);
+  await abrirItem(page, "RIA-EST-EX-PL-F001");
+  const aberta = mesa(page, "Formas do térreo, R01");
+  await esperarDesenho(page);
+
+  await aberta.getByRole("button", { name: "Tela cheia" }).click();
+  await expect(aberta.getByRole("button", { name: "Sair da tela cheia" })).toBeVisible();
+  await expect(visualizador(page)).toContainText("RIA-EST-EX-PL-F001");
+  await expect(visualizador(page)).toContainText("R01");
+
+  await page.keyboard.press("Escape");
+  await expect(aberta).toBeVisible();
+  await expect(aberta.getByRole("button", { name: "Tela cheia" })).toBeFocused();
+});

@@ -5,6 +5,11 @@ const contornos = (alvo: Locator) =>
     const { boxShadow, outlineStyle, outlineWidth } = getComputedStyle(elemento);
     return { boxShadow, contorno: outlineStyle === "none" ? "none" : `${outlineStyle} ${outlineWidth}` };
   });
+/** O contorno some aos poucos: medido no meio da transição, o "sem foco" ainda seria o de quem o tem. */
+const esperarTransicao = (alvo: Locator) =>
+  alvo.evaluate(async (elemento) => {
+    await Promise.allSettled(elemento.getAnimations().map(({ finished }) => finished));
+  });
 const comFoco = (alvo: Locator) => alvo.evaluate((elemento) => elemento === document.activeElement);
 
 /** Passado o último controle, o Tab sai da página e não volta: o que ficou para trás se alcança com Shift+Tab. */
@@ -19,6 +24,7 @@ export async function irComTab(page: Page, alvo: Locator) {
   await expect(alvo).toBeEnabled();
   // Quem já está nele sai antes, para que haja com o que comparar.
   if (await comFoco(alvo)) await page.keyboard.press("Tab");
+  await esperarTransicao(alvo);
   const semFoco = await contornos(alvo);
   const sentidos = (await ficouParaTras(alvo)) ? ["Shift+Tab", "Tab"] : ["Tab", "Shift+Tab"];
   for (const tecla of sentidos) {

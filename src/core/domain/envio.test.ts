@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Disciplina } from "./disciplina";
-import type { EstadoDaRevisao } from "./documento";
+import type { EstadoDaRevisao, PedidoDaRevisao } from "./documento";
 import {
   chaveDefinitiva,
   chaveDoPendente,
@@ -80,7 +80,14 @@ const existente = (
     fase: documento!.fase,
     chavePrancha: chaveDaPrancha(documento!),
     revisoes: revisoes.map(
-      ([numero, estado, descricao = null]): RevisaoNaConferencia => ({ numero, estado, descricao, versaoAtual: 1, arquivos: [] }),
+      ([numero, estado, descricao = null]): RevisaoNaConferencia => ({
+        numero,
+        estado,
+        descricao,
+        versaoAtual: 1,
+        arquivos: [],
+        submissoes: [],
+      }),
     ),
   };
 };
@@ -96,6 +103,20 @@ const comVersao = (
   revisoes: documento.revisoes.map((revisao) =>
     revisao.numero === numero
       ? { ...revisao, versaoAtual, arquivos: formatos.map((formato) => ({ formato, versaoInterna: versaoAtual })) }
+      : revisao,
+  ),
+});
+
+/** Com pedidos da versão atual daquela revisão. */
+const comPedidos = (
+  documento: ReturnType<typeof existente>,
+  numero: number,
+  ...situacoes: PedidoDaRevisao["situacao"][]
+): ReturnType<typeof existente> => ({
+  ...documento,
+  revisoes: documento.revisoes.map((revisao) =>
+    revisao.numero === numero
+      ? { ...revisao, submissoes: situacoes.map((situacao) => ({ situacao, versao: revisao.versaoAtual })) }
       : revisao,
   ),
 });
@@ -191,6 +212,58 @@ describe("nova versão ou nova revisão (F02B, C05)", () => {
     const conferida = conferirLinha(linha(alheio), contexto({ documentos }));
     expect(conferida).toMatchObject({ opcoesDeRevisao: null, revisaoEsperada: null });
     expect(camposComProblema(conferida)).toEqual(["DISCIPLINA"]);
+  });
+});
+
+describe("documento com pedido de aprovação (F03, C06 e C07)", () => {
+  const emWip = comVersao(existente(NOME, [[0, "PUBLICADO"], [1, "WIP"]]), 1, 1, "PDF");
+  const congelado = comPedidos(emWip, 1, "DEVOLVIDA", "PENDENTE");
+  const MOTIVO = "A R01 espera a decisão da coordenação. Cancele o pedido para enviar outro arquivo.";
+  const conferir = (final: string, documento: typeof emWip) =>
+    conferirLinha(linha(`RIA-ARQ-EX-PL-F001-${final}`), contexto({ documentos: [documento] }));
+
+  it.each(["R01.pdf", "R01.dwg", "R02.pdf", "R02.ifc", "R07.pdf"])("pendente, recusa o arquivo inteiro: %s", (final) => {
+    const conferida = conferir(final, congelado);
+    expect(problemas(conferida)).toEqual({ NOME: MOTIVO });
+    expect(conferida).toMatchObject({ opcoesDeRevisao: [], revisaoEsperada: null });
+  });
+
+  it("o motivo aparece junto dos outros problemas da linha, e antes deles", () => {
+    expect(camposComProblema(conferir("final.exe", congelado))).toEqual(["NOME", "REVISAO", "FORMATO"]);
+  });
+
+  it("aprovado, devolvido ou cancelado, não congela", () => {
+    for (const situacao of ["APROVADA", "DEVOLVIDA", "CANCELADA"] as const) {
+      expect(conferir("R01.pdf", comPedidos(emWip, 1, situacao)).problemas, situacao).toEqual([]);
+      expect(conferir("R02.pdf", comPedidos(emWip, 1, situacao)).problemas, situacao).toEqual([]);
+    }
+  });
+
+  it("outra prancha do mesmo lote segue sem problema", () => {
+    const documentos = [congelado];
+    const lote = conferirLote([linha("RIA-ARQ-EX-PL-F001-R01.pdf"), linha("RIA-ARQ-EX-PL-F002-R00.pdf")], contexto({ documentos }));
+    expect(lote.map(camposComProblema)).toEqual([["NOME"], []]);
+  });
+
+  it("para disciplina de outra equipe ou sem equipe, a resposta é a mesma com e sem pedido", () => {
+    for (const disciplinaAlheia of ["EST", "HID"]) {
+      for (const revisao of ["R01.pdf", "R01.dwg", "R02.pdf"]) {
+        const nome = `RIA-${disciplinaAlheia}-EX-PL-F001-${revisao}`;
+        const alheio = existente(nome, [[0, "PUBLICADO"], [1, "WIP"]]);
+        const responder = (documento: typeof alheio) => conferirLote([linha(nome)], contexto({ documentos: [documento] }));
+        for (const situacao of ["PENDENTE", "DEVOLVIDA"] as const) {
+          expect(responder(comPedidos(alheio, 1, situacao)), nome).toEqual(responder(alheio));
+        }
+        expect(camposComProblema(responder(comPedidos(alheio, 1, "PENDENTE"))[0])).toEqual(["DISCIPLINA"]);
+      }
+    }
+  });
+
+  it("devolvido, até um formato que não estava na versão abre outra; cancelado, ele a completa", () => {
+    const efeito = (situacao: PedidoDaRevisao["situacao"]) =>
+      conferir("R01.dwg", comPedidos(emWip, 1, situacao)).opcoesDeRevisao?.[0].efeito;
+    expect(efeito("DEVOLVIDA")).toEqual({ tipo: "NOVA_VERSAO", versao: 2 });
+    expect(efeito("CANCELADA")).toEqual({ tipo: "COMPLETA_VERSAO", versao: 1 });
   });
 });
 
@@ -764,6 +837,14 @@ describe("conferência ao confirmar", () => {
     const depois = (...revisoes: Parameters<typeof existente>[1]) => recusa(criar(), { documentos: [existente(NOME, revisoes)] });
     expect(depois([0, "WIP"])).toBeNull();
     expect(depois([0, "ARQUIVADO"], [1, "WIP"])).toContain("fora da sequência. Use R01 ou R02");
+  });
+
+  it("recusa se a aprovação foi pedida durante o envio (F03, C06)", () => {
+    const emWip = existente(NOME, [[0, "WIP"]]);
+    expect(recusa(criar(), { documentos: [emWip] })).toBeNull();
+    expect(recusa(criar(), { documentos: [comPedidos(emWip, 0, "PENDENTE")] })).toBe(
+      "A R00 espera a decisão da coordenação. Cancele o pedido para enviar outro arquivo.",
+    );
   });
 
   it("recusa se o código da disciplina passou a ser de outra", () => {

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
 import { ESTADOS, revisaoExibida, vigenciaDaRevisao, wipMaisNovo, type Documento } from "@/core/domain/documento";
 import type { LiberacaoPasta } from "@/core/domain/liberacao-pasta";
+import type { Submissao } from "@/core/domain/submissao";
 import { excluirPasta, moverPasta, novaPasta, renomearPasta } from "@/core/domain/pasta";
 import type { EscopoDeVisibilidade } from "@/core/domain/visibilidade";
 import type { FiltrosDaLista, IDocumentoRepository, PaginaPedida } from "@/core/ports/documento-repository";
@@ -81,6 +82,12 @@ describe("o escopo é obrigatório no tipo", () => {
       documentos.versoesInternas("id"),
       // @ts-expect-error falta o escopo
       documentos.arquivo("id"),
+      // @ts-expect-error falta o escopo
+      documentos.submissao("id"),
+      // @ts-expect-error falta o escopo
+      documentos.fila({ tipo: "PEDIDO", pagina: 1, porPagina: 50 }),
+      // @ts-expect-error falta o escopo
+      documentos.documentoDaRevisao("id"),
       // @ts-expect-error o `id` do projeto não faz as vezes do escopo
       documentos.listar(ria.id, {}, PRIMEIRA_PAGINA),
       // @ts-expect-error `undefined` também não
@@ -332,6 +339,91 @@ describe("abrir um documento", () => {
   });
 });
 
+const pendente = (revisaoId: string, mudanca: Partial<Submissao> = {}): Submissao => ({
+  id: randomUUID(),
+  projetoId: ria.id,
+  revisaoId,
+  versao: 1,
+  situacao: "PENDENTE",
+  oQueMudou: "Escada nova",
+  pedidaPor: arquiteto.usuario.id,
+  pedidaEm: AGORA,
+  decididaPor: null,
+  decididaEm: null,
+  motivo: null,
+  ...mudanca,
+});
+
+describe("pedidos e publicação (F03)", () => {
+  it("grava o pedido e a decisão, e lê os de cada revisão, do mais novo ao mais antigo", async () => {
+    const { documento, revisoes } = await gravar({ chavePrancha: "F001", revisoes: [{ estado: "ARQUIVADO" }, { estado: "WIP" }] });
+    const devolvida: Submissao = {
+      ...pendente(revisoes[1].id),
+      situacao: "DEVOLVIDA",
+      decididaPor: ria.coordenador.usuario.id,
+      decididaEm: diasDepois(1),
+      motivo: "Falta a cota",
+    };
+    const novo = pendente(revisoes[1].id, { pedidaEm: diasDepois(2), versao: 2, oQueMudou: null });
+    const daArquivada = pendente(revisoes[0].id);
+    await comDocumentos(async (documentos) => {
+      await documentos.salvarSubmissao({ ...devolvida, situacao: "PENDENTE", decididaPor: null, decididaEm: null, motivo: null });
+      await documentos.salvarSubmissao(devolvida);
+      for (const cada of [novo, daArquivada]) await documentos.salvarSubmissao(cada);
+    });
+    await comDocumentos(async ({ semEscopo }) => {
+      const lidas = await semEscopo.revisoes(documento.id);
+      expect(lidas.map(({ submissoes }) => submissoes)).toEqual([[novo, devolvida], [daArquivada]]);
+      const [{ revisoes: naConferencia }] = await semEscopo.pranchas(ria.id, [documento]);
+      expect(naConferencia.map(({ submissoes }) => submissoes)).toEqual([
+        [
+          { situacao: "PENDENTE", versao: 2 },
+          { situacao: "DEVOLVIDA", versao: 1 },
+        ],
+        [{ situacao: "PENDENTE", versao: 1 }],
+      ]);
+    });
+  });
+
+  it("o pedido só é alcançado por quem vê a revisão dele", async () => {
+    const { documento, revisoes } = await gravar({ chavePrancha: "F001", revisoes: [{ estado: "COMPARTILHADO" }, { estado: "WIP" }] });
+    const [daCompartilhada, doWip] = [pendente(revisoes[0].id), pendente(revisoes[1].id)];
+    await comDocumentos(async (documentos) => {
+      for (const cada of [daCompartilhada, doWip]) await documentos.salvarSubmissao(cada);
+    });
+    const alcancar = async (pessoa: Pessoa, { id }: Pick<Submissao, "id">) => {
+      const escopo = await escopoDe(pessoa);
+      return comDocumentos((documentos) => documentos.submissao(escopo, id));
+    };
+    for (const pessoa of [arquiteto, ria.coordenador]) {
+      expect(await alcancar(pessoa, doWip)).toEqual({ documento, submissao: doWip });
+    }
+    expect(await alcancar(engenheiro, daCompartilhada)).toEqual({ documento, submissao: daCompartilhada });
+    expect(await alcancar(engenheiro, doWip)).toBeNull();
+    for (const pessoa of [obra, leitor]) {
+      for (const cada of [daCompartilhada, doWip]) expect(await alcancar(pessoa, cada)).toBeNull();
+    }
+    for (const id of [randomUUID(), "x"]) expect(await alcancar(arquiteto, { id })).toBeNull();
+    const ipe = await cenario.projeto("IPE");
+    const doOutro = await lerEscopo(unitOfWork, ipe.id, ipe.coordenador);
+    expect(await comDocumentos((documentos) => documentos.submissao(doOutro, doWip.id))).toBeNull();
+  });
+
+  it("os dados da publicação são gravados, lidos e mantidos quando ela dá lugar a outra (C15)", async () => {
+    const { documento, revisoes } = await gravar({ chavePrancha: "F001", revisoes: [{ estado: "COMPARTILHADO" }] });
+    const publicacao = { publicadaEm: diasDepois(3), publicadaPor: ria.coordenador.usuario.id, ressalvas: "Conferir\no shaft" };
+    const publicada = { ...revisoes[0], estado: "PUBLICADO" as const, ...publicacao };
+    const ler = async () =>
+      (await comDocumentos((documentos) => documentos.semEscopo.revisoes(documento.id))).map(({ revisao }) => revisao);
+    await comDocumentos((documentos) => documentos.salvarRevisao(documento, publicada));
+    expect(await ler()).toEqual([publicada]);
+
+    const [lida] = await ler();
+    await comDocumentos((documentos) => documentos.salvarRevisao(documento, { ...lida, estado: "ARQUIVADO" }));
+    expect(await ler()).toEqual([{ ...publicada, estado: "ARQUIVADO" }]);
+  });
+});
+
 describe("gravação e leituras para decidir", () => {
   it("criar a mesma prancha de novo devolve a que já existe", async () => {
     const { documento } = await gravar({ chavePrancha: "F001", revisoes: [] });
@@ -395,8 +487,22 @@ describe("gravação e leituras para decidir", () => {
           chavePrancha: "F001",
           // Só os arquivos da versão atual: são os que dizem se o próximo abre outra (F02B, C02).
           revisoes: [
-            { numero: 1, estado: "WIP", descricao: null, versaoAtual: 2, arquivos: [{ formato: "DWG", versaoInterna: 2 }] },
-            { numero: 0, estado: "PUBLICADO", descricao: null, versaoAtual: 1, arquivos: [{ formato: "PDF", versaoInterna: 1 }] },
+            {
+              numero: 1,
+              estado: "WIP",
+              descricao: null,
+              versaoAtual: 2,
+              arquivos: [{ formato: "DWG", versaoInterna: 2 }],
+              submissoes: [],
+            },
+            {
+              numero: 0,
+              estado: "PUBLICADO",
+              descricao: null,
+              versaoAtual: 1,
+              arquivos: [{ formato: "PDF", versaoInterna: 1 }],
+              submissoes: [],
+            },
           ],
         },
       ]);
@@ -462,7 +568,9 @@ describe("gravação e leituras para decidir", () => {
   });
 
   it("um escopo sem regras não mostra nada em nenhuma leitura", async () => {
-    const { documento, arquivos } = await gravar({ chavePrancha: "F001", revisoes: [{ estado: "PUBLICADO" }] });
+    const { documento, revisoes, arquivos } = await gravar({ chavePrancha: "F001", revisoes: [{ estado: "PUBLICADO" }] });
+    const pedido = pendente(revisoes[0].id);
+    await comDocumentos((documentos) => documentos.salvarSubmissao(pedido));
     const nenhum: EscopoDeVisibilidade = { projetoId: ria.id, regras: [] };
     await comDocumentos(async (documentos) => {
       expect(await documentos.listar(nenhum, {}, PRIMEIRA_PAGINA)).toEqual({ total: 0, linhas: [] });
@@ -471,6 +579,12 @@ describe("gravação e leituras para decidir", () => {
       expect(await documentos.versoesInternas(nenhum, documento.id)).toEqual([]);
       expect(await documentos.fasesDaPrancha(nenhum, "F001")).toEqual([]);
       expect(await documentos.arquivo(nenhum, arquivos[0].id)).toBeNull();
+      expect(await documentos.submissao(nenhum, pedido.id)).toBeNull();
+      expect(await documentos.documentoDaRevisao(nenhum, revisoes[0].id)).toBeNull();
+      for (const tipo of ["PEDIDO", "PUBLICACAO"] as const) {
+        const vazia = { totais: { PEDIDO: 0, PUBLICACAO: 0 }, linhas: [] };
+        expect(await documentos.fila(nenhum, { tipo, pagina: 1, porPagina: 50 })).toEqual(vazia);
+      }
     });
   });
 });

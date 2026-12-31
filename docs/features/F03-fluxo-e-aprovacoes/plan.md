@@ -6,30 +6,30 @@
 ## Entrega A — Do pedido à publicação
 
 ### Estágio 1 — Domínio
-- [ ] **1a.** Ajustar PRD, arquitetura e design system ao que a spec decidiu (lista na seção 8).
-- [ ] **1b.** `submissao.ts`: pedir, cancelar, aprovar, devolver, situação do pedido e conteúdo próprio; leitura dos textos.
-- [ ] **1c.** Compartilhar e publicar em `documento.ts`; versão encerrada pela devolução; congelamento na conferência.
-- [ ] **1d.** Políticas, `allowedActions` com o motivo do bloqueio e eventos.
-- [ ] **Checkpoint:** C01 a C10.
+- [x] **1a.** Ajustar PRD, arquitetura e design system ao que a spec decidiu (lista na seção 8).
+- [x] **1b.** `submissao.ts`: pedir, cancelar, aprovar, devolver, situação do pedido e conteúdo próprio; leitura dos textos.
+- [x] **1c.** Compartilhar e publicar em `documento.ts`; versão encerrada pela devolução; congelamento na conferência.
+- [x] **1d.** Políticas, `allowedActions` com o motivo do bloqueio e eventos.
+- [x] **Checkpoint:** C01 a C10.
 
 ### Estágio 2 — Banco e casos de uso
-- [ ] **2a.** Migração com triggers, testada sobre um banco já com documentos; repositório e `db:semear`.
-- [ ] **2b.** Pedir, cancelar, aprovar e devolver; congelamento em confirmar envio e retomar.
-- [ ] **2c.** Publicar, decisões em lote e fila.
-- [ ] **2d.** Consultas: ações, textos, situação, histórico e "quem passa a ver". Varredura por papel com pedidos nas quatro situações.
-- [ ] **2e.** Casos de concorrência. Revisor de acesso isolado sobre o diff.
+- [x] **2a.** Migração com triggers, testada sobre um banco já com documentos; repositório e `db:semear`.
+- [x] **2b.** Pedir, cancelar, aprovar e devolver; congelamento em confirmar envio e retomar.
+- [x] **2c.** Publicar, decisões em lote e fila.
+- [x] **2d.** Consultas: ações, textos, situação, histórico e "quem passa a ver". Varredura por papel com pedidos nas quatro situações.
+- [x] **2e.** Casos de concorrência. Revisor de acesso isolado sobre o diff.
 - [ ] **Checkpoint:** C11 a C31 e C49. C27 a C29 só rodam no CI.
 
 ### Estágio 3 — Telas do projetista
-- [ ] **3a.** Enviar: a opção, o pedido por documento, as falhas e o aviso ao sair.
-- [ ] **3b.** Página, inspetor e lista: pedir, cancelar, situação do pedido, motivo da devolução e ressalvas.
-- [ ] **Checkpoint:** C32 a C36.
+- [x] **3a.** Enviar: a opção, o pedido por documento, as falhas e o aviso ao sair.
+- [x] **3b.** Página, inspetor e lista: pedir, cancelar, situação do pedido, motivo da devolução e ressalvas.
+- [x] **Checkpoint:** C32 a C36.
 
 ### Estágio 4 — Telas da coordenação
-- [ ] **4a.** Seleção no `DataTable`, `AlertDialog` e contador do menu.
-- [ ] **4b.** Aprovações: abas, mesa e decisão individual; as mesmas ações na página do documento.
-- [ ] **4c.** Decisão em lote.
-- [ ] `/revisar-frontend` e avaliador isolado sobre a Entrega A.
+- [x] **4a.** Seleção no `DataTable`, `AlertDialog` e contador do menu.
+- [x] **4b.** Aprovações: abas, mesa e decisão individual; as mesmas ações na página do documento.
+- [x] **4c.** Decisão em lote.
+- [x] `/revisar-frontend` e avaliador isolado sobre a Entrega A.
 - [ ] **Checkpoint:** C37 a C42, C45 em Aprovações, C48 e C50.
 
 ### Publicação da Entrega A

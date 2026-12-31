@@ -17,3 +17,6 @@ export function formatarTamanho(bytes: number, base: 1000 | 1024 = 1024): string
   }
   return `${NUMERO.format(valor)} ${UNIDADES[unidade]}`;
 }
+
+/** Ao pedir aprovação, o que mudou deixa de ser só da equipe. */
+export const AVISO_DE_QUEM_LERA = "Quem puder ver a revisão lerá este texto";

@@ -6,10 +6,14 @@ import type { Fase } from "@/core/domain/fase";
 import type { Formato } from "@/core/domain/formato";
 import type { DocumentoNoLugar } from "@/core/domain/mudanca-de-acesso";
 import type { Pasta } from "@/core/domain/pasta";
+import type { SituacaoDoPedido, Submissao } from "@/core/domain/submissao";
 import type { EscopoDeVisibilidade } from "@/core/domain/visibilidade";
 
 /** Sem a versão interna e sem dizer se já circulou: quem vê o WIP por uma liberação não pode receber nenhuma das duas. */
-export type RevisaoVisivel = Omit<Revisao, "versaoAtual" | "compartilhadaEm">;
+export type RevisaoVisivel = Omit<Revisao, "versaoAtual" | "compartilhadaEm" | "publicadaEm" | "publicadaPor"> & {
+  /** O que mudou, do pedido aprovado. Nulo também se há um que espera decisão ou foi devolvido: ainda não é público. */
+  readonly textoDoPedido: string | null;
+};
 
 /** O de cada formato na versão atual. */
 export type ArquivoVisivel = Omit<Arquivo, "versaoInterna" | "chaveStorage" | "oQueMudou">;
@@ -33,6 +37,11 @@ export interface FiltrosDaLista {
   readonly pastas?: readonly (string | null)[];
   /** Parte do código ou do título da revisão exibida, sem diferenciar maiúsculas. Em branco não filtra. */
   readonly busca?: string;
+  /**
+   * Só os documentos com uma revisão em `WIP` nesta situação, representados por ela. `disciplinas`: aquelas em que a
+   * pessoa `podeVerVersoesInternas`. Nas demais nada aparece, porque o filtro revelaria o pedido.
+   */
+  readonly pedido?: { readonly situacao: SituacaoDoPedido; readonly disciplinas: readonly string[] };
 }
 
 /** `DATA` é a da criação da revisão exibida. */
@@ -59,6 +68,10 @@ export interface LinhaDaLista {
   readonly formatos: readonly Formato[];
   /** Todas as do documento que a pessoa vê, da mais nova à mais antiga, para `wipMaisNovo` e `vigenciaDaRevisao`. */
   readonly visiveis: readonly Pick<Revisao, "numero" | "estado">[];
+  /** As mesmas, com os pedidos. Só para quem `podeVerVersoesInternas`. */
+  readonly comPedidos: readonly (Pick<Revisao, "numero" | "estado" | "versaoAtual"> & {
+    readonly submissoes: readonly Submissao[];
+  })[];
 }
 
 export interface PaginaDaLista {
@@ -93,6 +106,38 @@ export interface RevisaoComVersoes {
   readonly arquivos: readonly Arquivo[];
 }
 
+/** `submissoes`: todas, da mais nova à mais antiga. Revelam o pedido: só para quem `podeVerVersoesInternas`. */
+export interface RevisaoComSubmissoes extends RevisaoComVersoes {
+  readonly submissoes: readonly Submissao[];
+}
+
+/** Aprovar ou devolver um pedido, ou publicar uma compartilhada. */
+export type TipoDeDecisao = "PEDIDO" | "PUBLICACAO";
+
+export interface FilaPedida extends Pick<PaginaPedida, "pagina" | "porPagina"> {
+  readonly tipo: TipoDeDecisao;
+  readonly disciplinaId?: string;
+}
+
+export interface RevisaoADecidir {
+  readonly documento: Documento;
+  readonly revisaoId: string;
+  /** Todas as visíveis do documento, da mais nova à mais antiga. */
+  readonly revisoes: readonly RevisaoComSubmissoes[];
+}
+
+export interface PaginaDaFila {
+  /** De todas as páginas, com o mesmo filtro de disciplina. */
+  readonly totais: Readonly<Record<TipoDeDecisao, number>>;
+  /** Vazia depois da última página. */
+  readonly linhas: readonly RevisaoADecidir[];
+}
+
+export interface SubmissaoAlcancada {
+  readonly documento: Documento;
+  readonly submissao: Submissao;
+}
+
 /**
  * Incluem o que a pessoa não pode ver. Só para decidir: RXX esperado, travas e o próprio escopo. Nada daqui pode ir
  * para a tela sem passar por `podeVer` ou por uma política.
@@ -103,7 +148,7 @@ export interface LeiturasSemEscopo {
   /** As que existem entre as pedidas. Os `arquivos` são só os enviados na versão atual. */
   pranchas(projetoId: string, pedidas: readonly PranchaNaFase[]): Promise<ContextoDaConferencia["documentos"]>;
   /** Da mais nova à mais antiga. Trave antes o documento, com `criarOuBloquear`, ou o projeto, com `bloquear`. */
-  revisoes(documentoId: string): Promise<RevisaoComVersoes[]>;
+  revisoes(documentoId: string): Promise<RevisaoComSubmissoes[]>;
   /**
    * Os que estão direto em uma delas, com todas as revisões, e também os que não têm nenhuma: a ocupação de uma pasta
    * conta todos.
@@ -113,6 +158,8 @@ export interface LeiturasSemEscopo {
   /** Sem repetir. Para `travasDoPadrao`. */
   chavesEmUso(projetoId: string): Promise<string[]>;
   arquivoGravado(arquivoId: string): Promise<ArquivoDoDocumento | null>;
+  /** Quantos esperam decisão. Uma contagem só, com o índice da fila: roda em toda página da coordenação. */
+  pedidosPendentes(projetoId: string): Promise<number>;
   /** Em bytes, de todos os projetos: os arquivos gravados e as reservas ainda válidas em `agora`. */
   espacoEmUso(agora: Date): Promise<number>;
 }
@@ -134,15 +181,31 @@ export interface IDocumentoRepository {
   /** A mesma prancha em cada fase em que há algo visível, na ordem das fases. */
   fasesDaPrancha(escopo: EscopoDeVisibilidade, chavePrancha: string): Promise<DocumentoVisivel[]>;
   /** Só depois de `podeVerVersoesInternas`: o escopo não diz quem pode vê-las. */
-  versoesInternas(escopo: EscopoDeVisibilidade, documentoId: string): Promise<RevisaoComVersoes[]>;
+  versoesInternas(escopo: EscopoDeVisibilidade, documentoId: string): Promise<RevisaoComSubmissoes[]>;
+  /**
+   * Os pedidos, do mais antigo ao mais novo; as compartilhadas, da mais recente à mais antiga. A ordem nunca empata.
+   * Só depois de `podeVerAprovacoes`.
+   */
+  fila(escopo: EscopoDeVisibilidade, pedida: FilaPedida): Promise<PaginaDaFila>;
+  documentoDaRevisao(escopo: EscopoDeVisibilidade, revisaoId: string): Promise<Documento | null>;
   arquivo(escopo: EscopoDeVisibilidade, arquivoId: string): Promise<ArquivoAlcancado | null>;
+  /**
+   * Nula se a pessoa não vê a revisão do pedido. Quem a vê por uma liberação também a recebe: confira
+   * `podeVerVersoesInternas` ou a política da decisão antes de usá-la.
+   */
+  submissao(escopo: EscopoDeVisibilidade, submissaoId: string): Promise<SubmissaoAlcancada | null>;
 
   /** Se a prancha já existe na fase, devolve a gravada. De um jeito ou de outro, a linha fica travada. */
   criarOuBloquear(documento: Documento): Promise<Documento>;
   /** Só a subpasta muda. Trave o projeto antes, com `IProjetoRepository.bloquear`: o destino pode estar sendo excluído. */
   moverDocumento(documento: Documento): Promise<void>;
-  /** Insere ou atualiza pelo `id`. O documento e o RXX não mudam. */
+  /**
+   * Insere ou atualiza pelo `id`. O documento e o RXX não mudam, nem os dados de uma publicação. O banco só aceita uma
+   * por estado, fora as arquivadas: grave antes a que dá lugar à outra.
+   */
   salvarRevisao(documento: Documento, revisao: Revisao): Promise<void>;
+  /** Insere ou, no pedido ainda pendente, grava a decisão. O banco recusa o resto. */
+  salvarSubmissao(submissao: Submissao): Promise<void>;
   /** Só acrescenta: o banco recusa mudar um arquivo. */
   acrescentarArquivo(documento: Documento, arquivo: Arquivo): Promise<void>;
   /** Insere ou atualiza pelo `id`. A disciplina e a fase não mudam. */

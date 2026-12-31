@@ -1,12 +1,25 @@
 import type { EstadoDaRevisao } from "@/core/domain/documento";
 import type { Fase } from "@/core/domain/fase";
 import type { Formato } from "@/core/domain/formato";
+import type { SituacaoDaSubmissao } from "@/core/domain/submissao";
+
+export interface PedidoDeTeste {
+  /** Sem a aprovada: toda revisão que saiu do `WIP` já nasce com ela. */
+  readonly situacao: Exclude<SituacaoDaSubmissao, "APROVADA">;
+  readonly oQueMudou?: string;
+  /** Só na devolvida. */
+  readonly motivo?: string;
+}
 
 export interface RevisaoDeTeste {
   readonly estado: EstadoDaRevisao;
   /** Os formatos que cada versão interna recebeu. */
   readonly versoes: readonly (readonly Formato[])[];
   readonly diasAtras: number;
+  /** Só na que está em `WIP`. */
+  readonly pedido?: PedidoDeTeste;
+  /** Só na publicada. */
+  readonly ressalvas?: string;
 }
 
 export interface DocumentoDeTeste {
@@ -27,7 +40,8 @@ const revisao = (
   estado: EstadoDaRevisao,
   diasAtras: number,
   versoes: RevisaoDeTeste["versoes"] = [["PDF"]],
-): RevisaoDeTeste => ({ estado, diasAtras, versoes });
+  outros: Pick<RevisaoDeTeste, "pedido" | "ressalvas"> = {},
+): RevisaoDeTeste => ({ estado, diasAtras, versoes, ...outros });
 
 /** Só combinações a que o fluxo do PRD chega. */
 export const DOCUMENTOS_DE_TESTE: readonly DocumentoDeTeste[] = [
@@ -67,7 +81,12 @@ export const DOCUMENTOS_DE_TESTE: readonly DocumentoDeTeste[] = [
     folha: "F002",
     titulo: "Planta baixa do pavimento tipo",
     caminho: ["Plantas", "Pavimento tipo"],
-    revisoes: [revisao("PUBLICADO", 18), revisao("COMPARTILHADO", 6)],
+    revisoes: [
+      revisao("PUBLICADO", 18, [["PDF"]], {
+        ressalvas: "Conferir na obra a posição dos shafts.\nO detalhe da escada sai na próxima revisão.",
+      }),
+      revisao("COMPARTILHADO", 6),
+    ],
   },
   {
     disciplina: "ARQ",
@@ -75,7 +94,7 @@ export const DOCUMENTOS_DE_TESTE: readonly DocumentoDeTeste[] = [
     tipo: "CT",
     folha: "F001",
     titulo: null,
-    revisoes: [revisao("WIP", 4)],
+    revisoes: [revisao("WIP", 4, [["PDF"]], { pedido: { situacao: "CANCELADA" } })],
   },
   {
     disciplina: "EST",
@@ -91,7 +110,12 @@ export const DOCUMENTOS_DE_TESTE: readonly DocumentoDeTeste[] = [
     tipo: "PL",
     folha: "F001",
     titulo: "Formas do térreo",
-    revisoes: [revisao("PUBLICADO", 15, [["PDF", "DWG"]]), revisao("WIP", 1)],
+    revisoes: [
+      revisao("PUBLICADO", 15, [["PDF", "DWG"]]),
+      revisao("WIP", 1, [["PDF"]], {
+        pedido: { situacao: "PENDENTE", oQueMudou: "Vigas do eixo B com altura maior." },
+      }),
+    ],
   },
   {
     disciplina: "EST",
@@ -107,7 +131,11 @@ export const DOCUMENTOS_DE_TESTE: readonly DocumentoDeTeste[] = [
     tipo: "PL",
     folha: "F001",
     titulo: "Água fria e quente do térreo",
-    revisoes: [revisao("WIP", 3, [["PDF"], ["PDF"], ["PDF", "DWG"]])],
+    revisoes: [
+      revisao("WIP", 3, [["PDF"], ["PDF"], ["PDF", "DWG"]], {
+        pedido: { situacao: "DEVOLVIDA", motivo: "Falta a prumada do banheiro acessível.\nRever a cota do ralo." },
+      }),
+    ],
   },
   {
     disciplina: "ELE",

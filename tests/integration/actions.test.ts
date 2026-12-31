@@ -10,6 +10,7 @@ import { FORMATOS_INICIAIS } from "@/core/domain/formato";
 import { PADRAO_INICIAL } from "@/core/domain/padrao-nomenclatura";
 import { novaLiberacao, type DestinatarioDaLiberacao } from "@/core/domain/liberacao-pasta";
 import { novaPasta } from "@/core/domain/pasta";
+import { pedirAprovacao } from "@/core/domain/submissao";
 import { concederAdministrador } from "@/core/use-cases/conceder-administrador";
 import { listarMeusProjetos } from "@/core/use-cases/listar-meus-projetos";
 import type { IUnitOfWork } from "@/core/ports/unit-of-work";
@@ -73,14 +74,18 @@ interface Alvo {
   readonly documentoDaRevisaoId: string;
   /** Da equipe da disciplina, em aberto, em `outraPastaId`. */
   readonly liberacaoId: string;
+  /** De um documento dessa disciplina, com a `R00` compartilhada e a `R01` esperando a decisão. */
+  readonly documentoComPedidoId: string;
+  readonly compartilhadaId: string;
+  readonly submissaoId: string;
 }
 
 const CONFIGURACOES = "app/(sessao)/p/[projetoId]/configuracoes/actions.ts";
 
 /**
- * Todas as demais, menos as de envio, de documentos, de revisões, de subpastas e de acesso: uma entrada válida para o projeto
- * recebido. Toda action nova precisa entrar em uma das oito listas, ou o teste falha. Na ordem em que podem ser executadas
- * uma depois da outra.
+ * Todas as demais, menos as de envio, de documentos, de revisões, de subpastas, de acesso, de pedidos e de decisões: uma
+ * entrada válida para o projeto recebido. Toda action nova precisa entrar em uma das dez listas, ou o teste falha. Na
+ * ordem em que podem ser executadas uma depois da outra.
  */
 const DE_PROJETO: Record<string, (alvo: Alvo) => unknown> = {
   [`${CONFIGURACOES}#alterarProjeto`]: ({ id }) => ({ projetoId: id, nome: "Outro nome" }),
@@ -208,7 +213,52 @@ const DE_ACESSO: Record<string, (alvo: Alvo) => unknown> = {
   }),
   [`${DOCUMENTOS}#removerAcesso`]: ({ id, liberacaoId }) => ({ projetoId: id, liberacaoId }),
 };
-const COM_PROJETO = { ...DE_PROJETO, ...DE_ENVIO, ...DE_DOCUMENTOS, ...DE_REVISOES, ...DE_SUBPASTAS, ...DE_ACESSO };
+
+/** Só dos projetistas da equipe da disciplina, e não da coordenação. */
+const DE_PEDIDOS: Record<string, (alvo: Alvo) => unknown> = {
+  [`${DOCUMENTOS}#pedirAprovacao`]: ({ id, documentoComPedidoId }) => ({
+    projetoId: id,
+    documentoId: documentoComPedidoId,
+    numero: 1,
+    versao: 1,
+    oQueMudou: "A escada mudou de lado",
+  }),
+  [`${DOCUMENTOS}#cancelarPedido`]: ({ id, submissaoId }) => ({ projetoId: id, submissaoId }),
+};
+
+const APROVACOES = "app/(sessao)/p/[projetoId]/aprovacoes/actions.ts";
+
+/** Só da coordenação. */
+const DE_DECISOES: Record<string, (alvo: Alvo) => unknown> = {
+  [`${APROVACOES}#aprovarPedido`]: ({ id, submissaoId }) => ({ projetoId: id, submissaoId }),
+  [`${APROVACOES}#devolverPedido`]: ({ id, submissaoId }) => ({ projetoId: id, submissaoId, motivo: "Falta a cota" }),
+  [`${APROVACOES}#publicarRevisao`]: ({ id, documentoComPedidoId, compartilhadaId }) => ({
+    projetoId: id,
+    documentoId: documentoComPedidoId,
+    revisaoId: compartilhadaId,
+    ressalvas: "Conferir o shaft",
+  }),
+  [`${APROVACOES}#aprovarEmLote`]: ({ id, submissaoId }) => ({ projetoId: id, submissoes: [submissaoId] }),
+  [`${APROVACOES}#devolverEmLote`]: ({ id, submissaoId }) => ({
+    projetoId: id,
+    submissoes: [submissaoId],
+    motivo: "Falta a cota",
+  }),
+  [`${APROVACOES}#publicarEmLote`]: ({ id, documentoComPedidoId, compartilhadaId }) => ({
+    projetoId: id,
+    itens: [{ documentoId: documentoComPedidoId, revisaoId: compartilhadaId }],
+  }),
+};
+const COM_PROJETO = {
+  ...DE_PROJETO,
+  ...DE_ENVIO,
+  ...DE_DOCUMENTOS,
+  ...DE_REVISOES,
+  ...DE_SUBPASTAS,
+  ...DE_ACESSO,
+  ...DE_PEDIDOS,
+  ...DE_DECISOES,
+};
 
 let provedor: Awaited<ReturnType<typeof provedorLocal>>;
 let actions: Map<string, Action>;
@@ -310,6 +360,9 @@ const alvoInexistente = (id: string): Alvo => ({
   revisaoId: randomUUID(),
   documentoDaRevisaoId: randomUUID(),
   liberacaoId: randomUUID(),
+  documentoComPedidoId: randomUUID(),
+  compartilhadaId: randomUUID(),
+  submissaoId: randomUUID(),
 });
 
 async function montarAlvo(codigo: string): Promise<{ alvo: Alvo; projeto: MontagemDeProjeto }> {
@@ -337,6 +390,9 @@ async function montarAlvo(codigo: string): Promise<{ alvo: Alvo; projeto: Montag
       revisaoId: randomUUID(),
       documentoDaRevisaoId: randomUUID(),
       liberacaoId: randomUUID(),
+      documentoComPedidoId: randomUUID(),
+      compartilhadaId: randomUUID(),
+      submissaoId: randomUUID(),
     },
   };
 }
@@ -356,6 +412,20 @@ async function comArquivada(alvo: Alvo, autorId: string): Promise<Alvo> {
     revisoes: [{ estado: "ARQUIVADO", compartilhadaEm: null }, { estado: "WIP" }],
   });
   return { ...alvo, documentoDaRevisaoId: documento.id, revisaoId: revisoes[0].id };
+}
+
+async function comPedido(alvo: Alvo, autorId: string): Promise<Alvo> {
+  const { documento, revisoes } = await gravarDocumento(unitOfWork, {
+    projetoId: alvo.id,
+    disciplinaId: alvo.disciplinaDaEquipe,
+    chavePrancha: "EST-PEDIDO",
+    autorId,
+    revisoes: [{ estado: "COMPARTILHADO" }, { estado: "WIP" }],
+  });
+  const por = { usuarioId: autorId, agora: AGORA };
+  const submissao = pedirAprovacao(revisoes[1], [], { projetoId: alvo.id, versao: 1 }, por);
+  await unitOfWork.run(({ documentos }) => documentos.salvarSubmissao(submissao));
+  return { ...alvo, documentoComPedidoId: documento.id, compartilhadaId: revisoes[0].id, submissaoId: submissao.id };
 }
 
 /** Com duas subpastas vazias e um documento solto. `veemPlantas`: um publicado na primeira, que assim aparece a todos. */
@@ -403,7 +473,8 @@ async function montarAlvoComEnvio(codigo: string) {
   const { envioId } = await iniciarEnvio({ ...container, ...autor.em() }, dados);
   const arquivoId = await gravarPdf(alvo, autor.usuario.id, "PUBLICADO");
   const comPastas = await comArquivada(await comSubpastas(alvo, autor.usuario.id), autor.usuario.id);
-  const completo = await comLiberacao(comPastas, projeto.coordenador.usuario.id, { tipo: "EQUIPE", id: alvo.equipeId });
+  const comFluxo = await comPedido(comPastas, autor.usuario.id);
+  const completo = await comLiberacao(comFluxo, projeto.coordenador.usuario.id, { tipo: "EQUIPE", id: alvo.equipeId });
   return { alvo: { ...completo, envioId, arquivoId }, projeto };
 }
 
@@ -590,6 +661,124 @@ describe("action de retomar uma revisão (F02B, C17)", () => {
   });
 });
 
+describe("actions do fluxo (F03, C24)", () => {
+  const DO_FLUXO = { ...DE_PEDIDOS, ...DE_DECISOES };
+  const chamarComo = async (
+    navegador: ReturnType<typeof abrirNavegador>,
+    nome: string,
+    alvo: Alvo,
+    outros: Record<string, unknown> = {},
+  ) => {
+    const [chave, entrada] = Object.entries(DO_FLUXO).find(([daLista]) => daLista.endsWith(`#${nome}`))!;
+    usarNavegador(navegador);
+    return actions.get(chave)!({ ...(entrada(alvo) as object), ...outros });
+  };
+  const situacaoDe = async ({ documentoComPedidoId }: Alvo) =>
+    (await unitOfWork.run(({ documentos }) => documentos.semEscopo.revisoes(documentoComPedidoId))).map(
+      ({ revisao: { numero, estado, ressalvas }, submissoes }) =>
+        [`R0${numero} ${estado}`, ressalvas, ...submissoes.map(({ situacao }) => situacao)].filter(Boolean).join(" · "),
+    );
+  const ACEITA = { ok: true, dados: undefined };
+
+  it("cada papel recebe NEGADO no que vê e não pode, e a revisão oculta não existe; nada é gravado", async () => {
+    const { alvo: base, projeto } = await montarAlvo("FLUXO");
+    const alvo = await comPedido(base, projeto.coordenador.usuario.id);
+    const semNada = { ...alvoInexistente(randomUUID()), id: alvo.id };
+    const NEGADO_NOS_LOTES = { aprovarEmLote: "NEGADO", devolverEmLote: "NEGADO", publicarEmLote: "NEGADO" };
+    const semVer = {
+      pedirAprovacao: "NAO_ENCONTRADO",
+      cancelarPedido: "NAO_ENCONTRADO",
+      aprovarPedido: "NAO_ENCONTRADO",
+      devolverPedido: "NAO_ENCONTRADO",
+      publicarRevisao: "NAO_ENCONTRADO",
+      ...NEGADO_NOS_LOTES,
+    };
+    const antes = await situacaoDe(alvo);
+    for (const [quem, papel, equipeId, esperado] of [
+      ["obra", "OBRA", null, semVer],
+      ["leitor", "LEITOR", null, semVer],
+      ["outra equipe", "PROJETISTA", alvo.equipeVaziaId, { ...semVer, publicarRevisao: "NEGADO" }],
+      [
+        "equipe",
+        "PROJETISTA",
+        alvo.equipeId,
+        { aprovarPedido: "NEGADO", devolverPedido: "NEGADO", publicarRevisao: "NEGADO", ...NEGADO_NOS_LOTES },
+      ],
+      ["coordenação", "COORDENADOR", null, { pedirAprovacao: "NEGADO", cancelarPedido: "NEGADO" }],
+    ] as const) {
+      const navegador = await entrarNoProjeto(papel, projeto, equipeId);
+      for (const [nome, codigo] of Object.entries(esperado)) {
+        expect(codigoDe(await chamarComo(navegador, nome, alvo)), `${quem}: ${nome}`).toBe(codigo);
+        const sobreNada = nome.endsWith("EmLote") ? "NEGADO" : "NAO_ENCONTRADO";
+        expect(codigoDe(await chamarComo(navegador, nome, semNada)), `${quem}: ${nome}, inexistente`).toBe(sobreNada);
+      }
+    }
+    expect(await situacaoDe(alvo)).toEqual(antes);
+  });
+
+  it("do cancelamento à publicação, cada uma com a menor resposta possível", async () => {
+    const { alvo: base, projeto } = await montarAlvo("CICLO");
+    const alvo = await comPedido(base, projeto.coordenador.usuario.id);
+    const daEquipe = await entrarNoProjeto("PROJETISTA", projeto, alvo.equipeId);
+    const daCoordenacao = await entrarNoProjeto("COORDENADOR", projeto);
+
+    expect(await chamarComo(daEquipe, "cancelarPedido", alvo)).toEqual(ACEITA);
+    const pedirDeNovo = async () => {
+      const pedido = await chamarComo(daEquipe, "pedirAprovacao", alvo);
+      expect(pedido).toEqual({ ok: true, dados: { submissaoId: expect.any(String) } });
+      return { ...alvo, ...(pedido as { dados: { submissaoId: string } }).dados };
+    };
+    const devolvido = await pedirDeNovo();
+    expect(await chamarComo(daCoordenacao, "devolverPedido", devolvido)).toEqual(ACEITA);
+    const emLote = await pedirDeNovo();
+    const passou = (id: string) => ({ ok: true, dados: [{ id, motivo: null }] });
+    expect(await chamarComo(daCoordenacao, "devolverEmLote", emLote)).toEqual(passou(emLote.submissaoId));
+
+    const aprovado = await pedirDeNovo();
+    expect(await chamarComo(daCoordenacao, "publicarRevisao", alvo)).toEqual(ACEITA);
+    expect(await chamarComo(daCoordenacao, "aprovarPedido", aprovado)).toEqual(ACEITA);
+    expect(await chamarComo(daCoordenacao, "aprovarEmLote", aprovado)).toEqual({
+      ok: true,
+      dados: [{ id: aprovado.submissaoId, motivo: expect.stringContaining("Já aprovada por COORDENADOR") }],
+    });
+    const [r01] = await unitOfWork.run(({ documentos }) => documentos.semEscopo.revisoes(alvo.documentoComPedidoId));
+    const nova = { ...alvo, compartilhadaId: r01.revisao.id };
+    expect(await chamarComo(daCoordenacao, "publicarEmLote", nova)).toEqual(passou(nova.compartilhadaId));
+    expect(await situacaoDe(alvo)).toEqual([
+      expect.stringMatching(/^R01 PUBLICADO · /),
+      "R00 ARQUIVADO · Conferir o shaft",
+    ]);
+  });
+
+  it("textos e lotes acima do limite são recusados com o motivo, e as ressalvas esquecidas também", async () => {
+    const { alvo: base, projeto } = await montarAlvo("LIMITE");
+    const alvo = await comPedido(base, projeto.coordenador.usuario.id);
+    const daCoordenacao = await entrarNoProjeto("COORDENADOR", projeto);
+    const antes = await situacaoDe(alvo);
+    const recusada = async (nome: string, outros: Record<string, unknown>) => {
+      const resposta = await chamarComo(daCoordenacao, nome, alvo, outros);
+      return resposta.ok ? null : resposta.erro;
+    };
+    expect(await recusada("publicarRevisao", { ressalvas: undefined })).toMatchObject({ codigo: "INVALIDO", campo: "ressalvas" });
+    for (const [nome, campo] of [["devolverPedido", "motivo"], ["devolverEmLote", "motivo"], ["publicarRevisao", "ressalvas"]]) {
+      for (const texto of ["", "a".repeat(1_001), "a".repeat(5_001)]) {
+        expect(await recusada(nome, { [campo]: texto }), nome).toMatchObject({ codigo: "INVALIDO", campo });
+      }
+    }
+    const item = { documentoId: alvo.documentoComPedidoId, revisaoId: alvo.compartilhadaId };
+    for (const [nome, campo, um] of [
+      ["aprovarEmLote", "submissoes", alvo.submissaoId],
+      ["devolverEmLote", "submissoes", alvo.submissaoId],
+      ["publicarEmLote", "itens", item],
+    ] as const) {
+      expect(await recusada(nome, { [campo]: [] })).toMatchObject({ mensagem: "Selecione ao menos um item." });
+      expect(await recusada(nome, { [campo]: Array(51).fill(um) })).toMatchObject({ mensagem: "Decida até 50 itens de cada vez." });
+      expect(await recusada(nome, { [campo]: Array(201).fill(um) })).toMatchObject({ codigo: "INVALIDO", campo });
+    }
+    expect(await situacaoDe(alvo)).toEqual(antes);
+  });
+});
+
 describe("actions de subpastas e de mover (C52, C53, C55, C58)", () => {
   const NAO_ENCONTRADO = { ok: false, erro: { codigo: "NAO_ENCONTRADO", mensagem: "Não encontrado." } };
   const chamarTodas = async (navegador: ReturnType<typeof abrirNavegador>, alvo: Alvo) => {
@@ -768,7 +957,8 @@ describe("caracteres que o banco não aceita", () => {
     const { alvo: base, projeto } = await montarAlvo("NULO");
     const autorId = projeto.coordenador.usuario.id;
     const comPastas = await comArquivada(await comSubpastas(base, autorId), autorId);
-    const alvo = await comLiberacao(comPastas, autorId, { tipo: "EQUIPE", id: base.equipeId });
+    const comFluxo = await comPedido(comPastas, autorId);
+    const alvo = await comLiberacao(comFluxo, autorId, { tipo: "EQUIPE", id: base.equipeId });
     const { email, navegador } = await entrarComoAlguem();
     await concederAdministrador({ unitOfWork, agora: AGORA }, email);
     const { token } = await cenario.convidar(await cenario.projeto("NULO2"), provedor.emailNovo());

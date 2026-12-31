@@ -1,3 +1,4 @@
+import type { SituacaoDoPedido } from "@/core/domain/submissao";
 import type { DocumentosListados, LugarDosDocumentos, ParametrosDaLista } from "@/core/use-cases/listar-documentos";
 
 /** Os da pasta aberta e, com um documento no inspetor, o de movê-lo. */
@@ -5,8 +6,14 @@ export const PAINEIS_DA_PASTA = ["acesso", "nova-subpasta", "subpasta"] as const
 export type PainelDaPasta = (typeof PAINEIS_DA_PASTA)[number];
 export type Painel = PainelDaPasta | "mover";
 
+const PEDIDO_NA_URL: Readonly<Record<SituacaoDoPedido, string>> = {
+  PENDENTE: "pendente",
+  DEVOLVIDO: "devolvido",
+  SEM_PEDIDO: "sem",
+};
+
 /** O que a URL guarda. O que está no padrão não aparece nela. */
-export interface EstadoDaTela extends Partial<Pick<DocumentosListados, "busca" | "ordem" | "sentido" | "pagina">> {
+export interface EstadoDaTela extends Partial<Pick<DocumentosListados, "busca" | "pedido" | "ordem" | "sentido" | "pagina">> {
   readonly lugar?: LugarDosDocumentos;
   /** O do inspetor. */
   readonly documentoId?: string;
@@ -15,14 +22,15 @@ export interface EstadoDaTela extends Partial<Pick<DocumentosListados, "busca" |
 
 export function enderecoDosDocumentos(
   projetoId: string,
-  { lugar = {}, busca, ordem = "CODIGO", sentido = "CRESCENTE", pagina = 1, documentoId, painel }: EstadoDaTela = {},
+  { lugar = {}, busca, pedido, ordem = "CODIGO", sentido = "CRESCENTE", pagina = 1, documentoId, painel }: EstadoDaTela = {},
 ): string {
-  const parametros: readonly (readonly [string, string | undefined | false])[] = [
+  const parametros: readonly (readonly [string, string | undefined | null | false])[] = [
     ["estado", lugar.estado],
     ["disciplina", lugar.disciplinaId],
     ["fase", lugar.fase],
     ["pasta", lugar.pastaId],
     ["q", busca],
+    ["pedido", pedido && PEDIDO_NA_URL[pedido]],
     ["ordem", ordem !== "CODIGO" && ordem],
     ["sentido", sentido !== "CRESCENTE" && sentido],
     ["pagina", pagina > 1 && String(pagina)],

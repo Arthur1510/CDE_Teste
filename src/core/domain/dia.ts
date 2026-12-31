@@ -20,3 +20,7 @@ export function fimDoDia(dia: string): Date | null {
   const seguintes = Array.from({ length: 24 }, (_, hora) => new Date(inicioEmUtc + (24 + hora) * HORA));
   return seguintes.find((instante) => diaDoBrasil(instante) > dia) ?? null;
 }
+
+/** Dias do calendário de Brasília entre os dois: ontem à noite conta um, ainda que há poucas horas. */
+export const diasEntre = (antes: Date, depois: Date): number =>
+  Math.round((Date.parse(diaDoBrasil(depois)) - Date.parse(diaDoBrasil(antes))) / (24 * HORA));

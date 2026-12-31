@@ -1,8 +1,9 @@
-import { expect, test, type Page, type Route } from "@playwright/test";
+import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
+import { abaDaFila, abrirSoComOEsqueleto, botao, cairNaAbaPublicar, dialogo, itemDaFila, mesa } from "../e2e/apoio/aprovacoes";
 import { abrirCampo, adicionarCampo } from "../e2e/apoio/nomenclatura";
 import { esperarDesenho } from "../e2e/apoio/pagina-do-documento";
 import { abrirDaLista, entrarComo, PROJETO_SEMEADO } from "../e2e/apoio/projeto";
-import { conferirNomes, concluirEnvio, pararNoMeioDoEnvio } from "./envio";
+import { conferirNomes, concluirEnvio, escreverOQueMudou, marcarPedidoAntesDeEnviar, pararNoMeioDoEnvio, pararNosPedidos } from "./envio";
 
 const PASTA = ".local/revisao-visual";
 const LARGURAS = [360, 1024, 1280, 1440, 1920];
@@ -41,6 +42,17 @@ const abrirPastas = async (page: Page) => {
   }
 };
 
+const PENDENTE = "RIA-EST-EX-PL-F001";
+const DEVOLVIDA = "RIA-HID-EX-PL-F001";
+const COM_RESSALVAS = "RIA-ARQ-EX-PL-F002";
+const DA_ESTRUTURA = "Projetista · Estrutura";
+const DO_HIDROSSANITARIO = "Projetista · Hidrossanitário";
+/** Abre o formulário do fluxo, sem enviá-lo. */
+const abrirFormulario = (botao: string, titulo: string) => async (page: Page) => {
+  await page.getByRole("button", { name: botao, exact: true }).click();
+  await expect(page.getByRole("heading", { name: titulo })).toBeFocused();
+};
+
 const DE_DOCUMENTOS: readonly TelaCapturada[] = [
   { nome: "documentos-pastas", caminho: "documentos", preparar: abrirPastas },
   { nome: "documentos-em-estado", caminho: "documentos?estado=PUBLICADO&ordem=DATA&sentido=DECRESCENTE" },
@@ -59,6 +71,28 @@ const DE_DOCUMENTOS: readonly TelaCapturada[] = [
   { nome: "documentos-busca", caminho: "documentos?estado=PUBLICADO&q=planta" },
   { nome: "documentos-projetista-inspetor", caminho: "documentos", pessoa: PROJETISTA, preparar: abrirInspetor("RIA-ARQ-EX-PL-F001") },
   { nome: "documentos-projetista-pastas", caminho: "documentos", pessoa: PROJETISTA, preparar: abrirPastas },
+  { nome: "documentos-pedido-em-wip", caminho: "documentos?estado=WIP" },
+  { nome: "documentos-pedido-filtrado", caminho: "documentos?pedido=devolvido" },
+  {
+    nome: "documentos-pedido-filtro-aberto",
+    caminho: "documentos",
+    preparar: async (page) => {
+      await page.getByRole("button", { name: "Filtrar por pedido" }).click();
+      await expect(page.getByRole("menuitem", { name: "Devolvidos" })).toBeVisible();
+    },
+  },
+  { nome: "documentos-pedido-pendente", caminho: "documentos", pessoa: DA_ESTRUTURA, preparar: abrirInspetor(PENDENTE) },
+  { nome: "documentos-pedido-devolvido", caminho: "documentos", pessoa: DO_HIDROSSANITARIO, preparar: abrirInspetor(DEVOLVIDA) },
+  {
+    nome: "documentos-pedir-aprovacao",
+    caminho: "documentos",
+    pessoa: DO_HIDROSSANITARIO,
+    preparar: async (page) => {
+      await abrirInspetor(DEVOLVIDA)(page);
+      await abrirFormulario("Pedir aprovação", "Pedir aprovação da R00 v3")(page);
+    },
+  },
+  { nome: "documentos-obra-ressalvas", caminho: "documentos", pessoa: "Obra", preparar: abrirInspetor(COM_RESSALVAS) },
   { nome: "documentos-obra", caminho: "documentos", pessoa: "Obra" },
   { nome: "documentos-obra-inspetor", caminho: "documentos", pessoa: "Obra", preparar: abrirInspetor("RIA-ARQ-EX-PL-F001") },
   { nome: "documentos-obra-pastas", caminho: "documentos", pessoa: "Obra", preparar: abrirPastas },
@@ -130,6 +164,40 @@ const DO_DOCUMENTO: readonly TelaCapturada[] = [
       (page) => expect(page.getByRole("region", { name: "Prancha" }).getByRole("alert")).toBeVisible(),
     ),
   },
+  {
+    nome: "documento-pedido-pendente",
+    caminho: "documentos",
+    pessoa: DA_ESTRUTURA,
+    preparar: abrirDocumento(PENDENTE, "Formas do térreo", esperarDesenho),
+  },
+  {
+    nome: "documento-pedido-devolvido",
+    caminho: "documentos",
+    pessoa: DO_HIDROSSANITARIO,
+    preparar: abrirDocumento(DEVOLVIDA, "Água fria e quente do térreo", esperarDesenho),
+  },
+  {
+    nome: "documento-pedir-aprovacao",
+    caminho: "documentos",
+    pessoa: DO_HIDROSSANITARIO,
+    preparar: abrirDocumento(
+      DEVOLVIDA,
+      "Água fria e quente do térreo",
+      abrirFormulario("Pedir aprovação", "Pedir aprovação da R00 v3"),
+    ),
+  },
+  {
+    nome: "documento-cancelar-pedido",
+    caminho: "documentos",
+    pessoa: DA_ESTRUTURA,
+    preparar: abrirDocumento(PENDENTE, "Formas do térreo", abrirFormulario("Cancelar pedido", "Cancelar o pedido da R01?")),
+  },
+  {
+    nome: "documento-obra-ressalvas",
+    caminho: "documentos",
+    pessoa: "Obra",
+    preparar: abrirDocumento(COM_RESSALVAS, "Planta baixa do pavimento tipo", esperarDesenho),
+  },
   { nome: "documento-obra", caminho: "documentos", pessoa: "Obra", preparar: abrirPrancha() },
   {
     nome: "documento-obra-fim",
@@ -144,6 +212,117 @@ const DO_DOCUMENTO: readonly TelaCapturada[] = [
   { nome: "fases-obra", caminho: "documentos", pessoa: "Obra", preparar: abrirPrancha(emFases) },
 ];
 
+/** Abre o item da fila e, depois dele, o que o estado pedir. */
+const naMesa = (codigo: string, titulo: string, depois?: (daMesa: Locator, page: Page) => Promise<unknown>) => async (page: Page) => {
+  await itemDaFila(page, codigo).getByRole("link").click();
+  const aberta = mesa(page, titulo);
+  await expect(aberta.getByRole("region", { name: /^Quem passa a ver/ })).toBeVisible();
+  await expect(aberta.getByRole("group", { name: "Zoom" })).toBeVisible();
+  await depois?.(aberta, page);
+};
+const PEDIDO_NA_MESA = [PENDENTE, "Formas do térreo, R01"] as const;
+const PUBLICAR_NA_MESA = [COM_RESSALVAS, "Planta baixa do pavimento tipo, R01"] as const;
+const marcarTodos = async (page: Page) => {
+  // Em 360 px a lista não tem cabeçalho: marca-se um a um.
+  await expect(itemDaFila(page, "RIA-").first()).toBeVisible();
+  for (const linha of await page.getByRole("checkbox", { name: /^Selecionar RIA-/ }).all()) await linha.check();
+  // Onde o resumo não cabe ao lado, ele só abre quando pedido.
+  const verResumo = botao(page, "Ver resumo");
+  if (await verResumo.isVisible()) await verResumo.click();
+  await expect(mesa(page, /no lote$/)).toBeVisible();
+};
+const DA_COORDENACAO: readonly TelaCapturada[] = [
+  { nome: "aprovacoes-pedidos", caminho: "aprovacoes", comMenuAberto: true },
+  { nome: "aprovacoes-publicar", caminho: "aprovacoes?aba=publicar" },
+  { nome: "aprovacoes-mesa", caminho: "aprovacoes", preparar: naMesa(...PEDIDO_NA_MESA) },
+  {
+    nome: "aprovacoes-devolver",
+    caminho: "aprovacoes",
+    preparar: naMesa(...PEDIDO_NA_MESA, async (aberta) => {
+      await botao(aberta, "Devolver").click();
+      await expect(aberta.getByRole("heading", { name: "Devolver a R01" })).toBeFocused();
+    }),
+  },
+  {
+    nome: "aprovacoes-devolver-erro",
+    caminho: "aprovacoes",
+    preparar: naMesa(...PEDIDO_NA_MESA, async (aberta) => {
+      await botao(aberta, "Devolver").click();
+      await botao(aberta, "Devolver").click();
+      await expect(aberta.getByRole("alert")).toBeVisible();
+    }),
+  },
+  {
+    nome: "aprovacoes-filtro-aberto",
+    caminho: "aprovacoes",
+    preparar: async (page) => {
+      await botao(page, "Disciplina: Todas as disciplinas").click();
+      await expect(page.getByRole("menuitem", { name: /^HID/ })).toBeVisible();
+    },
+  },
+  { nome: "aprovacoes-publicar-mesa", caminho: "aprovacoes?aba=publicar", preparar: naMesa(...PUBLICAR_NA_MESA) },
+  {
+    nome: "aprovacoes-ressalvas",
+    caminho: "aprovacoes?aba=publicar",
+    preparar: naMesa(...PUBLICAR_NA_MESA, (aberta) => botao(aberta, "Publicar com ressalvas").click()),
+  },
+  {
+    nome: "aprovacoes-confirmacao",
+    caminho: "aprovacoes?aba=publicar",
+    preparar: naMesa(...PUBLICAR_NA_MESA, async (aberta, page) => {
+      await botao(aberta, "Publicar").click();
+      await expect(dialogo(page, "Publicar a R01?")).toBeVisible();
+    }),
+  },
+  {
+    nome: "aprovacoes-ressalvas-confirmacao",
+    caminho: "aprovacoes?aba=publicar",
+    preparar: naMesa(...PUBLICAR_NA_MESA, async (aberta, page) => {
+      await botao(aberta, "Publicar com ressalvas").click();
+      await aberta.getByRole("textbox", { name: "Ressalvas" }).fill("Conferir a posição do shaft com a estrutura antes de concretar.");
+      await botao(aberta, "Publicar com ressalvas").click();
+      await expect(dialogo(page, "Publicar a R01 com ressalvas?")).toBeVisible();
+    }),
+  },
+  { nome: "aprovacoes-lote", caminho: "aprovacoes?aba=publicar", preparar: marcarTodos },
+  {
+    nome: "aprovacoes-lote-confirmacao",
+    caminho: "aprovacoes?aba=publicar",
+    preparar: async (page) => {
+      await marcarTodos(page);
+      await mesa(page, /no lote$/).getByRole("button", { name: /^Publicar \d+$/ }).click();
+      await expect(page.getByRole("alertdialog")).toBeVisible();
+    },
+  },
+  {
+    nome: "aprovacoes-sem-resultado",
+    caminho: "aprovacoes",
+    preparar: async (page) => {
+      await botao(page, "Disciplina: Todas as disciplinas").click();
+      await page.getByRole("menuitem", { name: /^HID/ }).click();
+      await expect(page.getByRole("link", { name: "Limpar filtro" })).toBeVisible();
+    },
+  },
+  { nome: "aprovacoes-sem-o-que-decidir", caminho: "aprovacoes?item=inexistente" },
+  {
+    nome: "aprovacoes-erro",
+    caminho: "aprovacoes",
+    preparar: async (page) => {
+      await cairNaAbaPublicar(page);
+      await abaDaFila(page, /^Publicar/).click();
+      await expect(botao(page, "Tentar de novo")).toBeVisible();
+    },
+  },
+  {
+    nome: "aprovacoes-carregando",
+    caminho: "aprovacoes",
+    preparar: async (page) => {
+      await abrirSoComOEsqueleto(page, new URL(page.url()).pathname);
+      await expect(page.getByRole("status").filter({ hasText: "Carregando…" })).toBeVisible();
+    },
+  },
+];
+
 const DA_CONTA: readonly TelaCapturada[] = [
   { nome: "projetos", caminho: "/projetos" },
   { nome: "perfil", caminho: "/perfil" },
@@ -154,6 +333,7 @@ const DO_PROJETO: readonly TelaCapturada[] = [
   { nome: "documentos", caminho: "documentos", comMenuAberto: true },
   ...DE_DOCUMENTOS,
   ...DO_DOCUMENTO,
+  ...DA_COORDENACAO,
   { nome: "configuracoes-projeto", caminho: "configuracoes/projeto", comMenuAberto: true },
   { nome: "disciplinas", caminho: "configuracoes/disciplinas" },
   {
@@ -198,6 +378,9 @@ const DO_PROJETO: readonly TelaCapturada[] = [
   { nome: "enviar-conferido", caminho: "enviar", pessoa: PROJETISTA, preparar: conferirNomes },
   { nome: "enviar-em-envio", caminho: "enviar", pessoa: PROJETISTA, preparar: pararNoMeioDoEnvio },
   { nome: "enviar-concluido", caminho: "enviar", pessoa: PROJETISTA, preparar: concluirEnvio },
+  { nome: "enviar-o-que-mudou", caminho: "enviar", pessoa: PROJETISTA, preparar: escreverOQueMudou },
+  { nome: "enviar-pedir-aprovacao", caminho: "enviar", pessoa: PROJETISTA, preparar: marcarPedidoAntesDeEnviar },
+  { nome: "enviar-pedidos", caminho: "enviar", pessoa: PROJETISTA, preparar: pararNosPedidos },
 ];
 
 async function fotografar(page: Page, nome: string) {

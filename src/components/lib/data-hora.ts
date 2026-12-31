@@ -9,3 +9,9 @@ export const formatarDia = (dia: string): string => dia.split("-").toReversed().
 
 /** `dd/mm/aaaa hh:mm`, no horário de Brasília. */
 export const formatarDataHora = (data: Date): string => FORMATO.format(data).replace(",", "");
+
+/** Só complementa a data: "hoje", "ontem" ou "há 5 dias". Negativo, de um relógio adiantado, é hoje. */
+export function formatarHaQuanto(dias: number): string {
+  if (dias < 2) return dias < 1 ? "hoje" : "ontem";
+  return `há ${dias} dias`;
+}

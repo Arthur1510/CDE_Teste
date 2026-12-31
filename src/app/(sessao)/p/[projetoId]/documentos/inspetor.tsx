@@ -6,22 +6,26 @@ import type { ReactNode } from "react";
 import { ActionBar } from "@/components/domain/ActionBar";
 import { CodigoDocumento } from "@/components/domain/CodigoDocumento";
 import { InspectorPanel } from "@/components/domain/InspectorPanel";
-import { RevisionStatusBadge } from "@/components/domain/RevisionStatusBadge";
+import { RessalvaAviso } from "@/components/domain/RessalvaAviso";
+import { EtiquetaDeDevolvida, RevisionStatusBadge } from "@/components/domain/RevisionStatusBadge";
 import { VigenciaBadge } from "@/components/domain/VigenciaBadge";
 import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Baixar } from "./baixar";
+import { useDecidir } from "../aprovacoes/decidir";
 import { AvisoDeAcesso, MoverDocumento, type MudancaExibida } from "./paineis";
+import { FormularioDoFluxo, OQueMudou, SituacaoDoFluxo, useAcoesDoFluxo } from "./painel-do-pedido";
 import { Revisoes } from "./revisoes";
 import type { DocumentoNoInspetor, RevisaoNoInspetor } from "./tela";
 
-const Situacao = ({ rxx, versao, estado, vigencia, atual }: Omit<RevisaoNoInspetor, "arquivos" | "data"> & Partial<Pick<DocumentoNoInspetor, "atual">>) => (
+const Situacao = ({ rxx, versao, estado, pedido, vigencia, atual }: Omit<RevisaoNoInspetor, "arquivos" | "data"> & Partial<Pick<DocumentoNoInspetor, "atual">>) => (
   <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
     <span className="font-mono font-semibold">
       {rxx} {versao && <span className="text-xs font-normal text-muted-foreground">{versao}</span>}
     </span>
-    <RevisionStatusBadge estado={estado} />
+    <RevisionStatusBadge estado={estado} pendente={pedido === "PENDENTE"} />
+    {pedido === "DEVOLVIDO" && <EtiquetaDeDevolvida />}
     {vigencia && <VigenciaBadge vigencia={vigencia} atual={atual} />}
   </div>
 );
@@ -61,19 +65,7 @@ const Detalhes = ({ documento }: { documento: DocumentoNoInspetor }) => {
   );
 };
 
-export function Inspetor({
-  projetoId,
-  documentoId,
-  situacao,
-  tituloDaLinha,
-  movendo,
-  mudanca,
-  aoAbrirMover,
-  aoVoltar,
-  aoMover,
-  aoDispensar,
-  aoFechar,
-}: {
+interface PropriedadesDoInspetor {
   projetoId: string;
   documentoId: string;
   situacao: DocumentoNoInspetor | "CARREGANDO" | "NAO_ENCONTRADO";
@@ -88,7 +80,10 @@ export function Inspetor({
   aoMover: (mudanca: MudancaExibida, endereco: string) => void;
   aoDispensar: () => void;
   aoFechar: () => void;
-}) {
+}
+
+export function Inspetor({ situacao, tituloDaLinha, ...propriedades }: PropriedadesDoInspetor) {
+  const { aoFechar } = propriedades;
   if (situacao === "CARREGANDO") {
     return (
       <InspectorPanel titulo={tituloDaLinha ?? "Carregando"} aoFechar={aoFechar}>
@@ -108,7 +103,37 @@ export function Inspetor({
       </InspectorPanel>
     );
   }
-  const { endereco, codigo, titulo, exibida, atual, revisoes, mover } = situacao;
+  return <DocumentoAberto documento={situacao} {...propriedades} />;
+}
+
+function DocumentoAberto({
+  projetoId,
+  documentoId,
+  documento,
+  movendo,
+  mudanca,
+  aoAbrirMover,
+  aoVoltar,
+  aoMover,
+  aoDispensar,
+  aoFechar,
+}: { documento: DocumentoNoInspetor } & Omit<PropriedadesDoInspetor, "situacao" | "tituloDaLinha">) {
+  const { endereco, codigo, titulo, exibida, atual, revisoes, fluxo, mover } = documento;
+  const { acoes, aberta, fechar } = useAcoesDoFluxo(fluxo);
+  const decidir = useDecidir({ projetoId, decisao: fluxo.decidir, secundarias: true });
+  // Um formulário por vez.
+  const doFluxo = [...decidir.acoes, ...acoes].map((acao) => ({
+    ...acao,
+    aoAcionar: () => {
+      acao.aoAcionar();
+      if (mover && movendo) aoVoltar(mover.enderecoDeVolta);
+    },
+  }));
+  const abrirMover = (enderecoDoFormulario: string) => {
+    fechar();
+    decidir.fechar();
+    aoAbrirMover(enderecoDoFormulario);
+  };
   return (
     <InspectorPanel
       titulo={titulo}
@@ -117,21 +142,37 @@ export function Inspetor({
         <>
           <CodigoDocumento codigo={codigo} copiavel />
           <Situacao {...exibida} atual={atual} />
+          {fluxo.ressalvas && <RessalvaAviso texto={fluxo.ressalvas} className="max-h-32 overflow-auto md:max-h-48" />}
           <div className="flex flex-wrap items-start gap-2">
             <Link href={endereco} prefetch={false} className={cn(buttonVariants(), "max-md:h-11")}>
               Abrir
             </Link>
             <Baixar projetoId={projetoId} arquivos={exibida.arquivos} />
-            {mover && !movendo && (
-              <ActionBar
-                acoes={[{ rotulo: "Mover", estado: mover.estado, aoAcionar: () => aoAbrirMover(mover.endereco) }]}
-              />
-            )}
+            <ActionBar
+              ocupada={decidir.ocupada}
+              falha={decidir.falha}
+              acoes={[
+                ...doFluxo,
+                ...(mover && !movendo
+                  ? [{ rotulo: "Mover", estado: mover.estado, aoAcionar: () => abrirMover(mover.endereco) }]
+                  : []),
+              ]}
+            />
           </div>
         </>
       }
     >
       <AvisoDeAcesso mudanca={mudanca} aoDispensar={aoDispensar} />
+      <SituacaoDoFluxo projetoId={projetoId} documentoId={documentoId} fluxo={fluxo} />
+      {!movendo && decidir.formulario}
+      {decidir.dialogo}
+      <FormularioDoFluxo
+        projetoId={projetoId}
+        documentoId={documentoId}
+        fluxo={fluxo}
+        aberta={movendo ? null : aberta}
+        aoFechar={fechar}
+      />
       {mover && movendo && (
         <MoverDocumento
           projetoId={projetoId}
@@ -141,14 +182,15 @@ export function Inspetor({
           aoMover={(feita) => aoMover(feita, mover.enderecoDeVolta)}
         />
       )}
-      {/* Escondidas, e não desmontadas: quem desiste de mover volta à aba em que estava. */}
-      <Tabs defaultValue="detalhes" hidden={movendo}>
+      <OQueMudou texto={fluxo.oQueMudou} />
+      {/* Escondidas, e não desmontadas: quem desiste do formulário volta à aba em que estava. */}
+      <Tabs defaultValue="detalhes" hidden={movendo || aberta !== null || decidir.formulario !== null}>
         <TabsList aria-label="Sobre o documento">
           <TabsTrigger value="detalhes">Detalhes</TabsTrigger>
           <TabsTrigger value="revisoes">Revisões</TabsTrigger>
         </TabsList>
         <TabsContent value="detalhes">
-          <Detalhes documento={situacao} />
+          <Detalhes documento={documento} />
         </TabsContent>
         <TabsContent value="revisoes">
           <Revisoes projetoId={projetoId} documentoId={documentoId} revisoes={revisoes} />

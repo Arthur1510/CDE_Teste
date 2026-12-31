@@ -71,6 +71,8 @@ const linha = (mudancas: Partial<LinhaDeDocumento> = {}): LinhaDeDocumento => ({
   atualizadaEm: CRIADA_EM,
   wipMaisNovo: null,
   outrosEstados: [],
+  pedido: null,
+  comRessalvas: false,
   allowedActions: { enviarRevisao: NEGADA, mover: NEGADA },
   ...mudancas,
 });
@@ -82,6 +84,8 @@ const listados = (mudancas: Partial<DocumentosListados> = {}): DocumentosListado
   arvore: ARVORE,
   lugar: {},
   busca: "",
+  filtraPorPedido: false,
+  pedido: null,
   ordem: "CODIGO",
   sentido: "CRESCENTE",
   pagina: 1,
@@ -98,6 +102,14 @@ const daObra: Partial<DocumentosListados> = {
   allowedActions: { enviar: NEGADA },
 };
 
+const SEM_ACOES: RevisaoAberta["allowedActions"] = {
+  retomar: NEGADA,
+  pedirAprovacao: NEGADA,
+  cancelarPedido: NEGADA,
+  aprovar: NEGADA,
+  devolver: NEGADA,
+  publicar: NEGADA,
+};
 const revisao = (numero: number, estado: EstadoDaRevisao, mudancas: Partial<RevisaoAberta> = {}): RevisaoAberta => ({
   id: `r${numero}`,
   numero,
@@ -110,7 +122,11 @@ const revisao = (numero: number, estado: EstadoDaRevisao, mudancas: Partial<Revi
   arquivos: [{ id: `a${numero}`, formato: "PDF", tamanho: 2048, nomeOriginal: "planta.pdf", criadoEm: CRIADA_EM }],
   versoesInternas: null,
   soNaAnterior: [],
-  allowedActions: { retomar: NEGADA },
+  ressalvas: null,
+  textoDoPedido: null,
+  situacaoDoPedido: null,
+  pedidos: null,
+  allowedActions: SEM_ACOES,
   ...mudancas,
 });
 const documento = (mudancas: Partial<DocumentoDaPessoa> = {}): DocumentoDaPessoa => ({
@@ -316,7 +332,7 @@ describe("o que está oculto (C68)", () => {
 
   it("os dados enviados ao navegador não citam outros estados, ações negadas nem o que falta", () => {
     const enviado = JSON.stringify(montar(daObra, documento({ revisoes: [revisao(1, "PUBLICADO")] })));
-    expect(enviado).not.toMatch(/WIP|COMPARTILHADO|ARQUIVADO|outras|porEstado|enderecoDeEnviar|allowedActions|versao|versoes|oQueMudou|soNaAnterior|retomar|pastaAberta|mover|destinos|acesso/);
+    expect(enviado).not.toMatch(/WIP|COMPARTILHADO|ARQUIVADO|outras|porEstado|enderecoDeEnviar|allowedActions|versao|versoes|oQueMudou|soNaAnterior|retomar|pastaAberta|mover|destinos|acesso|pedido|Pedido|pedir|cancelar|enviar|essalvas/);
     expect(montar().enderecoDeEnviar).toBe("/p/p/enviar");
   });
 
@@ -344,6 +360,15 @@ describe("as linhas", () => {
     expect(montar({ linhas: [linha({ versaoInterna: 3 })] }).linhas[0].versao).toBe("v3");
     for (const versaoInterna of [1, null]) {
       expect(montar({ linhas: [linha({ versaoInterna })] }).linhas[0]).not.toHaveProperty("versao");
+    }
+  });
+
+  it("a situação do pedido e as ressalvas só vão quando existem (F03)", () => {
+    const mostrar = (mudancas: Partial<LinhaDeDocumento>) => montar({ linhas: [linha(mudancas)] }).linhas[0];
+    expect(mostrar({ pedido: "PENDENTE" })).toMatchObject({ pedido: "PENDENTE" });
+    expect(mostrar({ pedido: "DEVOLVIDO", comRessalvas: true })).toMatchObject({ pedido: "DEVOLVIDO", comRessalvas: true });
+    for (const pedido of ["SEM_PEDIDO", null] as const) {
+      for (const campo of ["pedido", "comRessalvas"]) expect(mostrar({ pedido })).not.toHaveProperty(campo);
     }
   });
 
@@ -391,6 +416,49 @@ describe("o endereço (C65)", () => {
     const { linhas, semInspetor } = montar(noMeio, documento());
     expect(linhas[0].endereco).toBe(`${semInspetor}&doc=d1`);
     expect(semInspetor).toContain("pagina=2");
+  });
+});
+
+describe("o filtro de pedidos (F03)", () => {
+  const comFiltro = { filtraPorPedido: true, pedido: "DEVOLVIDO", busca: "térreo", lugar: naFase, pagina: 2 } as const;
+  const NA_FASE = "/p/p/documentos?disciplina=arq&fase=EXECUTIVO&q=t%C3%A9rreo";
+
+  it("só existe para quem vê pedidos", () => {
+    expect(montar()).not.toHaveProperty("filtroDePedido");
+    expect(montar({ filtraPorPedido: true }).filtroDePedido).toEqual({
+      opcoes: [
+        { nome: "Todos", endereco: "/p/p/documentos", atual: true },
+        { nome: "Esperando decisão", endereco: "/p/p/documentos?pedido=pendente", atual: false },
+        { nome: "Devolvidos", endereco: "/p/p/documentos?pedido=devolvido", atual: false },
+        { nome: "Sem pedido", endereco: "/p/p/documentos?pedido=sem", atual: false },
+      ],
+    });
+  });
+
+  it("mantém a pasta e a busca, volta à página 1, e fica no endereço de tudo o que não é uma pasta", () => {
+    const tela = montar({ ...comFiltro, total: 120 });
+    expect(tela.filtroDePedido).toMatchObject({ emVigor: { nome: "Devolvidos", limpar: NA_FASE } });
+    expect(tela.filtroDePedido!.opcoes[1].endereco).toBe(`${NA_FASE}&pedido=pendente`);
+    expect(tela.linhas[0].endereco).toBe(`${NA_FASE}&pedido=devolvido&pagina=2&doc=d1`);
+    expect(tela.ordens.DATA.endereco).toContain("pedido=devolvido");
+    expect(tela.paginas.proxima).toContain("pedido=devolvido");
+    expect(tela.pastas[0].endereco).toBe("/p/p/documentos");
+    // A lista já entra nas subpastas.
+    expect(montar({ ...comFiltro, busca: "" }).subpastas).toEqual([]);
+  });
+
+  it("sem resultado, limpa também a busca", () => {
+    expect(montar({ ...comFiltro, pagina: 1, total: 0, linhas: [] }).vazio).toEqual({
+      motivo: "FILTRO",
+      filtro: "Devolvidos",
+      limpar: "/p/p/documentos?disciplina=arq&fase=EXECUTIVO",
+    });
+  });
+
+  it("com ele, o inspetor abre na revisão em WIP, que é a da linha", () => {
+    const emWip = documento({ revisoes: [revisao(2, "WIP"), ...documento().revisoes] });
+    expect(montar({}, emWip).inspetor!.exibida.rxx).toBe("R01");
+    expect(montar({ filtraPorPedido: true, pedido: "PENDENTE" }, emWip).inspetor!.exibida.rxx).toBe("R02");
   });
 });
 

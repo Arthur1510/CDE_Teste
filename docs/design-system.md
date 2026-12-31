@@ -29,7 +29,7 @@
 **Tipografia técnica**
 - `font-mono`: códigos de documento, `RXX`, versão e hash.
 - `tabular-nums`: datas, tamanhos e contadores.
-- Código de documento nunca quebra linha. Se faltar espaço, corta no **início**, porque o final o distingue.
+- Código de documento nunca quebra linha. Se faltar espaço, corta no **início**, porque o final o distingue. Em Enviar, o nome do arquivo sem espaços também não quebra a partir de 768 px, até 320 px de largura: a coluna cede a ele o espaço de que precisa.
 - Datas em `dd/mm/aaaa hh:mm`, no horário de Brasília; o tempo relativo só complementa.
 
 ---
@@ -65,9 +65,10 @@
 | `PUBLICADO` | `--status-publicado-bg` `#e0eccf` | `--status-publicado-fg` `#006638` | 5,8:1 | `CircleCheck` | `<RevisionStatusBadge />` |
 | `ARQUIVADO` | `--status-arquivado-bg` `#e9eaf0` | `--status-arquivado-fg` `#464b52` | 7,3:1 | `Archive` | `<RevisionStatusBadge />` |
 
-- **Pendente de aprovação** não é estado: mantém o badge atual e ganha o ícone `Clock`, com contorno `--primary`.
+- **Pendente de aprovação** não é estado: mantém o badge atual, com contorno `--primary`, e ao lado dele vem "esperando decisão", com o ícone `Clock` e sem fundo. Em coluna estreita, o relógio e o texto passam juntos para a linha de baixo, e o badge continua com uma só.
 - **Vigência** usa `<VigenciaBadge />`, só texto, sem fundo nem ícone, para não competir com o estado: "Vigente" em `--status-publicado-fg`; "Substituída" em `--muted-foreground`, com link para a atual no inspetor e na página do documento.
 - **Com ressalvas** não é estado: o badge continua "Publicado", e `<RessalvaAviso />` mostra "Com ressalvas" com o ícone `TriangleAlert` em `--status-wip-fg`, ao lado do título.
+- **Devolvida** não é estado: o badge continua "WIP", e a etiqueta "Devolvida", com o ícone `Undo2`, vem ao lado do título ou do badge, com o par de erro da validação.
 - **Status de apontamento** usa `<ApontamentoStatusBadge />`, só com contorno, para não se confundir com o estado da revisão. Em RFI, `RESOLVIDO` aparece como "Respondido".
 - **Interno** é uma etiqueta com o par do `WIP`; **número do RFI** é uma etiqueta em `--primary-strong` com texto branco.
 - **Validação** (envio e nomenclatura) usa `--validation-error-bg` `#fbe3e5` com `--validation-error-fg` `#9f1520`, e o par do `WIP` para avisos. O que foi recusado tem sempre o fundo de erro, para chamar mais atenção que os avisos.
@@ -110,7 +111,7 @@ Os fundos dos badges são claros demais para barras e linhas. Os gráficos usam 
 └────┴─────────────────────────────────────────────────────────┘
 ```
 
-- **Menu lateral:** os itens de cada papel estão no PRD, seção 3, e o servidor envia só os permitidos. Aprovações, Apontamentos e RFIs mostram quantos itens esperam pela pessoa. Os contadores usam `--highlight`. O item atual tem fundo `--primary` e texto branco; na barra inferior do celular, fundo `--selected`, texto azul e barra de 3 px em cima.
+- **Menu lateral:** os itens de cada papel estão no PRD, seção 3, e o servidor envia só os permitidos. Aprovações, Apontamentos e RFIs mostram quantos itens esperam pela pessoa. Os contadores usam `--highlight`, em um círculo sobre o ícone, ou ao fim da linha com o menu aberto; acima de 99, "99+"; sem nada a esperar, não aparecem. O item atual tem fundo `--primary` e texto branco; na barra inferior do celular, fundo `--selected`, texto azul e barra de 3 px em cima.
 - **Abrir e fechar o menu:** o botão sanduíche é o primeiro item da barra superior. Fechado, o menu tem 64 px e só ícones, com o nome no *tooltip*; aberto, 240 px, com ícone e nome. O ícone não muda de lugar.
 
   | Largura da tela | Menu |
@@ -127,12 +128,12 @@ Os fundos dos badges são claros demais para barras e linhas. Os gráficos usam 
   - *Edição com lateral* (Nomenclatura, Pastas): até 1200 px, no centro. A lateral fica sempre à vista e, se não couber na tela, rola sozinha.
   - *Margem lateral:* 24 px; abaixo de 768 px, 16 px. Título, linha das abas e cartões começam na mesma linha vertical; só as colunas centrais fogem disso. A ação principal da lista fica à direita, acima do cartão.
 - **Painel de edição:** abre no que a pessoa veio ver ou mudar. Excluir, remover e cancelar vêm depois do formulário, separados por uma divisória, e a confirmação aparece ali mesmo (`Confirmacao`), sem diálogo. O que só muda um rascunho ainda não salvo não pede confirmação.
-- **Cartões:** cada grupo de campos de uma tela de edição tem o seu, com título. Cartão não contém outro cartão; dentro dele, separa-se com espaço ou divisória.
+- **Cartões:** cada grupo de campos de uma tela de edição tem o seu, com título. Cartão não contém outro cartão nem caixa com borda; dentro dele, separa-se com espaço ou divisória. Vale também para a confirmação e os formulários curtos que abrem no painel: título, texto, campos e, em uma linha só, o botão da ação e "Voltar".
 - **Botão de enviar formulário:** tem a largura do texto e fica à esquerda. Nas telas de conta e abaixo de 768 px, ocupa a largura toda. Em Nomenclatura e Pastas, que são longas, continua visível durante a rolagem, a partir de 768 px. O que só testa ou confere é secundário.
 - **Abas:** quando não cabem, rolam, e a atual sempre aparece.
 - **Pastas:** "Todos os documentos" no topo; depois, uma pasta por estado que a pessoa vê, com o ícone e a cor do estado. Dentro, ícone cheio nos níveis gerais e contornado nas subpastas. Para o projetista, a pasta de WIP se chama "WIP da minha equipe", salvo se ele tiver recebido acesso ao de outra. Quem só vê um estado não vê esse nível.
 - **Conta:** iniciais, nome e papel no projeto, sempre com seta. No celular, só as iniciais e a seta. O menu traz Meus projetos, Meu perfil e senha, Avisos por e-mail e Sair.
-- **URL como estado:** `?estado=&disciplina=&fase=&pasta=&q=&doc=` em Documentos e `?rev=&aba=&apontamento=` na página do documento. Recarregar ou compartilhar o endereço reproduz a tela.
+- **URL como estado:** `?estado=&disciplina=&fase=&pasta=&q=&pedido=&doc=` em Documentos, `?rev=&aba=&apontamento=` na página do documento e `?aba=&disciplina=&item=&pagina=` em Aprovações. Recarregar ou compartilhar o endereço reproduz a tela.
 
 | Tela | Rota | Layout | Feature |
 | :--- | :--- | :--- | :--- |
@@ -154,7 +155,7 @@ Os fundos dos badges são claros demais para barras e linhas. Os gráficos usam 
 
 ### Telas principais
 
-**Documentos.** Uma linha por documento: código, título, revisão, estado, vigência, formatos, equipe (a da disciplina), data. Se houver WIP mais novo visível, a linha mostra o aviso `R02 em WIP` ao lado do título. Dentro de uma pasta de estado, a linha mostra a revisão daquele estado, e a coluna Estado dá lugar a "Em outros estados" (ex.: "R03 Compartilhado"). Se faltar largura, saem nesta ordem: equipe, formatos, vigência e revisão; as duas últimas passam para a coluna Estado, e o inspetor mostra tudo. Com o inspetor aberto, ocultam-se formatos, equipe e data. O inspetor tem as abas Detalhes, Revisões e Apontamentos (RFIs, para a obra), com as ações fixas no topo; a principal é "Abrir". Se a revisão tem ressalvas, o texto aparece acima do botão de baixar, também no celular.
+**Documentos.** Uma linha por documento: código, título, revisão, estado, vigência, formatos, equipe (a da disciplina), data. Se houver WIP mais novo visível, a linha mostra o aviso `R02 em WIP` ao lado do título. Dentro de uma pasta de estado, a linha mostra a revisão daquele estado, e a coluna Estado dá lugar a "Em outros estados" (ex.: "R03 Compartilhado"). Se faltar largura, saem nesta ordem: equipe, formatos, vigência e revisão; as duas últimas passam para a coluna Estado, e o inspetor mostra tudo. Com o inspetor aberto, ocultam-se formatos, equipe e data. O inspetor tem as abas Detalhes, Revisões e Apontamentos (RFIs, para a obra), com as ações fixas no topo; abaixo de 1024 px, elas rolam com o conteúdo, para não tomarem a tela. A principal é "Abrir". Se a revisão tem ressalvas, o texto aparece acima do botão de baixar, também no celular.
 
 Ao abrir uma pasta, as subpastas vêm primeiro, com a contagem de documentos por estado, e depois os documentos soltos.
 
@@ -162,13 +163,17 @@ Ao abrir uma pasta, as subpastas vêm primeiro, com a contagem de documentos por
 
 **Página do documento.** Cabeçalho com voltar para a pasta, código, título, seletor de revisão, estado, vigência e ações; abaixo dele, as outras fases da mesma prancha. A prancha ocupa a esquerda, com zoom; o painel de 420 px à direita tem as abas Apontamentos (RFIs, para a obra; ausente para o leitor), Revisões e Histórico. Ressalvas, o alerta de apontamentos em aberto (para quem decide) e o que mudou na revisão ficam acima das abas. Formulários abrem no próprio painel, sem cobrir a prancha. Na F04, os apontamentos com ponto marcado aparecem sobre ela; marca e item da aba Apontamentos se destacam juntos. Marcar é opcional: pavimento e local em texto bastam, também para quem usa só o teclado.
 
-**Compartilhar uma revisão.** Formulário no painel: o que mudou (opcional) e um bloco por apontamento em aberto, com título, quem vê e o destino. Ao escolher "Levar para as equipes", aparece "Quem deve resolver". O texto diz que nada ali impede compartilhar e que levar para as equipes não tem volta.
+**Pedir aprovação.** Formulário no painel: o que mudou (opcional), com o aviso de quem lerá o texto. Na F04, também um bloco por apontamento em aberto, com título, quem vê e o destino. Ao escolher "Levar para as equipes", aparece "Quem deve resolver". O texto diz que nada ali impede o pedido e que levar para as equipes não tem volta. Com o pedido pendente, o envio aparece bloqueado, com o motivo, e há "Cancelar pedido".
 
 **Fases e estados.** Uma linha por fase e uma coluna por estado, com a revisão que a pessoa pode ver em cada cruzamento, o que "Publicado" quer dizer naquela fase e se a obra a recebe. Fase não prevista para a disciplina aparece em cinza, e cruzamento vazio, com travessão cinza.
 
-**Enviar.** Uma linha por arquivo, com uma coluna por campo do nome. Célula inválida vira seletor com os códigos do projeto; a mensagem aparece abaixo do valor. O topo resume ("18 prontos, 3 com problema") e o botão envia só os prontos; sem nenhum, ele não aparece. A Situação, sempre à vista, diz quais colunas corrigir; enquanto houver coluna escondida atrás dela, a borda esquerda ganha uma sombra. Cada linha tem progresso e "Tentar de novo" próprios.
+**Enviar.** Uma linha por arquivo, com uma coluna por campo do nome. Célula inválida vira seletor com os códigos do projeto; a mensagem aparece abaixo do valor. O topo resume ("18 prontos, 3 com problema") e o botão envia só os prontos; sem nenhum, ele não aparece. A Situação, sempre à vista, diz quais colunas corrigir; enquanto houver coluna escondida atrás dela, a borda esquerda ganha uma sombra. Cada linha tem progresso e "Tentar de novo" próprios. Ao lado do botão, "Pedir aprovação" vale para o lote inteiro e vem sempre marcado. Sai um só pedido por documento, depois do último arquivo dele; enquanto falta algum, as linhas recebidas dizem o que esperam. Se só o pedido falha, a linha oferece "Pedir de novo". Com a opção marcada, "O que mudou" é um só por documento e avisa quem o lerá.
 
-**Aprovações.** A mesa mostra revisão, arquivos, autor, comparação com a revisão anterior, o que mudou, quem passará a ver a revisão e apontamentos em aberto. O alerta de apontamentos em aberto diz que eles não impedem a aprovação. "Aprovar" é primário; "Devolver" abre o campo de motivo no próprio painel. Em pedidos de publicação há também "Aprovar com ressalvas", que abre um campo obrigatório e avisa que o texto aparece junto da prancha. A fila é a mesma para todos os coordenadores. Na seleção múltipla, a mesa vira resumo do lote.
+**Aprovações.** Duas abas: Pedidos, a fila, e Publicar, as compartilhadas do projeto. As duas são as mesmas para todos os coordenadores, e o contador do menu conta só os pedidos. A mesa mostra revisão, arquivos, quem pediu e quando, link para a revisão que está valendo, o que mudou, a devolução anterior, quem passará a ver a revisão, o aviso de conteúdo da própria pessoa e, na F04, os apontamentos em aberto, dizendo que eles não impedem a decisão. Em Pedidos, "Aprovar" é primário, e "Devolver" abre o campo de motivo no próprio painel. Em Publicar, "Publicar" é primário, e "Publicar com ressalvas" abre um campo obrigatório e avisa que o texto aparece junto da prancha; se há revisão mais nova a caminho, a lista, a mesa e a confirmação avisam. Na seleção múltipla, a mesa vira resumo do lote. Depois de decidir, abre o próximo item. Protótipo: `docs/prototipos/aprovacoes.html`.
+
+A mesa segue esta ordem: avisos, prancha, "Se aprovar" ou "Se publicar" com quem passa a ver, devolução anterior, o que mudou e, por último, os dados de lugar e os arquivos. "Aprovar" decide sem confirmação; por isso, a partir de 1280 x 800 e com textos curtos, tudo até o que mudou aparece sem rolar. A prancha tem 26% da altura da tela, de 176 a 320 px, com os botões de zoom ao lado; quem quiser vê-la grande abre a página do documento. Se há conteúdo abaixo do que se vê, "Mais abaixo" aparece sobre o fim da área e some ao chegar lá.
+
+Na mesa, as ações ficam no rodapé, sempre à vista, e os formulários tomam o lugar delas, para a prancha continuar acima. A prancha só começa a carregar meio segundo depois de a pessoa parar em um item, e fecha quando ela passa a outro. "Publicar" e as decisões em lote confirmam em `AlertDialog`, que abre com o foco em "Voltar". A lista tem uma caixa de seleção por linha; com alguma marcada, uma barra acima dela diz quantas são e oferece "Ver resumo" e "Limpar seleção". Abrir um item não perde a seleção. Depois do lote, o resultado fica na mesa até a pessoa o dispensar: quantos passaram e o motivo de cada recusa. Abaixo de 1024 px, a mesa toma o lugar da lista, em vez de um `Sheet`, porque a confirmação já é um diálogo.
 
 **Apontamentos.** Um controle no topo alterna entre cards (padrão) e tabela; a escolha é lembrada, e filtros e ordem não mudam. O card mostra a primeira imagem, a quantidade de imagens, título, documento, pavimento, responsável, prioridade, prazo e status; sem imagem, o espaço diz "Sem imagem". A tabela troca a miniatura pela contagem. Nas duas, o clique abre o inspetor com a imagem grande, as miniaturas, a descrição e as ações; clicar na imagem a amplia, e as setas do teclado passam para as outras. Prioridade é texto, sem cor própria, para não competir com o prazo vencido.
 
@@ -201,7 +206,8 @@ Obra e cliente consultam pelo celular. **Entrar, criar conta e aceitar convite, 
 | `UserMenu` | Menu da conta na barra superior |
 | `InspectorPanel` | Cartão ao lado da lista; vira `Sheet` em telas estreitas |
 | `Confirmacao` | Confirma, no próprio painel, o que não tem volta |
-| `ActionBar` | Desenha os botões a partir de `allowedActions` |
+| `ConfirmacaoEmDialogo` | A mesma confirmação em `AlertDialog`, só para publicar e decidir em lote |
+| `ActionBar` | Desenha os botões a partir de `allowedActions`, com a falha da ação junto deles |
 | `FileDropzone` | Área de soltar, usada em Enviar e Verificar arquivo |
 | `IndicadorCard`, `GraficoCard` | Cartões do Painel; o segundo traz título, período, legenda e "Ver em tabela" |
 | `HistoricoRevisoes` | Uma linha por revisão, com um só botão de baixar, que abre a escolha do formato. Versões e arquivadas ficam recolhidas; "Retomar" fica no menu da revisão. Protótipo: `docs/prototipos/revisoes-e-versoes.html` |
@@ -216,16 +222,16 @@ Antes de criar um componente, verificar se um destes atende.
 
 ## 5. Contratos Obrigatórios de Comportamento
 
-1. **Zero permissão no JSX:** cada item vem do servidor com `allowedActions` (ex.: `{ submeter: true, baixar: true }`). Ação não permitida **não aparece**. Ação permitida, mas bloqueada no momento, aparece desabilitada com o motivo.
+1. **Zero permissão no JSX:** cada item vem do servidor com `allowedActions` (ex.: `{ pedirAprovacao: true, baixar: true }`). Ação não permitida **não aparece**. Ação permitida, mas bloqueada no momento, aparece desabilitada com o motivo.
 2. **Quatro estados por tela de dados:**
-   - *Loading:* `Skeleton` com a altura das linhas reais.
+   - *Loading:* `Skeleton` com a altura das linhas reais e o lugar das abas e das caixas de seleção: nada se move quando a lista chega.
    - *Empty:* diferencia "ainda não há nada" (com a próxima ação) de "nenhum resultado para o filtro" (com "Limpar filtros").
-   - *Error:* diz o que houve e oferece "Tentar de novo"; preserva o que foi digitado.
+   - *Error:* diz o que houve e oferece "Tentar de novo"; preserva o que foi digitado e o título da página.
    - *Populated.*
 3. **Nada de insinuar o oculto:** contagens, vazios e erros nunca revelam WIP de outra equipe. Item fora do alcance usa a mesma tela "Não encontrado" de um inexistente. Sem itens de menu com cadeado e sem avisos como "2 arquivos ocultos".
-4. **Sem modais empilhados:** detalhes no inspetor; `AlertDialog` só para confirmar aprovação de publicação e decisões em lote.
-5. **Retorno das ações:** sucesso em *toast*; erro junto do elemento que falhou. Estados de revisão só mudam na tela após a resposta do servidor.
-6. **Acessibilidade:** contraste mínimo de 4,5:1 no texto e 3:1 em contornos de campos; foco visível; tabelas e fila de aprovação navegáveis por teclado; botões só com ícone têm `aria-label`.
+4. **Sem modais empilhados:** detalhes no inspetor; `AlertDialog` só para confirmar publicação e decisões em lote.
+5. **Retorno das ações:** sucesso em *toast*, que nunca tira o foco do campo em uso; erro junto do elemento que falhou. Estados de revisão só mudam na tela após a resposta do servidor.
+6. **Acessibilidade:** contraste mínimo de 4,5:1 no texto e 3:1 em contornos de campos; foco visível; tabelas e fila de aprovação navegáveis por teclado; botões só com ícone têm `aria-label`. O Esc fecha painéis, mas não descarta texto digitado: enquanto houver, só "Voltar" e "Fechar" o fazem.
 
 ---
 
@@ -233,5 +239,5 @@ Antes de criar um componente, verificar se um destes atende.
 
 - Português do Brasil, frases curtas, botões com verbo: "Enviar 18 arquivos", "Aprovar", "Devolver". O que só abre um formulário pode ser "Novo projeto" ou "Nova equipe"; o botão que grava tem sempre o verbo.
 - Na tela: "Em elaboração (WIP)" na primeira menção e "WIP" nos badges; "Compartilhado", "Publicado", "Arquivado".
-- Um termo por conceito: **enviar** (arquivo ao CDE), **submeter** (à aprovação), **devolver** (nunca "rejeitar"), **apontamento** (nunca "issue"), **RFI** (só a pergunta da obra), **interno** e **levar para as equipes** (visibilidade do apontamento), **liberar acesso** (nunca "dar permissão").
+- Um termo por conceito: **enviar** (arquivo ao CDE), **pedir aprovação**, **devolver** (nunca "rejeitar"), **publicar** (a coordenação, sem pedido), **apontamento** (nunca "issue"), **RFI** (só a pergunta da obra), **interno** e **levar para as equipes** (visibilidade do apontamento), **liberar acesso** (nunca "dar permissão").
 - Erro de nome aponta o campo e a saída: "Disciplina `ARQT` não existe neste projeto. Escolha um código da lista."

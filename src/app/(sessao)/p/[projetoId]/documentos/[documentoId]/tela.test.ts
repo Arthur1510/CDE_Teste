@@ -16,6 +16,14 @@ const arquivo = (id: string, formato: "PDF" | "DWG" | "IFC" = "PDF", dia = 10) =
   nomeOriginal: `${id}.${formato.toLowerCase()}`,
   criadoEm: EM(dia),
 });
+const SEM_ACOES: RevisaoAberta["allowedActions"] = {
+  retomar: NEGADA,
+  pedirAprovacao: NEGADA,
+  cancelarPedido: NEGADA,
+  aprovar: NEGADA,
+  devolver: NEGADA,
+  publicar: NEGADA,
+};
 const revisao = (numero: number, estado: EstadoDaRevisao, mudancas: Partial<RevisaoAberta> = {}): RevisaoAberta => ({
   id: `r${numero}`,
   numero,
@@ -28,7 +36,11 @@ const revisao = (numero: number, estado: EstadoDaRevisao, mudancas: Partial<Revi
   arquivos: [arquivo(`a${numero}`)],
   versoesInternas: null,
   soNaAnterior: [],
-  allowedActions: { retomar: NEGADA },
+  ressalvas: null,
+  textoDoPedido: null,
+  situacaoDoPedido: null,
+  pedidos: null,
+  allowedActions: SEM_ACOES,
   ...mudancas,
 });
 const naFase = (fase: Fase, mudancas: Partial<FaseDaPrancha> = {}): FaseDaPrancha => ({
@@ -180,10 +192,29 @@ describe("as versões internas", () => {
 
 describe("as ações e os formatos de cada revisão", () => {
   it("retomar só vai com a permissão do servidor", () => {
-    const retomavel = revisao(0, "ARQUIVADO", { allowedActions: { retomar: { permitida: true, motivoDoBloqueio: null } } });
+    const retomavel = revisao(0, "ARQUIVADO", { allowedActions: { ...SEM_ACOES, retomar: { permitida: true, motivoDoBloqueio: null } } });
     const mostradas = montar("", { revisoes: [revisao(1, "WIP"), retomavel] })!.revisoes;
     expect(mostradas[1]).toMatchObject({ retomar: { revisaoId: "r0" } });
     expect(mostradas[0]).not.toHaveProperty("retomar");
+  });
+
+  it("com um pedido pendente, retomar vai bloqueada, com o motivo (F03)", () => {
+    const motivoDoBloqueio = "A R01 espera a decisão da coordenação. Cancele o pedido para retomar.";
+    const retomar = { permitida: true, motivoDoBloqueio };
+    const congelada = revisao(0, "ARQUIVADO", { allowedActions: { ...SEM_ACOES, retomar } });
+    const pendente = revisao(1, "WIP", { situacaoDoPedido: "PENDENTE" });
+    const tela = montar("R01", { revisoes: [pendente, congelada] })!;
+    expect(tela.revisoes[1].retomar).toEqual({ revisaoId: "r0", motivoDoBloqueio });
+    expect([tela.pedido, tela.revisoes[0].pedido]).toEqual(["PENDENTE", "PENDENTE"]);
+    expect(tela.revisoes[1]).not.toHaveProperty("pedido");
+  });
+
+  it("a linha da revisão diz que ela tem ressalvas (F03)", () => {
+    const comRessalvas = { ...PUBLICADA, ressalvas: "Conferir o shaft" };
+    const tela = montar("", { revisoes: [comRessalvas, ANTIGA] })!;
+    expect(tela.fluxo).toEqual({ ressalvas: "Conferir o shaft" });
+    expect(tela.revisoes[0]).toMatchObject({ comRessalvas: true });
+    expect(tela.revisoes[1]).not.toHaveProperty("comRessalvas");
   });
 
   it("o formato que falta aponta a revisão anterior que o tem (C27)", () => {
@@ -208,17 +239,43 @@ describe("o histórico", () => {
     ]);
   });
 
-  it("uma revisão nova diz a que arquivou, e uma retomada, a que voltou (F02B)", () => {
+  it("uma revisão nova, compartilhada ou publicada diz a que arquivou, e uma retomada, a que voltou (F02B, F03)", () => {
     const troca = { ...comum, tipo: "REVISAO_RETOMADA", rxx: "R00", motivo: null } as const;
     const eventos = [
       { ...troca, arquivada: "R01" },
       { ...troca, arquivada: null },
-      { ...comum, tipo: "REVISAO_ARQUIVADA", rxx: "R00", substituidaPor: "R01" } as const,
+      ...([null, "COMPARTILHADO", "PUBLICADO"] as const).map(
+        (saiuDe) => ({ ...comum, tipo: "REVISAO_ARQUIVADA", rxx: "R00", substituidaPor: "R01", saiuDe }) as const,
+      ),
     ];
     expect(montar("", {}, { eventos })!.eventos).toMatchObject([
       { oQue: "arquivou a R01 e retomou a", versao: "R00" },
       { oQue: "retomou a", versao: "R00" },
       { oQue: "enviou a R01 e arquivou a", versao: "R00" },
+      { oQue: "compartilhou a R01 e arquivou a", versao: "R00" },
+      { oQue: "publicou a R01 e arquivou a", versao: "R00" },
+    ]);
+  });
+
+  it("o pedido e as decisões dizem a versão, a quem pode saber dela, e trazem os textos (F03, C31)", () => {
+    const da = { ...comum, rxx: "R01", versaoInterna: 2 };
+    const eventos = [
+      { ...da, tipo: "APROVACAO_PEDIDA", oQueMudou: "Escada nova" },
+      { ...da, tipo: "PEDIDO_CANCELADO" },
+      { ...da, tipo: "PEDIDO_DEVOLVIDO", motivo: "Falta a cota", conteudoProprio: false },
+      { ...da, tipo: "REVISAO_COMPARTILHADA", conteudoProprio: false },
+      { ...da, tipo: "REVISAO_COMPARTILHADA", versaoInterna: null, conteudoProprio: null },
+      { ...comum, rxx: "R01", tipo: "REVISAO_PUBLICADA", ressalvas: "Conferir o shaft", conteudoProprio: null },
+      { ...comum, rxx: "R01", tipo: "REVISAO_PUBLICADA", ressalvas: null, conteudoProprio: null },
+    ] as const;
+    expect(montar("", {}, { eventos })!.eventos.map(({ oQue, versao, nota }) => [oQue, versao, nota])).toEqual([
+      ["pediu a aprovação da", "R01 v2", { rotulo: "O que mudou", texto: "Escada nova" }],
+      ["cancelou o pedido de aprovação da", "R01 v2", undefined],
+      ["devolveu a", "R01 v2", { rotulo: "Motivo", texto: "Falta a cota" }],
+      ["compartilhou a", "R01 v2", undefined],
+      ["compartilhou a", "R01", undefined],
+      ["publicou com ressalvas a", "R01", { rotulo: "Ressalvas", texto: "Conferir o shaft" }],
+      ["publicou a", "R01", undefined],
     ]);
   });
 

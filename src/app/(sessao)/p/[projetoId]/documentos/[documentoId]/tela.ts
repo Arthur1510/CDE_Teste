@@ -5,14 +5,15 @@ import { semInverterDirecao } from "@/components/lib/texto-exibido";
 import { revisaoExibida, type EstadoDaRevisao, type Vigencia } from "@/core/domain/documento";
 import { descreverFormato } from "@/core/domain/formato";
 import { abrirVersao, type ArquivoExibido, type DocumentoDaPessoa, type FaseDaPrancha } from "@/core/use-cases/abrir-documento";
+import type { DecisaoPreparada } from "@/core/use-cases/preparar-decisao";
 import type {
   AcessoAoArquivo,
-  EnvioNoHistorico,
   FatoDoDocumento,
   HistoricoDoDocumento,
   MudancaDeLugar,
 } from "@/core/use-cases/obter-historico";
 import { enderecoDasFases, enderecoDoDocumento, enderecoDosDocumentos, type EstadoDaTela } from "../endereco";
+import { marcarPedido, mostrarFluxo, type FluxoNaTela, type PedidoAVista } from "../pedido";
 import { mostrarArquivos, mostrarNoHistorico, type ArquivoNoInspetor } from "../tela";
 
 /*
@@ -43,6 +44,9 @@ export interface TelaDoDocumento {
   /** Ausente se a versão aberta é a atual da revisão. Os nomes, como `v1`. */
   readonly versaoAnterior?: { readonly nome: string; readonly atual: string; readonly enderecoDaAtual: string };
   readonly estado: EstadoDaRevisao;
+  /** O da revisão aberta. */
+  readonly pedido?: PedidoAVista;
+  readonly fluxo: FluxoNaTela;
   readonly vigencia: Vigencia | null;
   /** Se a aberta foi substituída. */
   readonly atual: { readonly rxx: string; readonly endereco: string } | null;
@@ -92,7 +96,7 @@ const mostrarFase = (projetoId: string, { fase, atual, documento }: FaseDaPranch
   ];
 };
 
-const descreverVersao = ({ rxx, versaoInterna }: EnvioNoHistorico | AcessoAoArquivo) =>
+const descreverVersao = ({ rxx, versaoInterna }: { readonly rxx: string; readonly versaoInterna: number | null }) =>
   versaoInterna === null ? rxx : `${rxx} v${versaoInterna}`;
 
 function descreverMudanca({ de, para }: MudancaDeLugar): string {
@@ -103,6 +107,9 @@ function descreverMudanca({ de, para }: MudancaDeLugar): string {
   return "moveu o documento de lugar";
 }
 
+/** O que fez a outra ir para Arquivado, pelo estado de onde ela saiu. */
+const QUE_ARQUIVA = { WIP: "enviou", COMPARTILHADO: "compartilhou", PUBLICADO: "publicou" } as const;
+
 const VERBOS = { ARQUIVO_ENVIADO: "enviou", ARQUIVO_BAIXADO: "baixou", PRANCHA_ABERTA: "abriu" } as const;
 
 function descreverFato(fato: FatoDoDocumento | AcessoAoArquivo): Pick<FatoNaTela, "oQue" | "versao"> {
@@ -110,22 +117,39 @@ function descreverFato(fato: FatoDoDocumento | AcessoAoArquivo): Pick<FatoNaTela
     case "DOCUMENTO_MOVIDO":
       return { oQue: descreverMudanca(fato) };
     case "REVISAO_ARQUIVADA":
-      return { oQue: `enviou a ${fato.substituidaPor} e arquivou a`, versao: fato.rxx };
+      return { oQue: `${QUE_ARQUIVA[fato.saiuDe ?? "WIP"]} a ${fato.substituidaPor} e arquivou a`, versao: fato.rxx };
     case "REVISAO_RETOMADA":
       return { oQue: `${fato.arquivada ? `arquivou a ${fato.arquivada} e ` : ""}retomou a`, versao: fato.rxx };
+    case "APROVACAO_PEDIDA":
+      return { oQue: "pediu a aprovação da", versao: descreverVersao(fato) };
+    case "PEDIDO_CANCELADO":
+      return { oQue: "cancelou o pedido de aprovação da", versao: descreverVersao(fato) };
+    case "PEDIDO_DEVOLVIDO":
+      return { oQue: "devolveu a", versao: descreverVersao(fato) };
+    case "REVISAO_COMPARTILHADA":
+      return { oQue: "compartilhou a", versao: descreverVersao(fato) };
+    case "REVISAO_PUBLICADA":
+      return { oQue: `publicou ${fato.ressalvas ? "com ressalvas " : ""}a`, versao: fato.rxx };
     default:
       return { oQue: `${VERBOS[fato.tipo]} o ${fato.formato} da`, versao: descreverVersao(fato) };
   }
 }
 
 function anotar(fato: FatoDoDocumento | AcessoAoArquivo): Pick<FatoNaTela, "nota"> {
-  const [rotulo, texto] =
-    fato.tipo === "ARQUIVO_ENVIADO"
-      ? ["O que mudou", fato.oQueMudou]
-      : fato.tipo === "REVISAO_RETOMADA"
-        ? ["Motivo", fato.motivo]
-        : ["", null];
-  return texto ? { nota: { rotulo, texto: semInverterDirecao(texto) } } : {};
+  const nota = (rotulo: string, texto: string | null) =>
+    texto ? { nota: { rotulo, texto: semInverterDirecao(texto) } } : {};
+  switch (fato.tipo) {
+    case "ARQUIVO_ENVIADO":
+    case "APROVACAO_PEDIDA":
+      return nota("O que mudou", fato.oQueMudou);
+    case "REVISAO_RETOMADA":
+    case "PEDIDO_DEVOLVIDO":
+      return nota("Motivo", fato.motivo);
+    case "REVISAO_PUBLICADA":
+      return nota("Ressalvas", fato.ressalvas);
+    default:
+      return {};
+  }
 }
 
 const mostrarFato = (fato: FatoDoDocumento | AcessoAoArquivo): FatoNaTela => ({
@@ -145,12 +169,15 @@ export function montarPagina({
   projetoId,
   documento,
   historico: { eventos, acessos },
+  preparadas,
   rxx,
   versao: versaoPedida,
 }: {
   readonly projetoId: string;
   readonly documento: DocumentoDaPessoa;
   readonly historico: HistoricoDoDocumento;
+  /** As de `prepararDecisoes`, para quem decide. */
+  readonly preparadas?: readonly DecisaoPreparada[];
   readonly rxx: string;
   readonly versao: string;
 }): TelaDoDocumento | null {
@@ -175,6 +202,8 @@ export function montarPagina({
       },
     }),
     estado: aberta.estado,
+    ...marcarPedido(aberta.situacaoDoPedido),
+    fluxo: mostrarFluxo(projetoId, documento, { rxx: aberta.rxx, emVersaoAnterior: anterior !== undefined, preparadas }),
     vigencia: aberta.vigencia,
     atual: vigente ? { rxx: vigente.rxx, endereco: enderecoDoDocumento(projetoId, documentoId) } : null,
     enderecoDaPasta: enderecoDaPasta(projetoId, documento),

@@ -1,9 +1,21 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 export const conteudo = (page: Page) => page.getByRole("main").innerText();
 
 export const sobraNaLargura = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+
+/** Em 360 px. A caixa de seleção fica de fora: quem recebe o toque é o rótulo dela. */
+export async function conferirFolgaDeToque(page: Page, dentro: Locator) {
+  expect(await sobraNaLargura(page)).toBe(0);
+  const controles = "a:visible, button:visible, select:visible, textarea:visible, input:visible:not([type=file], [type=checkbox])";
+  for (const alvo of await dentro.locator(controles).all()) {
+    const { width, height, x } = (await alvo.boundingBox())!;
+    const nome = await alvo.evaluate((elemento) => elemento.outerHTML.slice(0, 160));
+    expect(Math.min(width, height), nome).toBeGreaterThanOrEqual(44);
+    expect(x + width, nome).toBeLessThanOrEqual(360);
+  }
+}
 
 /** Passa por todos os controles e confere que cada um muda de aparência ao receber o foco. */
 export async function percorrerComTab(

@@ -15,7 +15,8 @@ import type { EstadoDaRevisao, Vigencia } from "@/core/domain/documento";
 import type { ResultadoDaAction } from "@/core/domain/erros";
 import { Confirmacao } from "./Confirmacao";
 import { Campo } from "./Formulario";
-import { RevisionStatusBadge } from "./RevisionStatusBadge";
+import { RessalvaAviso } from "./RessalvaAviso";
+import { EtiquetaDeDevolvida, RevisionStatusBadge } from "./RevisionStatusBadge";
 import { VigenciaBadge } from "./VigenciaBadge";
 
 export interface ArquivoParaBaixar {
@@ -50,8 +51,10 @@ export interface RevisaoNoHistorico extends Entrega {
   readonly versoes?: readonly VersaoNoHistorico[];
   /** Os formatos que faltam nesta e a revisão anterior que os tem. */
   readonly soNaAnterior?: readonly { readonly formato: string; readonly rxx: string; readonly endereco: string }[];
-  /** Ausente para quem não a retoma. */
-  readonly retomar?: { readonly revisaoId: string };
+  readonly pedido?: "PENDENTE" | "DEVOLVIDO";
+  readonly comRessalvas?: true;
+  /** Ausente para quem não a retoma. Com o motivo, a ação aparece bloqueada. */
+  readonly retomar?: { readonly revisaoId: string; readonly motivoDoBloqueio?: string };
 }
 
 export interface PedidoDeDownload {
@@ -171,7 +174,9 @@ function LinhaDaRevisao({
               {rxx}
             </Link>
             {versao && <span className="-ml-1 font-mono text-xs text-muted-foreground max-md:-ml-4">{versao}</span>}
-            <RevisionStatusBadge estado={estado} />
+            <RevisionStatusBadge estado={estado} pendente={revisao.pedido === "PENDENTE"} />
+            {revisao.pedido === "DEVOLVIDO" && <EtiquetaDeDevolvida />}
+            {revisao.comRessalvas && <RessalvaAviso />}
             {vigencia && !arquivada && <VigenciaBadge vigencia={vigencia} />}
           </div>
           <p className="text-xs text-muted-foreground tabular-nums">
@@ -192,9 +197,9 @@ function LinhaDaRevisao({
             </p>
           )}
         </div>
-        {revisao.retomar ? <MaisAcoes rxx={rxx} aoRetomar={aoAbrirRetomada} /> : <span aria-hidden />}
+        {revisao.retomar ? <MaisAcoes rxx={rxx} bloqueio={revisao.retomar.motivoDoBloqueio} aoRetomar={aoAbrirRetomada} /> : <span aria-hidden />}
         {baixar({ arquivos, de: rxx })}
-        {revisao.retomar && retomando && (
+        {revisao.retomar && !revisao.retomar.motivoDoBloqueio && retomando && (
           <div className="col-span-full pt-2">
             <RetomarRevisao
               rxx={rxx}
@@ -300,8 +305,9 @@ const BotaoDeMaisAcoes = (propriedades: ComponentProps<typeof Button>) => (
   </Button>
 );
 
-function MaisAcoes({ rxx, aoRetomar }: { rxx: string; aoRetomar: () => void }) {
+function MaisAcoes({ rxx, bloqueio, aoRetomar }: { rxx: string; bloqueio?: string; aoRetomar: () => void }) {
   const gatilho = useRef<HTMLButtonElement>(null);
+  const item = useRef<HTMLDivElement>(null);
   const escolhida = useRef(false);
   return (
     <DropdownMenu
@@ -310,20 +316,31 @@ function MaisAcoes({ rxx, aoRetomar }: { rxx: string; aoRetomar: () => void }) {
       }}
       // Só com o menu já fechado, e com o foco no botão: é a ele que a confirmação o devolve se a pessoa desistir.
       onOpenChangeComplete={(aberto) => {
+        // O menu não leva o foco ao bloqueado, e quem usa o teclado não chegaria ao motivo.
+        if (aberto && bloqueio) item.current?.focus();
         if (aberto || !escolhida.current) return;
         gatilho.current?.focus();
         aoRetomar();
       }}
     >
       <DropdownMenuTrigger ref={gatilho} render={<BotaoDeMaisAcoes aria-label={`Mais ações da ${rxx}`} />} />
-      <DropdownMenuContent align="end" finalFocus={() => !escolhida.current} className="w-52">
+      <DropdownMenuContent align="end" finalFocus={() => !escolhida.current} className={bloqueio ? "w-64" : "w-52"}>
         <DropdownMenuItem
-          className="min-h-11 px-3 md:min-h-10"
+          ref={item}
+          disabled={bloqueio !== undefined}
+          className="min-h-11 px-3 data-disabled:opacity-100 md:min-h-10"
           onClick={() => {
             escolhida.current = true;
           }}
         >
-          Retomar esta revisão
+          {bloqueio ? (
+            <span className="grid gap-0.5 py-1">
+              <span className="opacity-50">Retomar esta revisão</span>
+              <span className="text-xs text-muted-foreground">{bloqueio}</span>
+            </span>
+          ) : (
+            "Retomar esta revisão"
+          )}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

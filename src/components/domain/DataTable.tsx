@@ -29,6 +29,15 @@ export interface Coluna<T> {
   readonly className?: string;
 }
 
+/** Uma caixa por linha e, no cabeçalho, a de todas. Quem usa a tabela guarda o que está marcado. */
+export interface SelecaoDaTabela<T> {
+  /** As de `chave`. */
+  readonly marcadas: ReadonlySet<string>;
+  readonly aoMudar: (marcadas: ReadonlySet<string>) => void;
+  /** Para leitores de tela: o que a caixa da linha marca. */
+  readonly rotulo: (item: T) => string;
+}
+
 /** Para o botão ou link da primeira coluna: a linha inteira passa a acioná-lo. */
 export const ACIONA_A_LINHA =
   "rounded-sm text-left font-semibold outline-none wrap-anywhere after:absolute after:inset-0 hover:underline focus-visible:ring-3 focus-visible:ring-ring";
@@ -48,12 +57,42 @@ const FIXA =
 const BORDA_DAS_FIXAS =
   "md:after:borda-de-rolagem md:after:pointer-events-none md:after:absolute md:after:inset-y-0 md:after:-left-2 md:after:w-2 md:after:border-r md:after:border-border md:after:bg-linear-to-l md:after:from-foreground/15 md:after:to-transparent";
 
+/** Acima do link que cobre a linha, e com 44 px de alvo. */
+const Caixa = ({
+  rotulo,
+  marcada,
+  parcial = false,
+  aoMudar,
+}: {
+  rotulo: string;
+  marcada: boolean;
+  parcial?: boolean;
+  aoMudar: (marcada: boolean) => void;
+}) => (
+  <label className="grid size-11 cursor-pointer place-items-center">
+    <input
+      type="checkbox"
+      aria-label={rotulo}
+      checked={marcada}
+      ref={(caixa) => {
+        if (caixa) caixa.indeterminate = parcial;
+      }}
+      onChange={({ target }) => aoMudar(target.checked)}
+      className="size-4.5 shrink-0 rounded-sm accent-primary outline-none focus-visible:ring-3 focus-visible:ring-ring"
+    />
+  </label>
+);
+
+/** O que a lista mostra continua à direita da caixa também quando a tabela vira lista. */
+const CELULA_DA_CAIXA = "z-1 max-md:absolute max-md:top-1 max-md:left-1 md:relative md:w-11 md:pl-1";
+
 export function DataTable<T>({
   rotulo,
   colunas,
   itens,
   chave,
   selecionado,
+  selecao,
   vazio,
 }: {
   rotulo: string;
@@ -61,6 +100,8 @@ export function DataTable<T>({
   itens: readonly T[];
   chave: (item: T) => string;
   selecionado?: string | null;
+  /** Sem ela, a tabela não tem caixas. */
+  selecao?: SelecaoDaTabela<T>;
   vazio: ReactNode;
 }) {
   const [ordem, setOrdem] = useState<{ coluna: number; crescente: boolean } | null>(null);
@@ -73,11 +114,29 @@ export function DataTable<T>({
   const ordenar = (coluna: number) =>
     setOrdem({ coluna, crescente: ordem?.coluna === coluna ? !ordem.crescente : true });
 
+  const marcadasAqui = selecao ? itens.filter((item) => selecao.marcadas.has(chave(item))).length : 0;
+  const marcar = (item: T, marcada: boolean) => {
+    const marcadas = new Set(selecao!.marcadas);
+    if (marcada) marcadas.add(chave(item));
+    else marcadas.delete(chave(item));
+    selecao!.aoMudar(marcadas);
+  };
+
   const primeiraFixa = colunas.findIndex(({ fixaADireita }) => fixaADireita);
   return (
     <table role="table" aria-label={rotulo} className={TABELA}>
       <thead role="rowgroup" className="max-md:hidden">
         <tr role="row">
+          {selecao && (
+            <th role="columnheader" scope="col" className={cn(CABECALHO, "w-11 py-0 pr-0 pl-1")}>
+              <Caixa
+                rotulo="Selecionar todos desta página"
+                marcada={marcadasAqui === itens.length}
+                parcial={marcadasAqui > 0 && marcadasAqui < itens.length}
+                aoMudar={(todas) => selecao.aoMudar(new Set(todas ? itens.map(chave) : []))}
+              />
+            </th>
+          )}
           {colunas.map((coluna, indice) => {
             const { titulo, tituloOculto, chave: chaveDaColuna = titulo, ordenarPor, ordemNoServidor, fixaADireita } = coluna;
             const daTela = ordem?.coluna === indice ? (ordem.crescente ? "ascending" : "descending") : undefined;
@@ -128,9 +187,19 @@ export function DataTable<T>({
             aria-current={chave(item) === selecionado ? "true" : undefined}
             className={cn(
               LINHA,
+              selecao && "max-md:pl-13",
               "not-aria-[current=true]:has-[a,button]:hover:bg-surface aria-[current=true]:bg-selected aria-[current=true]:shadow-[inset_3px_0_0_var(--primary)]",
             )}
           >
+            {selecao && (
+              <td role="cell" className={CELULA_DA_CAIXA}>
+                <Caixa
+                  rotulo={selecao.rotulo(item)}
+                  marcada={selecao.marcadas.has(chave(item))}
+                  aoMudar={(marcada) => marcar(item, marcada)}
+                />
+              </td>
+            )}
             {colunas.map(({ titulo, tituloOculto, chave: chaveDaColuna = titulo, celula, fixaADireita, ...coluna }, indice) => (
               <td
                 key={chaveDaColuna}
@@ -190,13 +259,29 @@ export const PaginasDaTabela = ({
   </div>
 );
 
-export function DataTableCarregando({ colunas }: { colunas: readonly string[] }) {
+export function DataTableCarregando({
+  colunas,
+  comCaixas = false,
+  alturaDaLinha,
+}: {
+  colunas: readonly string[];
+  /** A tabela que vem tem seleção. */
+  comCaixas?: boolean;
+  /** A das linhas que vêm, em classe, quando têm mais de uma de texto: a lista não salta ao chegar. */
+  alturaDaLinha?: string;
+}) {
+  const caixa = (
+    <div className="grid size-11 place-items-center">
+      <Skeleton className="size-4.5" />
+    </div>
+  );
   return (
     <div role="status">
       <span className="sr-only">Carregando…</span>
       <table aria-hidden className={TABELA}>
         <thead className="max-md:hidden">
           <tr>
+            {comCaixas && <th className={cn(CABECALHO, "w-11 py-0 pr-0 pl-1")}>{caixa}</th>}
             {colunas.map((titulo) => (
               <th key={titulo} className={CABECALHO}>
                 {titulo}
@@ -206,7 +291,8 @@ export function DataTableCarregando({ colunas }: { colunas: readonly string[] })
         </thead>
         <tbody className="max-md:block">
           {Array.from({ length: 5 }, (_, linha) => (
-            <tr key={linha} className={LINHA}>
+            <tr key={linha} className={cn(LINHA, comCaixas && "max-md:pl-13", alturaDaLinha)}>
+              {comCaixas && <td className={CELULA_DA_CAIXA}>{caixa}</td>}
               {colunas.map((titulo) => (
                 <td key={titulo} className={CELULA}>
                   <Skeleton className="h-4 w-2/3" />
@@ -220,9 +306,10 @@ export function DataTableCarregando({ colunas }: { colunas: readonly string[] })
   );
 }
 
-export function AvisoDeFalha({ tentarDeNovo }: { tentarDeNovo: () => void }) {
+export function AvisoDeFalha({ titulo, tentarDeNovo }: { titulo?: ReactNode; tentarDeNovo: () => void }) {
   return (
-    <div className="p-4 md:p-6">
+    <div className={cn("grid gap-4 p-4 md:p-6", titulo && "pt-3 md:pt-5")}>
+      {titulo && <div className="flex min-h-10 items-center">{titulo}</div>}
       <Cartao role="alert" className="grid justify-items-start gap-3">
         <p>Não foi possível carregar a lista. Pode ser uma falha passageira.</p>
         <Button variant="outline" onClick={tentarDeNovo} className="h-11 md:h-10">
@@ -233,7 +320,7 @@ export function AvisoDeFalha({ tentarDeNovo }: { tentarDeNovo: () => void }) {
   );
 }
 
-/** Em volta de quem carrega os dados: a falha fica na tabela, e o resto da tela continua. */
-export const DataTableComFalha = catchError((_: object, { retry }: ErrorInfo) => (
-  <AvisoDeFalha tentarDeNovo={() => retry()} />
+/** Em volta de quem carrega os dados: a falha fica na tabela, e o resto da tela continua. `titulo`: o da página, se ele também está dentro. */
+export const DataTableComFalha = catchError(({ titulo }: { titulo?: ReactNode }, { retry }: ErrorInfo) => (
+  <AvisoDeFalha titulo={titulo} tentarDeNovo={() => retry()} />
 ));

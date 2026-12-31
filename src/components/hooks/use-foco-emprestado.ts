@@ -10,10 +10,14 @@ export const focoDeReserva = (): HTMLElement | null =>
 export const podeReceberDeVolta = (anterior: Element | null): anterior is HTMLElement =>
   anterior instanceof HTMLElement && anterior !== document.body && anterior.isConnected;
 
-/** Leva o foco ao que acabou de abrir e, ao fechar, o devolve a quem o abriu. */
-export function useFocoEmprestado<T extends HTMLElement>() {
+/**
+ * Leva o foco ao que acabou de abrir e, ao fechar, o devolve a quem o abriu. `ativo` falso: o que abriu só acompanha o que
+ * a pessoa faz em outro lugar, e o foco continua lá.
+ */
+export function useFocoEmprestado<T extends HTMLElement>(ativo = true) {
   const alvo = useRef<T>(null);
   useEffect(() => {
+    if (!ativo) return;
     const anterior = document.activeElement;
     alvo.current?.focus();
     return () => {
@@ -21,6 +25,6 @@ export function useFocoEmprestado<T extends HTMLElement>() {
       if (document.activeElement !== document.body) return;
       (podeReceberDeVolta(anterior) ? anterior : focoDeReserva())?.focus();
     };
-  }, []);
+  }, [ativo]);
   return alvo;
 }

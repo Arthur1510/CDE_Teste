@@ -89,7 +89,7 @@ O projetista pede aprovação ao enviar, ou depois, pela página do documento. A
 | Motivo da devolução | Sim | 1.000 | A equipe da disciplina e a coordenação |
 | Ressalvas | Só em "Publicar com ressalvas" | 1.000 | Todos os que veem a revisão, inclusive obra e cliente |
 
-- Aceitam quebra de linha. Nenhum pode ser alterado depois.
+- Aceitam quebra de linha; a tabulação vira espaço. Nenhum pode ser alterado depois.
 - A anotação de cada arquivo (F02B) continua só da equipe e da coordenação.
 
 ### Quem vê o quê

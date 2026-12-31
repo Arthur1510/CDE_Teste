@@ -14,6 +14,7 @@ import {
   allowedActionsDoMembro,
   allowedActionsDoProjeto,
   exigirAbrirProjeto,
+  exigirVerAprovacoes,
   exigirVerDocumentos,
   type AcaoDaEquipe,
   type AcaoDoConvite,
@@ -24,6 +25,7 @@ import {
 import type { Projeto } from "@/core/domain/projeto";
 import type { MembroComPessoa } from "@/core/ports/projeto-repository";
 import { mostrarConvite, type ConviteVisivel } from "./convidar-membro";
+import { contarPedidosADecidir } from "./contar-pedidos";
 import { acessarProjeto, type Contexto } from "./contexto";
 
 export interface ProjetoAberto {
@@ -36,7 +38,7 @@ export interface ProjetoAberto {
   readonly allowedActions: AllowedActions<AcaoDoProjeto>;
 }
 
-type Tela = "DOCUMENTOS" | AbaDeConfiguracoes;
+type Tela = "DOCUMENTOS" | "APROVACOES" | AbaDeConfiguracoes;
 
 /** Porta de entrada de toda rota `/p/[projetoId]`: tela fora do alcance é inexistente, e não negada. */
 export const abrirProjeto = (
@@ -47,13 +49,14 @@ export const abrirProjeto = (
     const { projeto, usuario, acesso } = await acessarProjeto(repositorios, contexto, projetoId);
     exigirAbrirProjeto(acesso);
     if (tela === "DOCUMENTOS") exigirVerDocumentos(acesso);
+    else if (tela === "APROVACOES") exigirVerAprovacoes(acesso);
     else if (tela) exigirAba(acesso, tela);
 
     return {
       projeto,
       pessoa: { nome: usuario.nome, email: usuario.email },
       papel: acesso.membro && descreverPapel(acesso.membro.papel),
-      menu: menuExibido(acesso),
+      menu: menuExibido(acesso, { APROVACOES: await contarPedidosADecidir(repositorios, acesso) }),
       abas: abasDeConfiguracoes(acesso),
       allowedActions: allowedActionsDoProjeto(acesso),
     };

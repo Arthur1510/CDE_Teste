@@ -2,21 +2,35 @@ import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
 import { ESTADOS, type EstadoDaRevisao } from "@/core/domain/documento";
 import { ErroDeDominio, naoEncontrado } from "@/core/domain/erros";
-import { arquivoBaixado, arquivoEnviado, documentoMovido } from "@/core/domain/eventos";
+import {
+  aprovacaoPedida,
+  arquivoBaixado,
+  arquivoEnviado,
+  documentoMovido,
+  pedidoCancelado,
+  pedidoDevolvido,
+  revisaoCompartilhada,
+} from "@/core/domain/eventos";
 import type { Fase } from "@/core/domain/fase";
 import type { Formato } from "@/core/domain/formato";
 import { codigoDaRevisao } from "@/core/domain/padrao-nomenclatura";
 import { novaPasta, type Pasta } from "@/core/domain/pasta";
+import type { SituacaoDaSubmissao, Submissao } from "@/core/domain/submissao";
 import type { IStorageGateway } from "@/core/ports/storage-gateway";
 import { abrirDocumento } from "@/core/use-cases/abrir-documento";
 import { consultarAcesso, liberarAcesso, removerAcesso } from "@/core/use-cases/acesso-a-pasta";
 import { acessarDocumentos } from "@/core/use-cases/acessar-documentos";
 import { removerMembro } from "@/core/use-cases/alterar-membro";
+import { aprovarEmLote, aprovarPedido, devolverEmLote, devolverPedido } from "@/core/use-cases/decidir-pedido";
 import { abrirPrancha, emitirDownload } from "@/core/use-cases/emitir-download";
 import { listarDocumentos, type PastaDeDocumentos } from "@/core/use-cases/listar-documentos";
+import { listarFila } from "@/core/use-cases/listar-fila";
 import { moverDocumento } from "@/core/use-cases/mover-documento";
 import { obterHistorico } from "@/core/use-cases/obter-historico";
 import { criarSubpasta, excluirSubpasta, moverSubpasta, renomearSubpasta } from "@/core/use-cases/organizar-subpastas";
+import { cancelarPedido, pedirAprovacao } from "@/core/use-cases/pedir-aprovacao";
+import { prepararDecisao } from "@/core/use-cases/preparar-decisao";
+import { publicarEmLote, publicarRevisao } from "@/core/use-cases/publicar-revisao";
 import { retomarRevisao } from "@/core/use-cases/retomar-revisao";
 import { AGORA, type MontagemDeProjeto, type Pessoa } from "../apoio/cenario";
 import { LIMITES } from "../apoio/envio";
@@ -68,6 +82,22 @@ const PRANCHAS = {
 } as const satisfies Record<string, Prancha>;
 type NomeDaPrancha = keyof typeof PRANCHAS;
 const NOMES = Object.keys(PRANCHAS) as NomeDaPrancha[];
+
+/** Nas quatro situações, com um pendente em um WIP que uma liberação mostra a quem é de fora (F03). */
+const PEDIDOS = {
+  A3: "PENDENTE",
+  A2: "APROVADA",
+  B1: "DEVOLVIDA",
+  C0: "PENDENTE",
+  D0: "APROVADA",
+  E0: "CANCELADA",
+} as const satisfies Record<string, SituacaoDaSubmissao>;
+const PEDIDOS_FEITOS = Object.entries(PEDIDOS).map(([alvo, situacao]) => ({
+  alvo,
+  nome: alvo[0] as NomeDaPrancha,
+  numero: Number(alvo[1]),
+  situacao,
+}));
 
 interface Alcance {
   /** Escrito à mão, sem nenhuma função do domínio: os RXX que a pessoa vê em cada documento. */
@@ -163,10 +193,52 @@ let pastas: Record<"plantas" | "vazia", Pasta>;
 let liberacaoId: string;
 let gravadas: Record<NomeDaPrancha, DocumentoGravado>;
 let doIpe: DocumentoGravado;
+/** Pela chave de `PEDIDOS`. */
+let pedidos: Record<string, Submissao>;
 let pessoas: Record<string, Pessoa>;
 
 const marca = (nome: string, numero: number) => `Título ${nome}${numero} reservado`;
 const anotacao = (nome: string, numero: number) => `Anotação ${nome}${numero} de trabalho`;
+
+const textoDoPedido = (alvo: string) => `Texto do pedido ${alvo}`;
+const motivoDaDevolucao = (alvo: string) => `Motivo da devolução ${alvo}`;
+
+/** O pedido de Ana, a decisão e os eventos que os dois deixam. */
+async function gravarPedido({ alvo, nome, numero, situacao }: (typeof PEDIDOS_FEITOS)[number]): Promise<void> {
+  const { documento, revisoes } = gravadas[nome];
+  const revisao = revisoes[numero];
+  const pendente = situacao === "PENDENTE";
+  const quemDecide = situacao === "CANCELADA" ? ana.usuario.id : ria.coordenador.usuario.id;
+  const submissao: Submissao = {
+    id: randomUUID(),
+    projetoId: ria.id,
+    revisaoId: revisao.id,
+    versao: revisao.versaoAtual,
+    situacao,
+    oQueMudou: textoDoPedido(alvo),
+    pedidaPor: ana.usuario.id,
+    pedidaEm: AGORA,
+    decididaPor: pendente ? null : quemDecide,
+    decididaEm: pendente ? null : AGORA,
+    motivo: situacao === "DEVOLVIDA" ? motivoDaDevolucao(alvo) : null,
+  };
+  pedidos[alvo] = submissao;
+  const pedido = { revisao, submissao, conteudoProprio: false };
+  const por = { usuarioId: quemDecide, agora: AGORA };
+  const decisao = {
+    PENDENTE: () => [],
+    APROVADA: () => [revisaoCompartilhada(documento, pedido, por)],
+    DEVOLVIDA: () => [pedidoDevolvido(documento, pedido, por)],
+    CANCELADA: () => [pedidoCancelado(documento, { revisao, submissao }, por)],
+  }[situacao]();
+  await unitOfWork.run(async ({ documentos, eventos }) => {
+    await documentos.salvarSubmissao(submissao);
+    await eventos.registrar([
+      aprovacaoPedida(documento, { revisao, submissao }, { usuarioId: ana.usuario.id, agora: AGORA }),
+      ...decisao,
+    ]);
+  });
+}
 
 const registrarEnvios = ({ documento, revisoes, arquivos }: DocumentoGravado, usuarioId: string) =>
   unitOfWork.run(({ eventos }) =>
@@ -257,6 +329,8 @@ beforeEach(async () => {
   };
   gravadas = {} as typeof gravadas;
   for (const nome of NOMES) gravadas[nome] = (await gravar(nome))[1];
+  pedidos = {};
+  for (const pedido of PEDIDOS_FEITOS) await gravarPedido(pedido);
   // De outro projeto, publicado: o endereço de um projeto não serve para abrir o que é de outro.
   doIpe = await gravarDocumento(unitOfWork, {
     projetoId: ipe.id,
@@ -315,6 +389,19 @@ const acessoAPasta = (
 ];
 const retomar = (pessoa: Pessoa, documentoId: string, revisaoId: string, projetoId = ria.id) =>
   retomarRevisao(pessoa.em(), { projetoId, documentoId, revisaoId, motivo: "A R01 foi enviada por engano" });
+/** Pedir, cancelar, decidir e publicar. Com uma versão que nenhuma revisão tem, o pedido nunca é aceito. */
+const doFluxo = (
+  pessoa: Pessoa,
+  { documentoId, revisaoId, numero, submissaoId }: Record<"documentoId" | "revisaoId" | "submissaoId", string> & { numero: number },
+  projetoId = ria.id,
+) => ({
+  pedir: () => pedirAprovacao(pessoa.em(), { projetoId, documentoId, numero, versao: 99 }),
+  cancelar: () => cancelarPedido(pessoa.em(), { projetoId, submissaoId }),
+  aprovar: () => aprovarPedido(pessoa.em(), { projetoId, submissaoId }),
+  devolver: () => devolverPedido(pessoa.em(), { projetoId, submissaoId, motivo: "Rever" }),
+  publicar: () => publicarRevisao(pessoa.em(), { projetoId, documentoId, revisaoId, ressalvas: null }),
+});
+const semRelato = () => undefined;
 const ENTREGAS = { baixar: emitirDownload, "abrir a prancha": abrirPrancha };
 
 const nomeDe = (documentoId: string) => NOMES.find((nome) => gravadas[nome].documento.id === documentoId);
@@ -496,6 +583,17 @@ describe("cada papel, em cada consulta (C53 a C57)", () => {
         ...(alcance.versoesInternasDe.includes(nome) ? [] : revisoes.map(({ numero }) => anotacao(nome, numero))),
       ];
     });
+    // O texto aprovado é de todos os que veem a revisão; o resto do pedido, só da equipe e da coordenação (F03, C30, C31).
+    const doPedido = PEDIDOS_FEITOS.flatMap(({ alvo, nome, numero, situacao }) => {
+      const interno = alcance.versoesInternasDe.includes(nome);
+      const leOTexto = interno || (situacao === "APROVADA" && numerosQueVe(alcance, nome).includes(numero));
+      const internos = [pedidos[alvo].id, ...(situacao === "DEVOLVIDA" ? [motivoDaDevolucao(alvo)] : [])];
+      return [
+        { sinal: textoDoPedido(alvo), le: leOTexto },
+        ...internos.map((sinal) => ({ sinal, le: interno })),
+      ];
+    });
+    for (const { sinal, le } of doPedido) expect(texto.includes(sinal), sinal).toBe(le);
     const deNinguem = [
       ...NOMES.flatMap((nome) => gravadas[nome].arquivos.flatMap(({ chaveStorage, sha256 }) => [chaveStorage, sha256])),
       ...Object.values(pessoas).map(({ usuario }) => usuario.id),
@@ -532,6 +630,14 @@ describe("cada papel, em cada consulta (C53 a C57)", () => {
         abrirPrancha(contextoDe(pessoa), { projetoId, arquivoId }),
         moverDocumento(pessoa.em(), { projetoId, documentoId, destinoId: pastas.plantas.id }),
         retomar(pessoa, documentoId, arquivadaId, projetoId),
+        ...Object.values(
+          doFluxo(pessoa, { documentoId, revisaoId: gravadas.A.revisoes[2].id, numero: 3, submissaoId: pedidos.A3.id }, projetoId),
+        ).map((acao) => acao()),
+        aprovarEmLote(pessoa.em(), { projetoId, submissoes: [pedidos.A3.id] }, semRelato),
+        devolverEmLote(pessoa.em(), { projetoId, submissoes: [pedidos.A3.id], motivo: "Rever" }, semRelato),
+        publicarEmLote(pessoa.em(), { projetoId, itens: [{ documentoId, revisaoId: gravadas.A.revisoes[2].id }] }, semRelato),
+        listarFila(pessoa.em(), { projetoId }),
+        prepararDecisao(pessoa.em(), { projetoId, revisaoId: gravadas.A.revisoes[3].id }),
         ...mudancasDaPasta(pessoa, pastas.vazia.id, pastas.plantas.id, projetoId),
         criarSubpasta(pessoa.em(), { projetoId, disciplinaId: ria.disciplinas.ARQ, fase: "EXECUTIVO", maeId: null, nome: "Nova" }),
         ...acessoAPasta(pessoa, { disciplinaId: ria.disciplinas.ARQ, fase: "EXECUTIVO", pastaId: pastas.plantas.id }, liberacaoId, projetoId),
@@ -561,6 +667,9 @@ describe("cada papel, em cada consulta (C53 a C57)", () => {
         abrirPrancha(contextoDe(coordenador), dados),
         moverDocumento(coordenador.em(), { projetoId: ria.id, documentoId, destinoId: null }),
         retomar(coordenador, documentoId, gravadas.A.revisoes[0].id),
+        ...Object.values(
+          doFluxo(coordenador, { documentoId, revisaoId: gravadas.A.revisoes[2].id, numero: 0, submissaoId: arquivoId }),
+        ).map((acao) => acao()),
         ...mudancasDaPasta(coordenador, documentoId, null),
         ...acessoAPasta(coordenador, { disciplinaId: ria.disciplinas.ARQ, fase: "EXECUTIVO", pastaId: documentoId }, documentoId),
       ]) {
@@ -700,6 +809,66 @@ describe("retomar uma revisão, por papel (F02B, C17, C20)", () => {
   });
 });
 
+describe("o fluxo, por papel (F03, C20, C22)", () => {
+  const negado = (mensagem: string) => ({ codigo: "NEGADO", mensagem });
+  const DA_EQUIPE = negado("Só os projetistas da equipe da disciplina pedem aprovação ou cancelam o pedido.");
+  const DECIDIR = negado("Só a coordenação aprova ou devolve um pedido.");
+  const NEGADOS = {
+    pedir: DA_EQUIPE,
+    cancelar: DA_EQUIPE,
+    aprovar: DECIDIR,
+    devolver: DECIDIR,
+    publicar: negado("Só a coordenação publica uma revisão."),
+  };
+  const EQUIPES: Record<string, string> = { "projetista da equipe": "ARQ", "projetista de outra equipe": "EST" };
+
+  it.each(PAPEIS)("%s: a oculta é inexistente, a que vê sem poder é negada, e nada é gravado", async (papel) => {
+    const pessoa = pessoas[papel];
+    const antes = await fotografar();
+    for (const nome of NOMES) {
+      const { documento, revisoes } = gravadas[nome];
+      for (const { id: revisaoId, numero, estado } of revisoes) {
+        const alvo = `${nome}${numero}`;
+        const pedido = pedidos[alvo];
+        const ve = numerosQueVe(ALCANCES[papel], nome).includes(numero);
+        const acoes = doFluxo(pessoa, { documentoId: documento.id, revisaoId, numero, submissaoId: pedido?.id ?? randomUUID() });
+        for (const acao of Object.keys(acoes) as (keyof typeof acoes)[]) {
+          const semPedido = !pedido && ["cancelar", "aprovar", "devolver"].includes(acao);
+          const daEquipe = EQUIPES[papel] === PRANCHAS[nome].disciplina;
+          const pode = NEGADOS[acao] === DA_EQUIPE ? daEquipe : papel === "coordenador";
+          // Estas seriam aceitas. As que a pessoa pode concluir estão em sigilo-do-pedido.test.ts.
+          const aceita = acao === "publicar" ? estado === "COMPARTILHADO" : acao !== "pedir" && pedido?.situacao === "PENDENTE";
+          if (ve && pode && aceita) continue;
+          const esperado = !ve || semPedido ? INEXISTENTE : pode ? expect.objectContaining({ codigo: "CONFLITO" }) : NEGADOS[acao];
+          expect(await recusa(acoes[acao]()), `${acao} ${alvo}`).toEqual(esperado);
+        }
+      }
+    }
+    expect(await fotografar()).toEqual(antes);
+  });
+
+  it.each(PAPEIS.filter((papel) => papel !== "coordenador"))(
+    "%s: a fila e a mesa são inexistentes, e o lote é negado do mesmo jeito para o que existe e o que não existe",
+    async (papel) => {
+      const contexto = pessoas[papel].em();
+      const projetoId = ria.id;
+      const antes = await fotografar();
+      expect(await recusa(listarFila(contexto, { projetoId }))).toEqual(INEXISTENTE);
+      const { revisoes, documento } = gravadas.A;
+      for (const revisaoId of [revisoes[3].id, revisoes[2].id, randomUUID(), "x"]) {
+        expect(await recusa(prepararDecisao(contexto, { projetoId, revisaoId }))).toEqual(INEXISTENTE);
+        const itens = [{ documentoId: documento.id, revisaoId }];
+        expect(await recusa(publicarEmLote(contexto, { projetoId, itens }, semRelato))).toEqual(NEGADOS.publicar);
+      }
+      for (const submissoes of [[pedidos.A3.id], [randomUUID()], ["x"], []]) {
+        expect(await recusa(aprovarEmLote(contexto, { projetoId, submissoes }, semRelato))).toEqual(DECIDIR);
+        expect(await recusa(devolverEmLote(contexto, { projetoId, submissoes, motivo: "" }, semRelato))).toEqual(DECIDIR);
+      }
+      expect(await fotografar()).toEqual(antes);
+    },
+  );
+});
+
 describe("acesso à pasta, por papel (C53, C60)", () => {
   it.each(PAPEIS.filter((papel) => papel !== "coordenador"))(
     "%s: a recusa é a mesma para o que vê, o que não vê e o que não existe; nada é gravado",
@@ -781,7 +950,9 @@ describe("quem baixou e quem abriu (C57)", () => {
       recentes: [{ tipo: "PRANCHA_ABERTA", quem: "visitante" }, { tipo: "ARQUIVO_BAIXADO", quem: "visitante" }, { quem: "obra" }],
     });
     // Nem para a coordenação eles se misturam aos envios e às mudanças de lugar.
-    expect(new Set(daCoordenacao.eventos.map(({ tipo }) => tipo))).toEqual(new Set(["ARQUIVO_ENVIADO", "DOCUMENTO_MOVIDO"]));
+    expect(new Set(daCoordenacao.eventos.map(({ tipo }) => tipo))).toEqual(
+      new Set(["ARQUIVO_ENVIADO", "DOCUMENTO_MOVIDO", "APROVACAO_PEDIDA"]),
+    );
 
     for (const [papel, pessoa] of Object.entries(demais)) {
       const agora = await respostasDe(pessoa);

@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { expect, test, type Page, type Route } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import {
   abrirEnvio,
   arquivo,
@@ -8,6 +8,10 @@ import {
   enviarTudo,
   escolher,
   linhaDoLote,
+  naAction,
+  naoPedirAprovacao,
+  observarTransferencias,
+  PENDENTES,
   resumo,
   situacao,
   soltar,
@@ -18,26 +22,6 @@ import { abrirDaLista, entrarComo, PROJETO_SEMEADO, projetoComProjetista } from 
 import { percorrerComTab, sobraNaLargura } from "./apoio/tela";
 
 const AREA = "[data-slot=file-dropzone]";
-const PENDENTES = /\/pendentes\//;
-
-/** Uma chamada às actions da tela, reconhecida pelo que envia. */
-const naAction = (contem: string, tratar: (rota: Route) => Promise<unknown>) => async (rota: Route) => {
-  const requisicao = rota.request();
-  if (requisicao.method() === "POST" && requisicao.postData()?.includes(contem)) await tratar(rota);
-  else await rota.fallback();
-};
-
-/** Conta as transferências e, em cada uma, chama `aoReceber` antes de deixá-la seguir. */
-async function observarTransferencias(page: Page, aoReceber: (rota: Route, ordem: number) => Promise<unknown> | void) {
-  let total = 0;
-  await page.route(PENDENTES, async (rota) => {
-    if (rota.request().method() !== "PUT") return rota.continue();
-    total += 1;
-    await aoReceber(rota, total);
-    await rota.continue().catch(() => undefined);
-  });
-  return () => total;
-}
 
 test("solta válidos e inválidos, corrige na tabela, e os prontos seguem sem esperar os demais (C61)", async ({
   browser,
@@ -62,6 +46,7 @@ test("solta válidos e inválidos, corrige na tabela, e os prontos seguem sem es
   await expect(campoDaLinha(page, "Fase", 4)).toHaveAccessibleDescription(/“EXE” não existe no padrão/);
   await expect(linhaDoLote(page, 5)).toContainText("O projeto não aceita arquivos .exe");
 
+  await naoPedirAprovacao(page);
   await enviarProntos(page).click();
   await expect(resumo(page)).toHaveText("3 com problema, 2 enviados");
   await expect(page.getByText("2 arquivos enviados")).toBeVisible();
@@ -315,6 +300,7 @@ test("sem descrição no nome, o título é digitado; com ela, vem do nome (C63)
   await titulo.press("Enter");
   await expect(situacao(page, 1)).toHaveText(/ProntoPrimeiro envio$/);
 
+  await naoPedirAprovacao(page);
   const enviado = page.waitForRequest((requisicao) => requisicao.postData()?.includes('"sha256"') ?? false);
   await enviarProntos(page).click();
   expect((await enviado).postData()).toContain("Planta baixa   do térreo");

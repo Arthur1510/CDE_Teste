@@ -40,6 +40,36 @@ describe("os quatro estados da tabela", () => {
   });
 });
 
+describe("com seleção", () => {
+  const comSelecao = (marcadas: readonly string[]) =>
+    renderToStaticMarkup(
+      <DataTable
+        rotulo="Nomes"
+        colunas={COLUNAS}
+        itens={["Ana", "Bruno"]}
+        chave={(nome) => nome}
+        selecao={{ marcadas: new Set(marcadas), aoMudar: () => undefined, rotulo: (nome) => `Selecionar ${nome}` }}
+        vazio={null}
+      />,
+    );
+
+  it("cada linha tem uma caixa com o nome do item, e o cabeçalho, a de todas", () => {
+    const html = comSelecao(["Bruno"]);
+    expect(html.match(/type="checkbox"/g)).toHaveLength(3);
+    expect(html).toMatch(/aria-label="Selecionar Bruno"[^>]* checked=""/);
+    expect(html).not.toMatch(/aria-label="Selecionar Ana"[^>]* checked=""/);
+    expect(html).not.toMatch(/aria-label="Selecionar todos desta página"[^>]* checked=""/);
+  });
+
+  it("a de todas só fica marcada com todas marcadas", () => {
+    expect(comSelecao(["Ana", "Bruno"])).toMatch(/aria-label="Selecionar todos desta página"[^>]* checked=""/);
+  });
+
+  it("sem ela, a tabela não tem caixas", () => {
+    expect(tabela(["Ana"])).not.toContain("checkbox");
+  });
+});
+
 describe("quando quem ordena e pagina é o servidor", () => {
   const comOrdem = (direcao: "ascending" | "descending" | null) =>
     renderToStaticMarkup(

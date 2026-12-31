@@ -6,6 +6,7 @@ import { abrirProjeto } from "@/core/use-cases/abrir-projeto";
 import { obterHistorico } from "@/core/use-cases/obter-historico";
 import { carregarPagina } from "../../../../../_servidor/sessao";
 import { MolduraDoProjeto } from "../../../../moldura";
+import { prepararDecisoes } from "../decisoes";
 import { consultaDe, enderecoDoDocumento } from "../endereco";
 import { Documento } from "./documento";
 import { montarPagina } from "./tela";
@@ -20,7 +21,8 @@ const abrirPagina = cache((projetoId: string, documentoId: string, consulta: str
     const historico = await obterHistorico(sessao, { projetoId, documentoId });
     const parametros = new URLSearchParams(consulta);
     const pedido = { rxx: parametros.get("rev") ?? "", versao: parametros.get("versao") ?? "" };
-    const tela = montarPagina({ projetoId, documento, historico, ...pedido });
+    const preparadas = await prepararDecisoes(sessao, projetoId, documento);
+    const tela = montarPagina({ projetoId, documento, historico, preparadas, ...pedido });
     if (!tela) throw naoEncontrado();
     return { aberto, tela };
   }),

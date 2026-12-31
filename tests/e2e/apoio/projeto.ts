@@ -1,6 +1,8 @@
 import { randomBytes } from "node:crypto";
 import { expect, type Browser, type Page } from "@playwright/test";
-import { emailNovo, SENHA } from "./conta";
+import { SENHA_DE_TESTE } from "@/infra/local/usuarios-de-teste";
+import { emailNovo, entrarPelaTela, SENHA } from "./conta";
+import { DECIDIDOS } from "./decididos";
 
 /** O que `npm run db:semear` cria. Os testes só o consultam; quem altera algo parte de um projeto próprio. */
 export const PROJETO_SEMEADO = "Residencial Ipê Amarelo";
@@ -95,6 +97,15 @@ export async function convidarPelaTela(
   const link = (await page.getByLabel("Link do convite").count()) > 0 ? await linkMostrado(page) : null;
   await page.getByRole("button", { name: "Fechar" }).click();
   return link;
+}
+
+export async function abrirDecididos(browser: Browser, quem: "projetista" | "coordenadora" | "outraEquipe") {
+  const page = await outraPessoa(browser);
+  await page.goto("/entrar");
+  await entrarPelaTela(page, DECIDIDOS[quem].email, SENHA_DE_TESTE);
+  await expect(page).toHaveURL("/projetos");
+  const id = await abrirDaLista(page, DECIDIDOS.nome);
+  return { page, em: (tela: string) => `/p/${id}/${tela}` };
 }
 
 /** Projeto próprio do teste, com um projetista da Arquitetura e da Estrutura, na sessão dele. */

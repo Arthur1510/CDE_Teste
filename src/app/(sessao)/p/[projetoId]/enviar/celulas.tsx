@@ -13,7 +13,7 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
-import { semInverterDirecao } from "@/components/lib/texto-exibido";
+import { AVISO_DE_QUEM_LERA, semInverterDirecao } from "@/components/lib/texto-exibido";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
@@ -29,6 +29,7 @@ import {
   valorDoCampo,
   type EventoDoLote,
   type LinhaDoLote,
+  type PedidoDeAprovacao,
 } from "./lote";
 
 export interface PropriedadesDaCelula {
@@ -53,13 +54,14 @@ export const CelulaDoArquivo = memo(function CelulaDoArquivo({ linha, numero }: 
   const doArquivo = ["FORMATO", "TAMANHO", "NOME"].flatMap((campo) => mensagemDoCampo(linha, campo) ?? []);
   const mudouDeNome = conferida?.nomeFinal && conferida.nomeFinal !== nome && etapa.nome !== "CONFERINDO";
   return (
-    <div className="grid grid-cols-[1.75rem_1fr] md:min-w-48">
+    <div className="grid grid-cols-[1.75rem_1fr] md:min-w-48 md:grid-cols-[1.5rem_auto]">
       <span className="text-xs/6 text-muted-foreground tabular-nums">
         <span className="sr-only">Linha </span>
         {numero}
       </span>
-      <div className="grid min-w-0 gap-0.5">
-        <bdi className="font-mono text-xs/6 wrap-anywhere">{semInverterDirecao(nome)}</bdi>
+      <div className="grid min-w-0 gap-0.5 md:min-w-auto">
+        {/* A coluna cede ao código a largura dele: quebrado no meio, não se reconhece. Um nome com espaços não é um código. */}
+        <bdi className={cn("font-mono text-xs/6 wrap-anywhere", !/\s/.test(nome) && "md:w-max md:max-w-80")}>{semInverterDirecao(nome)}</bdi>
         {mudouDeNome && (
           <p className="text-xs text-muted-foreground">
             Vai como <span className="font-mono wrap-anywhere">{semInverterDirecao(conferida.nomeFinal)}</span>
@@ -272,11 +274,13 @@ export const CelulaDoTitulo = memo(function CelulaDoTitulo(propriedades: Proprie
 });
 
 type PropriedadesDoTitulo = PropriedadesDaCelula & {
+  /** O que mudou acompanha o pedido de aprovação, e deixa de ser só da equipe. */
+  readonly vaiNoPedido: boolean;
   /** Nula se o padrão de nomes não tem este campo. */
   readonly descricao: CampoDoEnvio | null;
 };
 
-function OQueMudou({ linha, numero, despachar }: PropriedadesDaCelula) {
+function OQueMudou({ linha, numero, despachar, vaiNoPedido }: PropriedadesDoTitulo) {
   const id = useId();
   const { conferida, oQueMudou } = linha;
   const mensagem = mensagemDoCampo(linha, "O_QUE_MUDOU");
@@ -295,10 +299,15 @@ function OQueMudou({ linha, numero, despachar }: PropriedadesDaCelula) {
           placeholder="Opcional"
           spellCheck
           aria-invalid={mensagem ? true : undefined}
-          aria-describedby={mensagem && id}
+          aria-describedby={[mensagem && id, vaiNoPedido && `${id}-aviso`].filter(Boolean).join(" ") || undefined}
         />
       ) : (
         <bdi className="wrap-anywhere">{semInverterDirecao(oQueMudou)}</bdi>
+      )}
+      {aberto && vaiNoPedido && (
+        <p id={`${id}-aviso`} className="text-xs text-muted-foreground">
+          {AVISO_DE_QUEM_LERA}
+        </p>
       )}
       {mensagem && <Mensagem id={id}>{mensagem}</Mensagem>}
     </div>
@@ -331,6 +340,9 @@ function Titulo({ descricao, ...propriedades }: PropriedadesDoTitulo) {
     </div>
   );
 }
+
+/** Das situações com mensagem: em telas amplas sobra espaço ao lado, e ela quebraria em muitas linhas curtas. */
+const COM_MENSAGEM = "md:w-37 amplo:w-64 2xl:w-96";
 
 const TONS = {
   bom: "bg-status-publicado-bg text-status-publicado-fg",
@@ -378,7 +390,50 @@ function descreverEfeito({ rxx, efeito }: OpcaoDeRevisao): string {
 const passarFocoAoRemover = ({ currentTarget }: MouseEvent) =>
   currentTarget.closest("tr")?.querySelector<HTMLElement>("[data-remover]")?.focus();
 
-export const CelulaDaSituacao = memo(function CelulaDaSituacao({ linha, numero, despachar }: PropriedadesDaCelula) {
+function SituacaoDoPedido({ pedido, numero, despachar }: Omit<PropriedadesDaCelula, "linha"> & { pedido: PedidoDeAprovacao }) {
+  const { etapa, id } = pedido;
+  switch (etapa.nome) {
+    case "ESPERANDO":
+      return (
+        <p className="text-xs text-muted-foreground">
+          Recebido. O pedido sai quando os outros arquivos desta prancha chegarem
+        </p>
+      );
+    case "PEDINDO":
+      return <p className="text-xs text-muted-foreground">Pedindo aprovação…</p>;
+    case "FEITO":
+      return (
+        <p className="flex items-center gap-1 text-xs">
+          <Clock aria-hidden className="size-3.5 text-primary" />
+          Aprovação pedida
+        </p>
+      );
+    case "COM_FALHA":
+      return (
+        <>
+          <Mensagem>O pedido de aprovação não foi feito. {semInverterDirecao(etapa.mensagem)}</Mensagem>
+          <Button
+            variant="outline"
+            aria-label={`Pedir de novo, linha ${numero}`}
+            onClick={({ currentTarget }) => {
+              currentTarget.closest<HTMLElement>("[data-recebido]")?.focus();
+              despachar({ tipo: "PEDIDO_TENTADO_DE_NOVO", id });
+            }}
+            className="max-md:h-11"
+          >
+            Pedir de novo
+          </Button>
+        </>
+      );
+  }
+}
+
+export const CelulaDaSituacao = memo(function CelulaDaSituacao({
+  linha,
+  numero,
+  despachar,
+  pedido,
+}: PropriedadesDaCelula & { pedido: PedidoDeAprovacao | null }) {
   const { etapa } = linha;
   switch (etapa.nome) {
     case "CONFERINDO":
@@ -413,19 +468,23 @@ export const CelulaDaSituacao = memo(function CelulaDaSituacao({ linha, numero, 
     case "CONCLUIDA": {
       const { numero: revisao, versaoInterna } = etapa.confirmado;
       return (
-        <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
-          <Etiqueta tom="bom" Icone={Check}>
-            Enviado
-          </Etiqueta>
-          <span className="font-mono text-xs">
-            {codigoDaRevisao(revisao)} v{versaoInterna}
+        // Recebe o foco de "Pedir de novo", que some ao ser acionado.
+        <div data-recebido tabIndex={-1} className={cn("grid justify-items-start gap-1 rounded-sm outline-none focus-visible:ring-3 focus-visible:ring-ring max-md:inline-grid", COM_MENSAGEM)}>
+          <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+            <Etiqueta tom="bom" Icone={Check}>
+              Enviado
+            </Etiqueta>
+            <span className="font-mono text-xs">
+              {codigoDaRevisao(revisao)} v{versaoInterna}
+            </span>
           </span>
-        </span>
+          {pedido && <SituacaoDoPedido pedido={pedido} numero={numero} despachar={despachar} />}
+        </div>
       );
     }
     case "COM_FALHA":
       return (
-        <div className="grid justify-items-start gap-1 md:w-44">
+        <div className={cn("grid justify-items-start gap-1", COM_MENSAGEM)}>
           <Etiqueta tom="erro" Icone={TriangleAlert}>
             Não enviado
           </Etiqueta>

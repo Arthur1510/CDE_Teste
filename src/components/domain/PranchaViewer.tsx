@@ -90,10 +90,13 @@ const Falhou = ({ mensagem, repetir, baixar }: { mensagem: string; repetir: (() 
 export function PranchaViewer({
   pedirEndereco,
   baixar,
+  zoomAoLado = false,
   className,
 }: {
   pedirEndereco: () => Promise<EnderecoDaPrancha>;
   baixar: ReactNode;
+  /** A partir de 1024 px, onde a área é baixa e larga: abaixo dela, os botões tirariam altura do desenho. */
+  zoomAoLado?: boolean;
   className?: string;
 }) {
   const moldura = useRef<HTMLElement>(null);
@@ -149,7 +152,7 @@ export function PranchaViewer({
   const comAviso = situacao.etapa === "FALHOU" || (situacao.etapa === "ABRINDO" && situacao.demorando);
   const leitor = situacao.etapa === "PRONTA" ? situacao.leitor : null;
   return (
-    <section ref={moldura} aria-label="Prancha" tabIndex={-1} className={cn(MOLDURA, "gap-3 outline-none", className)}>
+    <section ref={moldura} aria-label="Prancha" tabIndex={-1} className={cn(MOLDURA, "gap-3 outline-none", zoomAoLado && "lg:flex-row", className)}>
       <div
         style={{ "--folha": proporcao } as CSSProperties}
         className={cn(
@@ -179,7 +182,7 @@ export function PranchaViewer({
       <div
         role="group"
         aria-label="Zoom"
-        className={cn("flex shrink-0 items-center justify-center gap-2", !leitor && "invisible")}
+        className={cn("flex shrink-0 items-center justify-center gap-2", zoomAoLado && "lg:flex-col", !leitor && "invisible")}
       >
         <Button
           variant="outline"

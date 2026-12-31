@@ -18,6 +18,8 @@ export type Tela = keyof typeof NOMES;
 export interface ItemDeMenu {
   readonly tela: Tela;
   readonly nome: string;
+  /** Do que espera pela pessoa na tela. Ausente se a tela não conta nada. */
+  readonly contagem?: number;
 }
 
 /** O primeiro item é a tela inicial. */
@@ -37,13 +39,21 @@ export const MENU_COMPLETO: Readonly<Record<Papel, readonly Tela[]>> = {
 };
 
 /** Cada feature acrescenta aqui a tela que entrega. */
-export const TELAS_ENTREGUES: readonly Tela[] = ["DOCUMENTOS", "CONFIGURACOES"];
+export const TELAS_ENTREGUES: readonly Tela[] = ["DOCUMENTOS", "APROVACOES", "CONFIGURACOES"];
 
-export function menuExibido(acesso: AcessoAoProjeto): ItemDeMenu[] {
+export function menuExibido(
+  acesso: AcessoAoProjeto,
+  contagens: Partial<Readonly<Record<Tela, number | null>>> = {},
+): ItemDeMenu[] {
   const membro = vinculoAtivo(acesso);
   const telas = new Set<Tela>(membro ? MENU_COMPLETO[membro.papel] : []);
   if (podeGerirPessoas(acesso)) telas.add("CONFIGURACOES");
-  return [...telas].filter((tela) => TELAS_ENTREGUES.includes(tela)).map((tela) => ({ tela, nome: NOMES[tela] }));
+  return [...telas]
+    .filter((tela) => TELAS_ENTREGUES.includes(tela))
+    .map((tela) => {
+      const contagem = contagens[tela] ?? null;
+      return { tela, nome: NOMES[tela], ...(contagem !== null && { contagem }) };
+    });
 }
 
 export type AbaDeConfiguracoes =

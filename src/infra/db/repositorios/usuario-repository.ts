@@ -1,4 +1,4 @@
-import { eq, type InferSelectModel } from "drizzle-orm";
+import { eq, inArray, type InferSelectModel } from "drizzle-orm";
 import type { Email, Usuario } from "@/core/domain/usuario";
 import type { IUsuarioRepository } from "@/core/ports/usuario-repository";
 import type { Banco } from "../banco";
@@ -27,6 +27,20 @@ export class UsuarioRepository implements IUsuarioRepository {
       .where(eq(tabela.identidadeExterna, identidade))
       .for("no key update");
     return linha ? lerUsuario(linha) : null;
+  }
+
+  async porId(usuarioId: string): Promise<Usuario | null> {
+    const [linha] = await this.banco.select().from(tabela).where(eq(tabela.id, usuarioId));
+    return linha ? lerUsuario(linha) : null;
+  }
+
+  async nomes(usuarioIds: readonly string[]): Promise<ReadonlyMap<string, string>> {
+    if (usuarioIds.length === 0) return new Map();
+    const linhas = await this.banco
+      .select({ id: tabela.id, nome: tabela.nome })
+      .from(tabela)
+      .where(inArray(tabela.id, [...usuarioIds]));
+    return new Map(linhas.map(({ id, nome }) => [id, nome]));
   }
 
   async porEmail(email: Email): Promise<Usuario | null> {

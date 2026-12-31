@@ -80,6 +80,7 @@ const novaRevisao = (documento_id: string, linha: Linha = {}) =>
     titulo: "Planta F001",
     criada_em: INSTANTE,
     compartilhada_em: (linha.estado ?? "WIP") === "WIP" ? null : INSTANTE,
+    publicada_em: linha.estado === "PUBLICADO" ? INSTANTE : null,
     ...linha,
   });
 
@@ -211,7 +212,7 @@ describe("unicidade de documentos, revisões e arquivos (C21)", () => {
     expect(await violada(novaRevisao(um, { numero: 1, estado }))).toBe("revisao_estado_unico");
     expect(await violada(novaRevisao(outro, { numero: 0, estado }))).toBe("nenhuma");
 
-    const arquivada = await novaRevisao(um, { numero: 1, estado: "ARQUIVADO" });
+    const arquivada = await novaRevisao(um, { numero: 1, estado: "ARQUIVADO", publicada_em: INSTANTE });
     const devolver = consultar("UPDATE cde.revisao SET estado = $1 WHERE id = $2", [estado, arquivada]);
     expect(await violada(devolver)).toBe("revisao_estado_unico");
   });
@@ -593,6 +594,192 @@ describe("envio", () => {
   });
 });
 
+const novaSubmissao = (revisao_id: string, linha: Linha = {}) =>
+  inserir("submissao", {
+    projeto_id: ria.id,
+    revisao_id,
+    versao: 1,
+    situacao: "PENDENTE",
+    pedida_por: autor,
+    pedida_em: INSTANTE,
+    ...linha,
+  });
+const decisao = (situacao: string): Linha => ({
+  situacao,
+  decidida_por: autor,
+  decidida_em: INSTANTE,
+  motivo: situacao === "DEVOLVIDA" ? "Falta a cota do eixo B" : null,
+});
+
+describe("pedidos de aprovação e publicação coerentes (F03, C13)", () => {
+  it("um só pendente e um só aprovado por revisão, com qualquer número de devolvidos e cancelados", async () => {
+    const documento = await novoDocumento();
+    const [r00, r01] = [await novaRevisao(documento, { estado: "ARQUIVADO" }), await novaRevisao(documento, { numero: 1 })];
+    for (const situacao of ["DEVOLVIDA", "DEVOLVIDA", "CANCELADA", "CANCELADA"]) {
+      expect(await violada(novaSubmissao(r01, decisao(situacao))), situacao).toBe("nenhuma");
+    }
+    await novaSubmissao(r01);
+    expect(await violada(novaSubmissao(r01, { versao: 2 }))).toBe("submissao_pendente_unica");
+    expect(await violada(novaSubmissao(r00))).toBe("nenhuma");
+
+    expect(await violada(novaSubmissao(r01, decisao("APROVADA")))).toBe("nenhuma");
+    expect(await violada(novaSubmissao(r01, decisao("APROVADA")))).toBe("submissao_aprovada_unica");
+    expect(await violada(novaSubmissao(r00, decisao("APROVADA")))).toBe("nenhuma");
+  });
+
+  it("só o pendente está sem autor e data da decisão", async () => {
+    const revisao = await novaRevisao(await novoDocumento());
+    const regra = "submissao_so_pendente_sem_decisao";
+    for (const situacao of ["APROVADA", "DEVOLVIDA", "CANCELADA"]) {
+      const decidida = decisao(situacao);
+      for (const falta of [{ decidida_por: null }, { decidida_em: null }, { decidida_por: null, decidida_em: null }]) {
+        expect(await violada(novaSubmissao(revisao, { ...decidida, ...falta })), situacao).toBe(regra);
+      }
+    }
+    for (const sobra of [{ decidida_por: autor }, { decidida_em: INSTANTE }, { decidida_por: autor, decidida_em: INSTANTE }]) {
+      expect(await violada(novaSubmissao(revisao, sobra))).toBe(regra);
+    }
+    const pendente = await novaSubmissao(revisao);
+    const aprovar = consultar("UPDATE cde.submissao SET situacao = 'APROVADA' WHERE id = $1", [pendente]);
+    expect(await violada(aprovar)).toBe(regra);
+  });
+
+  it("o motivo é obrigatório no devolvido e só existe nele; os textos não ficam vazios e têm até 1.000 caracteres", async () => {
+    const revisao = await novaRevisao(await novoDocumento());
+    const gravar = (linha: Linha) => violada(novaSubmissao(revisao, linha));
+    expect(await gravar({ ...decisao("DEVOLVIDA"), motivo: null })).toBe("submissao_motivo_so_devolvida");
+    expect(await gravar({ motivo: "x" })).toBe("submissao_motivo_so_devolvida");
+    for (const situacao of ["APROVADA", "CANCELADA"]) {
+      expect(await gravar({ ...decisao(situacao), motivo: "x" }), situacao).toBe("submissao_motivo_so_devolvida");
+    }
+    for (const texto of ["", "ç".repeat(1001)]) {
+      expect(await gravar({ ...decisao("DEVOLVIDA"), motivo: texto })).toBe("submissao_motivo_valido");
+      expect(await gravar({ o_que_mudou: texto })).toBe("submissao_o_que_mudou_valido");
+    }
+    const maior = "ç".repeat(1000);
+    expect(await gravar({ ...decisao("DEVOLVIDA"), motivo: maior, o_que_mudou: maior })).toBe("nenhuma");
+  });
+
+  it("situação e versão são válidas, e o pedido é do projeto da revisão", async () => {
+    const revisao = await novaRevisao(await novoDocumento());
+    expect(await violada(novaSubmissao(revisao, decisao("RECUSADA")))).toBe("submissao_situacao_valida");
+    expect(await violada(novaSubmissao(revisao, { versao: 0 }))).toBe("submissao_versao_positiva");
+    expect(await violada(novaSubmissao(revisao, { projeto_id: ipe.id }))).toBe("submissao_revisao_do_projeto");
+  });
+
+  it("Publicado exige a data, e autor e ressalvas exigem a publicação", async () => {
+    const documento = await novoDocumento();
+    const gravar = (linha: Linha) => violada(novaRevisao(documento, linha));
+    expect(await gravar({ estado: "PUBLICADO", publicada_em: null })).toBe("revisao_publicada_com_data");
+    const compartilhada = await novaRevisao(documento, { numero: 1, estado: "COMPARTILHADO" });
+    const publicar = consultar("UPDATE cde.revisao SET estado = 'PUBLICADO' WHERE id = $1", [compartilhada]);
+    expect(await violada(publicar)).toBe("revisao_publicada_com_data");
+
+    for (const estado of ["WIP", "ARQUIVADO"]) {
+      expect(await gravar({ estado, ressalvas: "Conferir o shaft" }), estado).toBe("revisao_autor_e_ressalvas_so_publicada");
+      expect(await gravar({ estado, publicada_por: autor }), estado).toBe("revisao_autor_e_ressalvas_so_publicada");
+    }
+    for (const ressalvas of ["", "ç".repeat(1001)]) {
+      expect(await gravar({ estado: "PUBLICADO", ressalvas })).toBe("revisao_ressalvas_validas");
+    }
+    expect(await gravar({ estado: "PUBLICADO", publicada_por: autor, ressalvas: "ç".repeat(1000) })).toBe("nenhuma");
+  });
+});
+
+describe("o que foi pedido, decidido e publicado não muda (F03, C14)", () => {
+  const OUTRO_INSTANTE = "2027-02-01T12:00:00.000Z";
+  const submissoes = () => consultar("SELECT * FROM cde.submissao ORDER BY id");
+
+  it.each(["APROVADA", "DEVOLVIDA", "CANCELADA"])("pedido em %s recusa qualquer alteração", async (situacao) => {
+    const revisao = await novaRevisao(await novoDocumento());
+    await novaSubmissao(revisao, decisao(situacao));
+    const antes = await submissoes();
+    for (const mudanca of [
+      "situacao = 'PENDENTE', decidida_por = NULL, decidida_em = NULL, motivo = NULL",
+      `situacao = '${situacao === "APROVADA" ? "CANCELADA" : "APROVADA"}', motivo = NULL`,
+      `decidida_em = '${OUTRO_INSTANTE}'`,
+      `decidida_por = '${ipe.coordenador.usuario.id}'`,
+      "motivo = 'Outro motivo'",
+      "o_que_mudou = 'Outro texto'",
+      "versao = 2",
+    ]) {
+      expect(await violada(consultar(`UPDATE cde.submissao SET ${mudanca}`)), mudanca).toBe("Um pedido já decidido não muda.");
+    }
+    expect(await submissoes()).toEqual(antes);
+  });
+
+  it("no pendente, só a decisão muda, e nada mais junto com ela", async () => {
+    const documento = await novoDocumento();
+    const [r00, r01] = [await novaRevisao(documento, { estado: "ARQUIVADO" }), await novaRevisao(documento, { numero: 1 })];
+    const id = await novaSubmissao(r01, { o_que_mudou: "Escada nova" });
+    const antes = await submissoes();
+    const decidir = `situacao = 'APROVADA', decidida_por = '${autor}', decidida_em = '${INSTANTE}'`;
+    for (const mudanca of [
+      `id = '${randomUUID()}'`,
+      `projeto_id = '${ipe.id}'`,
+      `revisao_id = '${r00}'`,
+      "versao = 2",
+      "o_que_mudou = 'Outro texto'",
+      "o_que_mudou = NULL",
+      `pedida_por = '${ipe.coordenador.usuario.id}'`,
+      `pedida_em = '${OUTRO_INSTANTE}'`,
+    ]) {
+      for (const comando of [mudanca, `${decidir}, ${mudanca}`]) {
+        expect(await violada(consultar(`UPDATE cde.submissao SET ${comando} WHERE id = $1`, [id])), comando).toBe(
+          "Em um pedido pendente, só a decisão muda.",
+        );
+      }
+    }
+    expect(await submissoes()).toEqual(antes);
+    expect(await violada(consultar(`UPDATE cde.submissao SET ${decidir}`))).toBe("nenhuma");
+    expect(await submissoes()).toMatchObject([{ id, situacao: "APROVADA", o_que_mudou: "Escada nova" }]);
+  });
+
+  it.each([
+    ["DELETE do pendente", "DELETE FROM cde.submissao WHERE situacao = 'PENDENTE'"],
+    ["DELETE do decidido", "DELETE FROM cde.submissao WHERE situacao <> 'PENDENTE'"],
+    ["DELETE sem linhas", "DELETE FROM cde.submissao WHERE false"],
+    ["TRUNCATE", "TRUNCATE cde.submissao"],
+  ])("recusa %s", async (_, comando) => {
+    const revisao = await novaRevisao(await novoDocumento());
+    await novaSubmissao(revisao, decisao("DEVOLVIDA"));
+    await novaSubmissao(revisao);
+    const antes = await submissoes();
+    await expect(consultar(comando)).rejects.toThrow(/pedidos de aprovação ficam registrados/);
+    expect(await submissoes()).toEqual(antes);
+    // Nem junto com a revisão: a chave estrangeira segura.
+    await expect(consultar("DELETE FROM cde.revisao")).rejects.toThrow(/submissao_revisao_do_projeto/);
+  });
+
+  it.each([
+    ["com ressalvas", { ressalvas: "Conferir o shaft" }],
+    ["sem ressalvas", {}],
+    // Como as que a migração datou.
+    ["sem autor", { publicada_por: null }],
+  ])("data, autor e ressalvas de uma publicação ficam, também depois de arquivada: %s", async (_, publicacao: Linha) => {
+    const revisao = await novaRevisao(await novoDocumento(), { estado: "PUBLICADO", publicada_por: autor, ...publicacao });
+    const ler = () => consultar("SELECT publicada_em, publicada_por, ressalvas FROM cde.revisao WHERE id = $1", [revisao]);
+    const antes = await ler();
+    const mudar = (sql: string) => violada(consultar(`UPDATE cde.revisao SET ${sql} WHERE id = $1`, [revisao]));
+    for (const estado of ["PUBLICADO", "ARQUIVADO"]) {
+      expect(await mudar(`estado = '${estado}'`), estado).toBe("nenhuma");
+      for (const mudanca of [
+        `publicada_em = '${OUTRO_INSTANTE}'`,
+        `publicada_por = '${ipe.coordenador.usuario.id}'`,
+        "ressalvas = 'Outras ressalvas'",
+        "publicada_em = NULL, publicada_por = NULL, ressalvas = NULL",
+        ...("ressalvas" in publicacao ? ["ressalvas = NULL"] : []),
+        ...("publicada_por" in publicacao ? [] : ["publicada_por = NULL"]),
+      ]) {
+        expect(await mudar(mudanca), `${estado}: ${mudanca}`).toBe(
+          "A data, o autor e as ressalvas de uma publicação não mudam.",
+        );
+      }
+    }
+    expect(await ler()).toEqual(antes);
+  });
+});
+
 describe("nada liga projetos diferentes, e os valores são válidos", () => {
   it("revisão, arquivo e envio são do projeto do que referenciam", async () => {
     const documento = await novoDocumento();
@@ -647,7 +834,7 @@ describe("nada liga projetos diferentes, e os valores são válidos", () => {
       const recusa = circula ? "revisao_compartilhada_com_data" : "nenhuma";
       expect(await violada(novaRevisao(await novoDocumento(), { estado, compartilhada_em: null })), estado).toBe(recusa);
 
-      const emWip = await novaRevisao(await novoDocumento());
+      const emWip = await novaRevisao(await novoDocumento(), { publicada_em: INSTANTE });
       const mudar = (sql: string) => violada(consultar(`UPDATE cde.revisao SET ${sql} WHERE id = $1`, [emWip]));
       expect(await mudar(`estado = '${estado}'`), estado).toBe(recusa);
       expect(await mudar(`estado = '${estado}', compartilhada_em = criada_em`), estado).toBe("nenhuma");

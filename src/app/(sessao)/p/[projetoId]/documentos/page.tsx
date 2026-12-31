@@ -11,6 +11,7 @@ import { listarDocumentos, type ParametrosDaLista } from "@/core/use-cases/lista
 import { carregarPagina } from "../../../../_servidor/sessao";
 import { MolduraDoProjeto } from "../../../moldura";
 import { AO_LADO_DA_LISTA, Documentos } from "./documentos";
+import { prepararDecisoes } from "./decisoes";
 import { consultaDe } from "./endereco";
 import { lugarDoAcesso, montarTela } from "./tela";
 
@@ -56,11 +57,12 @@ async function Conteudo({
     const aberto = documentoId
       ? await nuloSe(["NAO_ENCONTRADO"], abrirDocumento(sessao, { projetoId, documentoId }))
       : null;
+    const preparadas = aberto ? await prepararDecisoes(sessao, projetoId, aberto) : [];
     const lugar = painel === "acesso" && !documentoId ? lugarDoAcesso(listados) : null;
     // Entre a lista e esta consulta, outra pessoa pode ter excluído a pasta ou mudado o papel de quem pede.
     const acesso =
       lugar && (await nuloSe(["NAO_ENCONTRADO", "INVALIDO", "NEGADO"], consultarAcesso(sessao, { projetoId, ...lugar })));
-    return montarTela({ projetoId, listados, pedido: documentoId ? { documentoId, aberto } : null, painel, acesso });
+    return montarTela({ projetoId, listados, pedido: documentoId ? { documentoId, aberto, preparadas } : null, painel, acesso });
   });
   return (
     <Documentos
@@ -71,10 +73,12 @@ async function Conteudo({
   );
 }
 
+const titulo = <TituloDaPagina>Documentos</TituloDaPagina>;
+
 const Carregando = () => (
   <div className="@container/tela flex min-h-0 flex-1 flex-col">
     <ListaComPainel
-      titulo={<TituloDaPagina>Documentos</TituloDaPagina>}
+      titulo={titulo}
       lateral={<div aria-hidden className={AO_LADO_DA_LISTA} />}
     >
       <DataTableCarregando colunas={["Código", "Título", "Revisão", "Estado", "Data"]} />
@@ -92,13 +96,16 @@ export default async function PaginaDeDocumentos({ params, searchParams }: Propr
       tela="DOCUMENTOS"
       busca={{
         texto: primeiro(parametros.q),
-        // A busca continua na pasta aberta e na mesma ordem.
+        // A busca continua na pasta aberta, com o mesmo filtro e na mesma ordem.
         manter: Object.fromEntries(
-          ["estado", "disciplina", "fase", "pasta", "ordem", "sentido"].map((nome) => [nome, primeiro(parametros[nome])]),
+          ["estado", "disciplina", "fase", "pasta", "pedido", "ordem", "sentido"].map((nome) => [
+            nome,
+            primeiro(parametros[nome]),
+          ]),
         ),
       }}
     >
-      <DataTableComFalha>
+      <DataTableComFalha titulo={titulo}>
         <Suspense fallback={<Carregando />}>
           <Conteudo
             projetoId={projetoId}

@@ -6,6 +6,7 @@ import {
   type DivisaoDoProjeto,
   type OcupacaoDaEquipe,
 } from "./equipe";
+import type { Revisao } from "./documento";
 import { naoEncontrado, negado } from "./erros";
 import type { Fase } from "./fase";
 import type { LiberacaoPasta } from "./liberacao-pasta";
@@ -16,6 +17,7 @@ import {
   type OcupacaoDaPasta,
   type Pasta,
 } from "./pasta";
+import type { SituacaoDoPedido } from "./submissao";
 import type { Usuario } from "./usuario";
 
 export interface AcessoAoProjeto {
@@ -69,6 +71,9 @@ export function podeEnviar(acesso: AcessoAoProjeto, { projetoId, equipeId }: Dis
 /** A mesma regra de enviar: a coordenação aprova o conteúdo, e por isso não o escolhe. */
 export const podeRetomarRevisao = podeEnviar;
 
+/** E também cancelar o pedido, mesmo o de outra pessoa da equipe. */
+export const podePedirAprovacao = podeEnviar;
+
 /** Por `id`, como a conferência do lote as espera. */
 export const disciplinasQueEnvia = (
   acesso: AcessoAoProjeto,
@@ -86,6 +91,17 @@ export const podeOrganizarPasta = daEquipeOuDaCoordenacao;
 export const podeVerVersoesInternas = daEquipeOuDaCoordenacao;
 
 export const podeLiberarAcesso = coordena;
+
+/** Aprovar ou devolver um pedido. */
+export const podeDecidir = coordena;
+
+/** Não depende da equipe: publicar não tem pedido. */
+export const podePublicar = coordena;
+
+/** A fila de pedidos e a das compartilhadas a publicar. */
+export const podeVerAprovacoes = coordena;
+
+export const podeVerAuditoria = coordena;
 
 /** Quem baixou e quem abriu cada arquivo. */
 export const podeVerAcessosAosArquivos = coordena;
@@ -123,6 +139,33 @@ export function exigirRetomarRevisao(acesso: AcessoAoProjeto, disciplina: Discip
   if (!podeRetomarRevisao(acesso, disciplina)) {
     throw negado("Só os projetistas da equipe da disciplina retomam uma revisão dela.");
   }
+}
+
+/** As três abaixo, como a de retomar, não conferem se a pessoa vê a revisão. */
+export function exigirPedirAprovacao(acesso: AcessoAoProjeto, disciplina: DisciplinaDoAcesso): void {
+  exigirVerDocumentos(acesso);
+  if (!podePedirAprovacao(acesso, disciplina)) {
+    throw negado("Só os projetistas da equipe da disciplina pedem aprovação ou cancelam o pedido.");
+  }
+}
+
+export function exigirDecidir(acesso: AcessoAoProjeto): void {
+  exigirVerDocumentos(acesso);
+  if (!podeDecidir(acesso)) throw negado("Só a coordenação aprova ou devolve um pedido.");
+}
+
+export function exigirPublicar(acesso: AcessoAoProjeto): void {
+  exigirVerDocumentos(acesso);
+  if (!podePublicar(acesso)) throw negado("Só a coordenação publica uma revisão.");
+}
+
+/** Nas duas abaixo, para os demais, a tela não existe. */
+export function exigirVerAprovacoes(acesso: AcessoAoProjeto): void {
+  if (!podeVerAprovacoes(acesso)) throw naoEncontrado();
+}
+
+export function exigirVerAuditoria(acesso: AcessoAoProjeto): void {
+  if (!podeVerAuditoria(acesso)) throw naoEncontrado();
 }
 
 /** Não confere se a pessoa vê a pasta: para quem não a vê, ela precisa ser inexistente, e não negada. */
@@ -227,23 +270,60 @@ export const allowedActionsDosDocumentos = (
 
 export type AcaoDoDocumento = "enviarRevisao" | "mover";
 
-/** `disciplina`: a do documento. */
+/** `disciplina`: a do documento. `congelamento`: o de `motivoDoCongelamento`, ao enviar. */
 export const allowedActionsDoDocumento = (
   acesso: AcessoAoProjeto,
   disciplina: DisciplinaDoAcesso,
+  congelamento: string | null = null,
 ): AllowedActions<AcaoDoDocumento> => ({
-  enviarRevisao: acao(podeEnviar(acesso, disciplina)),
+  enviarRevisao: acao(podeEnviar(acesso, disciplina), congelamento),
   mover: acao(podeOrganizarPasta(acesso, disciplina)),
 });
 
 export type AcaoDaRevisao = "retomar";
 
-/** `motivo`: o de `motivoParaNaoRetomar`. Com um, a ação não aparece, em vez de aparecer bloqueada em quase toda linha. */
+/**
+ * `motivo`: o de `motivoParaNaoRetomar`. Com um, a ação não aparece, em vez de aparecer bloqueada em quase toda linha.
+ * `congelamento`: o de `motivoDoCongelamento`, ao retomar. Esse passa, e a ação aparece bloqueada.
+ */
 export const allowedActionsDaRevisao = (
   acesso: AcessoAoProjeto,
   disciplina: DisciplinaDoAcesso,
   motivo: string | null,
-): AllowedActions<AcaoDaRevisao> => ({ retomar: acao(motivo === null && podeRetomarRevisao(acesso, disciplina)) });
+  congelamento: string | null = null,
+): AllowedActions<AcaoDaRevisao> => ({
+  retomar: acao(motivo === null && podeRetomarRevisao(acesso, disciplina), congelamento),
+});
+
+export type AcaoDoFluxo = "pedirAprovacao" | "cancelarPedido" | "aprovar" | "devolver" | "publicar";
+
+/** De uma revisão. `pedido`: o de `situacaoDoPedido`. */
+export function allowedActionsDoFluxo(
+  acesso: AcessoAoProjeto,
+  disciplina: DisciplinaDoAcesso,
+  { estado, pedido }: Pick<Revisao, "estado"> & { readonly pedido: SituacaoDoPedido | null },
+): AllowedActions<AcaoDoFluxo> {
+  const emWip = estado === "WIP";
+  const pendente = emWip && pedido === "PENDENTE";
+  const pede = podePedirAprovacao(acesso, disciplina);
+  const decide = podeDecidir(acesso);
+  return {
+    pedirAprovacao: acao(pede && emWip && !pendente),
+    cancelarPedido: acao(pede && pendente),
+    aprovar: acao(decide && pendente),
+    devolver: acao(decide && pendente),
+    publicar: acao(podePublicar(acesso) && estado === "COMPARTILHADO"),
+  };
+}
+
+export type AcaoDaFila = "aprovar" | "devolver" | "publicar";
+
+/** Em lote, na tela Aprovações. De cada item valem as de cima, conferidas de novo ao decidir. */
+export const allowedActionsDaFila = (acesso: AcessoAoProjeto): AllowedActions<AcaoDaFila> => ({
+  aprovar: acao(podeDecidir(acesso)),
+  devolver: acao(podeDecidir(acesso)),
+  publicar: acao(podePublicar(acesso)),
+});
 
 export type AcaoDoNivelGeral = "criarSubpasta" | "liberarAcesso";
 

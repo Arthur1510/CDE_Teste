@@ -3,7 +3,18 @@ import { expect, test, type Browser, type Locator, type Page } from "@playwright
 import { chamarAction } from "./apoio/action";
 import { emailNovo } from "./apoio/conta";
 import { idDoDocumento, linhaDoDocumento, linhasDaLista } from "./apoio/documentos";
-import { abrirEnvio, arquivo, campoDaLinha, enviarTudo, escolher, linhaDoLote, resumo, situacao } from "./apoio/envio";
+import {
+  abrirEnvio,
+  arquivo,
+  campoDaLinha,
+  enviarTudo,
+  escolher,
+  linhaDoLote,
+  naoPedirAprovacao,
+  opcaoDePedir,
+  resumo,
+  situacao,
+} from "./apoio/envio";
 import { lateral, pdf, trocaDeRevisao } from "./apoio/pagina-do-documento";
 import {
   abrirDaLista,
@@ -17,7 +28,7 @@ import {
 } from "./apoio/projeto";
 import { mandar, painelDoDocumento } from "./apoio/revisoes";
 import { acionarPeloTeclado, escolherPeloTeclado, escreverPeloTeclado, irComTab } from "./apoio/teclado";
-import { sobraNaLargura } from "./apoio/tela";
+import { conferirFolgaDeToque } from "./apoio/tela";
 
 const NO_COMPUTADOR = { width: 1440, height: 900 };
 test.use({ viewport: NO_COMPUTADOR });
@@ -56,6 +67,7 @@ test("quem envia escolhe entre nova versão e revisão nova, com o efeito à vis
   await escolher(page, arquivo(`${f1}-R00.pdf`), arquivo(`${f1}-R00.dwg`), arquivo(`${f2}-R00.pdf`), arquivo(`${f2}-R00.dwg`));
   await expect(situacao(page, 1)).toHaveText(/ProntoPrimeiro envio$/);
   await expect(oQueMudou(page, 1)).toHaveCount(0);
+  await naoPedirAprovacao(page);
   await enviarTudo(page, 4);
 
   await page.reload();
@@ -67,6 +79,8 @@ test("quem envia escolhe entre nova versão e revisão nova, com o efeito à vis
     arquivo(`${f3}-R00.pdf`),
   );
   await expect(resumo(page)).toHaveText("4 prontos");
+  // Sem pedido, cada arquivo tem a sua anotação.
+  await naoPedirAprovacao(page);
   // Já na que o nome do arquivo indica.
   await expect(escolhida(page, 1)).toHaveText("R00, nova versão (v2)");
   await expect(situacao(page, 1)).toHaveText(/ProntoA v1 continua guardada na R00$/);
@@ -213,6 +227,10 @@ test("só com o teclado, o projetista escolhe a revisão ao enviar e depois reto
   await escreverPeloTeclado(page, oQueMudou(page, 1), "Selo novo");
   await page.keyboard.press("Enter");
   await expect(oQueMudou(page, 2)).toHaveValue("Selo novo");
+  // Com o pedido pendente, nenhuma revisão seria retomada.
+  await irComTab(page, opcaoDePedir(page));
+  await page.keyboard.press("Space");
+  await expect(opcaoDePedir(page)).not.toBeChecked();
   await enviarTudo(page, 2);
 
   await page.goto(em("documentos"));
@@ -369,15 +387,7 @@ test("em 360 px, enviar, versões, arquivadas e retomar cabem na tela, com folga
   await mandar(page, em("enviar"), [arquivo(`${f1}-R00.pdf`)], "Cota da escada corrigida depois da reunião com a estrutura");
   await page.setViewportSize({ width: 360, height: 640 });
 
-  const folgas = async (dentro: Locator) => {
-    expect(await sobraNaLargura(page)).toBe(0);
-    for (const alvo of await dentro.locator("a:visible, button:visible, select:visible, input:visible:not([type=file])").all()) {
-      const { width, height, x } = (await alvo.boundingBox())!;
-      const nome = await alvo.evaluate((elemento) => elemento.outerHTML.slice(0, 160));
-      expect(Math.min(width, height), nome).toBeGreaterThanOrEqual(44);
-      expect(x + width, nome).toBeLessThanOrEqual(360);
-    }
-  };
+  const folgas = (dentro: Locator) => conferirFolgaDeToque(page, dentro);
   await page.goto(em("enviar"));
   await escolher(page, arquivo(`${f1}-R01.pdf`), arquivo(`${f1}-R01.dwg`));
   await expect(resumo(page)).toHaveText("2 prontos");
@@ -388,6 +398,7 @@ test("em 360 px, enviar, versões, arquivadas e retomar cabem na tela, com folga
   await expect(situacao(page, primeira)).toContainText("A v2 continua guardada na R00");
   await campoDaLinha(page, "Revisão", 1).selectOption("R01");
   await expect(situacao(page, segunda)).toContainText("A R00 vai para Arquivado");
+  await naoPedirAprovacao(page);
   await enviarTudo(page, 2);
 
   const painel = await abrirRevisoes(page, em("documentos"), f1);

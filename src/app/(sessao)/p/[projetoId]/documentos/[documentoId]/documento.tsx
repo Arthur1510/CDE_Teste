@@ -7,11 +7,12 @@ import { useSearchParams } from "next/navigation";
 import { Cartao, SUPERFICIE, TituloDoCartao } from "@/components/domain/Cartao";
 import { CodigoDocumento } from "@/components/domain/CodigoDocumento";
 import { FasesDaPrancha } from "@/components/domain/FasesDaPrancha";
-import { PranchaViewer, SemPrancha, type EnderecoDaPrancha } from "@/components/domain/PranchaViewer";
-import { RevisionStatusBadge } from "@/components/domain/RevisionStatusBadge";
+import { PranchaViewer, SemPrancha } from "@/components/domain/PranchaViewer";
+import { ActionBar } from "@/components/domain/ActionBar";
+import { RessalvaAviso } from "@/components/domain/RessalvaAviso";
+import { EtiquetaDeDevolvida, RevisionStatusBadge } from "@/components/domain/RevisionStatusBadge";
 import { TituloDaPagina } from "@/components/domain/TituloDaPagina";
 import { VigenciaBadge } from "@/components/domain/VigenciaBadge";
-import { avisoDaRecusa } from "@/components/lib/falha-da-prancha";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -20,16 +21,13 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { abrirPrancha } from "../actions";
+import { useDecidir } from "../../aprovacoes/decidir";
 import { Baixar } from "../baixar";
 import { ABAS_DO_DOCUMENTO, comAba, type AbaDoDocumento } from "../endereco";
+import { FormularioDoFluxo, OQueMudou, SituacaoDoFluxo, useAcoesDoFluxo } from "../painel-do-pedido";
 import { Revisoes } from "../revisoes";
+import { pedirEndereco } from "../pedir-endereco";
 import type { FatoNaTela, TelaDoDocumento } from "./tela";
-
-async function pedirEndereco(projetoId: string, arquivoId: string): Promise<EnderecoDaPrancha> {
-  const resultado = await abrirPrancha({ projetoId, arquivoId });
-  return resultado.ok ? { url: resultado.dados.url } : { recusa: avisoDaRecusa(resultado.erro) };
-}
 
 /** Fica na URL sem ir ao servidor, que já mandou as duas: a prancha continua como está. */
 function useAba() {
@@ -86,7 +84,7 @@ const Fatos = ({ rotulo, fatos }: { rotulo: string; fatos: readonly FatoNaTela[]
           {versao && <span className="font-mono whitespace-nowrap">{versao}</span>}
         </p>
         {nota && (
-          <p className="text-xs wrap-anywhere">
+          <p className="text-xs wrap-anywhere whitespace-pre-line">
             <span className="text-muted-foreground">{nota.rotulo}: </span>
             <bdi>{nota.texto}</bdi>
           </p>
@@ -112,14 +110,19 @@ const Historico = ({ eventos, acessos }: Pick<TelaDoDocumento, "eventos" | "aces
 
 export function Documento({ projetoId, tela }: { projetoId: string; tela: TelaDoDocumento }) {
   const [aba, mudarAba] = useAba();
-  const { codigo, titulo, rxx, versaoAnterior, estado, vigencia, atual, pdf, arquivos, revisoes } = tela;
+  const { codigo, titulo, rxx, versaoAnterior, estado, pedido, fluxo, vigencia, atual, pdf, arquivos, revisoes } = tela;
+  const { acoes, aberta, fechar } = useAcoesDoFluxo(fluxo);
+  const decidir = useDecidir({ projetoId, decisao: fluxo.decidir });
+  const comFormulario = aberta !== null || decidir.formulario !== null;
   const naMesmaAba = (endereco: string) => comAba(endereco, aba);
   const fases = <FasesDaPrancha fases={tela.fases} enderecoDasFases={tela.enderecoDasFases} />;
-  const daEsquerda = "shrink-0 lg:min-h-0 lg:flex-1 lg:shrink";
+  // Em telas estreitas, a prancha dá lugar ao formulário, que fica abaixo dela.
+  const daEsquerda = cn("shrink-0 lg:min-h-0 lg:flex-1 lg:shrink", comFormulario && "max-lg:hidden");
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto px-4 py-4 md:px-6 md:pb-6 lg:overflow-hidden">
       <Cartao className="grid shrink-0 gap-3 md:py-4">
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+        {/* Pelo alto: o motivo de um bloqueio, abaixo dos botões, tiraria o seletor da linha deles. */}
+        <div className="flex flex-wrap items-start gap-x-6 gap-y-3">
           <div className="flex min-w-0 flex-1 basis-60 items-start gap-2">
             <Link
               href={tela.enderecoDaPasta}
@@ -136,16 +139,18 @@ export function Documento({ projetoId, tela }: { projetoId: string; tela: TelaDo
               </TituloDaPagina>
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 md:min-h-10">
             <TrocarRevisao
               rxx={rxx}
               versaoAnterior={versaoAnterior}
               revisoes={revisoes.map((revisao) => ({ ...revisao, endereco: naMesmaAba(revisao.endereco) }))}
             />
-            <RevisionStatusBadge estado={estado} />
+            <RevisionStatusBadge estado={estado} pendente={pedido === "PENDENTE"} />
+            {pedido === "DEVOLVIDO" && <EtiquetaDeDevolvida />}
             {vigencia && <VigenciaBadge vigencia={vigencia} atual={atual} />}
           </div>
-          {(pdf || tela.enderecoDeMover) && (
+          {fluxo.ressalvas && <RessalvaAviso texto={fluxo.ressalvas} className="basis-full" />}
+          {(pdf || tela.enderecoDeMover || acoes.length + decidir.acoes.length > 0 || decidir.falha) && (
             <div className="flex flex-wrap items-start gap-2">
               {pdf && <Baixar projetoId={projetoId} arquivos={arquivos} />}
               {tela.enderecoDeMover && (
@@ -153,6 +158,8 @@ export function Documento({ projetoId, tela }: { projetoId: string; tela: TelaDo
                   Mover
                 </Link>
               )}
+              {/* Por último: o motivo de um bloqueio alarga a barra e afastaria o que viesse depois. */}
+              <ActionBar acoes={[...decidir.acoes, ...acoes]} ocupada={decidir.ocupada} falha={decidir.falha} />
             </div>
           )}
         </div>
@@ -192,7 +199,20 @@ export function Documento({ projetoId, tela }: { projetoId: string; tela: TelaDo
           aria-label="Revisões e histórico"
           className={cn(SUPERFICIE, "shrink-0 p-(--lado) [--lado:--spacing(4)] md:[--lado:--spacing(5)] lg:max-h-full lg:w-90 lg:self-start lg:overflow-auto amplo:w-105")}
         >
-          <Tabs value={aba} onValueChange={(nova: AbaDoDocumento) => mudarAba(nova)}>
+          <div className="grid gap-4 pb-4 empty:hidden">
+            <SituacaoDoFluxo projetoId={projetoId} documentoId={tela.documentoId} fluxo={fluxo} />
+            {decidir.formulario}
+            {decidir.dialogo}
+            <FormularioDoFluxo
+              projetoId={projetoId}
+              documentoId={tela.documentoId}
+              fluxo={fluxo}
+              aberta={aberta}
+              aoFechar={fechar}
+            />
+            <OQueMudou texto={fluxo.oQueMudou} />
+          </div>
+          <Tabs hidden={comFormulario} value={aba} onValueChange={(nova: AbaDoDocumento) => mudarAba(nova)}>
             <TabsList aria-label="Sobre o documento">
               <TabsTrigger value="revisoes">Revisões ({revisoes.length})</TabsTrigger>
               <TabsTrigger value="historico">Histórico</TabsTrigger>

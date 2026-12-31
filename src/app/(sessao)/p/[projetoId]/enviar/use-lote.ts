@@ -5,6 +5,7 @@ import type { ResultadoDaAction } from "@/core/domain/erros";
 import { confirmarEnvio, conferirLote, iniciarEnvio } from "./actions";
 import {
   arquivosAConferir,
+  informar,
   LOTE_VAZIO,
   proximasDaFila,
   reduzir,
@@ -33,10 +34,8 @@ const mensagemDe = (erro: unknown) => (erro instanceof FalhaNoEnvio ? erro.messa
 const podeRepetirAConfirmacao = (erro: unknown) =>
   !(erro instanceof Recusa) || erro.erro.codigo === "NAO_AUTENTICADO";
 
-type LinhaIniciada = Pick<LinhaDoLote, "id" | "tentativa" | "nome" | "tamanho" | "correcoes" | "titulo" | "etapa">;
-
 async function enviar(
-  linha: LinhaIniciada,
+  linha: LinhaDoLote,
   { projetoId, pastaId, arquivo, sinal, avisar }: {
     projetoId: string;
     pastaId: string | undefined;
@@ -45,13 +44,13 @@ async function enviar(
     avisar: (evento: EventoDoLote) => void;
   },
 ): Promise<void> {
-  const { id, tentativa, nome, tamanho, correcoes, titulo, etapa } = linha;
+  const { id, tentativa, etapa } = linha;
   const desta = { id, tentativa };
   try {
     let envioId = etapa.nome === "CONFIRMANDO" ? etapa.envioId : null;
     if (envioId === null) {
       const hashes = await calcularHashes(arquivo, sinal);
-      const dados = { nome, tamanho, correcoes, titulo, ...hashes };
+      const dados = { ...informar(linha), ...hashes };
       const iniciado = await exigir(iniciarEnvio({ projetoId, pastaId, arquivo: dados }));
       // Quem foi removido durante a espera não pode ser transferido nem confirmado.
       sinal.throwIfAborted();

@@ -1,10 +1,12 @@
 import { afterAll, describe, expect, it } from "vitest";
-import type { LinhaConferida, ProblemaDaLinha } from "@/core/domain/envio";
+import type { LinhaConferida, OpcaoDeRevisao, ProblemaDaLinha } from "@/core/domain/envio";
 import type { ArquivoConfirmado } from "@/core/use-cases/confirmar-envio";
 import {
   arquivosAConferir,
   emAndamento,
+  jaExiste,
   LOTE_VAZIO,
+  opcaoEscolhida,
   podeCorrigir,
   proximasDaFila,
   reduzir,
@@ -251,6 +253,120 @@ describe("conferência do lote", () => {
     expect(etapas(falhou)).toEqual(["PRONTA", "COM_FALHA"]);
     const refeita = responder(reduzir(falhou, { tipo: "TENTADA_DE_NOVO", id: 2 }));
     expect(linha(refeita, 2).etapa).toEqual({ nome: "PRONTA", naFila: false });
+  });
+});
+
+describe("arquivos do mesmo documento (F02B)", () => {
+  const COM_WIP: readonly OpcaoDeRevisao[] = [
+    { rxx: "R00", efeito: { tipo: "NOVA_VERSAO", versao: 3 } },
+    { rxx: "R01", efeito: { tipo: "NOVA_REVISAO", arquivada: "R00" } },
+  ];
+  const NOVO: readonly OpcaoDeRevisao[] = [{ rxx: "R00", efeito: { tipo: "PRIMEIRO_ENVIO" } }];
+  const daFolha = (
+    folha: string,
+    revisao = "R00",
+    opcoesDeRevisao: LinhaConferida["opcoesDeRevisao"] = COM_WIP,
+    problemas: readonly ProblemaDaLinha[] = [],
+  ): LinhaConferida => ({
+    ...conferida(problemas),
+    campos: [
+      { chave: "FOLHA", nome: "Folha", valor: folha, significado: null },
+      { chave: "REVISAO", nome: "Revisão", valor: revisao, significado: null },
+      { chave: "DESCRICAO", nome: "Descrição", valor: `de ${revisao}`, significado: null },
+    ],
+    opcoesDeRevisao,
+  });
+  const trocar = (id: number, valor: string): EventoDoLote => ({ tipo: "CORRIGIDA", id, campo: "REVISAO", valor });
+  const anotar = (id: number, valor: string): EventoDoLote => ({ tipo: "CORRIGIDA", id, campo: "O_QUE_MUDOU", valor });
+  const revisoes = (lote: Lote) => lote.linhas.map((cada) => valorDoCampo(cada, "REVISAO"));
+  const textos = (lote: Lote) => lote.linhas.map(({ oQueMudou }) => oQueMudou);
+
+  /** As linhas 1 e 2 são da F001; a 3, da F002. */
+  const LEITURAS = { 1: daFolha("F001"), 2: daFolha("F001"), 3: daFolha("F002") };
+  const doisDocumentos = responder(comArquivos(1, 2, 3), LEITURAS);
+
+  it("a opção escolhida é a da revisão da linha, e só um documento que existe pede o que mudou", () => {
+    expect(opcaoEscolhida(linha(doisDocumentos, 1))).toEqual(COM_WIP[0]);
+    const lote = responder(comArquivos(1, 2, 3), { 1: daFolha("F001", "R07"), 2: daFolha("F003", "R00", NOVO), 3: conferida() });
+    expect(lote.linhas.map(opcaoEscolhida)).toEqual([null, NOVO[0], null]);
+    expect([...doisDocumentos.linhas.slice(0, 1), ...lote.linhas].map(jaExiste)).toEqual([true, true, false, false]);
+  });
+
+  it("trocar a revisão em um troca nos outros do mesmo documento, e só neles (C22)", () => {
+    const trocado = reduzir(doisDocumentos, trocar(2, "R01"));
+    expect(revisoes(trocado)).toEqual(["R01", "R01", "R00"]);
+    expect(etapas(trocado)).toEqual(["CONFERINDO", "CONFERINDO", "PRONTA"]);
+    expect(arquivosAConferir(trocado).map(({ correcoes }) => correcoes)).toEqual([{ REVISAO: "R01" }, { REVISAO: "R01" }, {}]);
+    expect(revisoes(reduzir(trocado, trocar(1, "R00")))).toEqual(["R00", "R00", "R00"]);
+  });
+
+  it("não troca em quem já está em envio, nem leva um valor que não é uma das opções", () => {
+    const naFila = responder(
+      aplicar(doisDocumentos, PEDIR, { tipo: "ACRESCENTADOS", arquivos: [{ id: 4, nome: "d.dwg", tamanho: 1 }] }),
+      { ...LEITURAS, 4: daFolha("F001") },
+    );
+    expect(revisoes(reduzir(naFila, trocar(4, "R01")))).toEqual(["R00", "R00", "R00", "R01"]);
+    expect(revisoes(reduzir(doisDocumentos, trocar(1, "R9")))).toEqual(["R9", "R00", "R00"]);
+  });
+
+  it("uma linha que acabou de mudar de folha já não é do mesmo documento", () => {
+    const mudada = reduzir(doisDocumentos, { tipo: "CORRIGIDA", id: 2, campo: "FOLHA", valor: "F009" });
+    expect(revisoes(reduzir(mudada, trocar(1, "R01")))).toEqual(["R01", "R00", "R00"]);
+  });
+
+  it("o que mudou vale para os outros do documento que estiverem vazios, e vai na conferência (C30)", () => {
+    const anotado = reduzir(doisDocumentos, anotar(1, "Cota da escada"));
+    expect(textos(anotado)).toEqual(["Cota da escada", "Cota da escada", ""]);
+    expect(etapas(anotado)).toEqual(["CONFERINDO", "CONFERINDO", "PRONTA"]);
+    expect(arquivosAConferir(anotado).map(({ oQueMudou }) => oQueMudou)).toEqual(["Cota da escada", "Cota da escada", undefined]);
+  });
+
+  it("corrigir o texto leva a correção aos que o receberam, sem apagar o que a pessoa escreveu em outro (C30)", () => {
+    const anotado = reduzir(doisDocumentos, anotar(1, "Cota da escda"));
+    expect(textos(reduzir(anotado, anotar(1, "Cota da escada")))).toEqual(["Cota da escada", "Cota da escada", ""]);
+    expect(textos(reduzir(anotado, anotar(1, "")))).toEqual(["", "", ""]);
+
+    const cadaUmComOSeu = reduzir(anotado, anotar(2, "Só o DWG"));
+    expect(textos(cadaUmComOSeu)).toEqual(["Cota da escda", "Só o DWG", ""]);
+    for (const novo of ["Cota da escada", ""]) expect(textos(reduzir(cadaUmComOSeu, anotar(1, novo)))).toEqual([novo, "Só o DWG", ""]);
+    // Quem recebeu de um não passa a seguir outro.
+    const tres = responder(comArquivos(1, 2, 3), { 1: daFolha("F001"), 2: daFolha("F001"), 3: daFolha("F001") });
+    expect(textos(aplicar(tres, anotar(1, "A"), anotar(2, "B")))).toEqual(["A", "B", "A"]);
+  });
+
+  it("um arquivo acrescentado depois recebe o texto dos que já estavam; apagado pela pessoa, não volta sozinho", () => {
+    const anotado = responder(reduzir(doisDocumentos, anotar(1, "Cota da escada")), LEITURAS);
+    const comMais = reduzir(anotado, { tipo: "ACRESCENTADOS", arquivos: [{ id: 4, nome: "d.dwg", tamanho: 1 }] });
+    const lido = responder(comMais, { ...LEITURAS, 4: daFolha("F001") });
+    expect(textos(lido)).toEqual(["Cota da escada", "Cota da escada", "", "Cota da escada"]);
+    expect(etapas(lido)).toEqual(["PRONTA", "PRONTA", "PRONTA", "PRONTA"]);
+    const apagado = responder(reduzir(lido, anotar(4, "")), { ...LEITURAS, 4: daFolha("F001") });
+    expect(textos(apagado)).toEqual(["Cota da escada", "Cota da escada", "", ""]);
+  });
+
+  it("um texto recusado não passa a quem chega depois", () => {
+    const LONGO: ProblemaDaLinha = { campo: "O_QUE_MUDOU", mensagem: "Texto com 201 caracteres. Use até 200." };
+    const recusado = { 1: daFolha("F001", "R00", COM_WIP, [LONGO]) };
+    const anotado = responder(reduzir(responder(comArquivos(1), { 1: daFolha("F001") }), anotar(1, "longo")), recusado);
+    const comMais = reduzir(anotado, { tipo: "ACRESCENTADOS", arquivos: [{ id: 2, nome: "b.dwg", tamanho: 1 }] });
+    expect(textos(responder(comMais, { ...recusado, 2: daFolha("F001") }))).toEqual(["longo", ""]);
+  });
+
+  it("um enviado muda as opções dos outros do documento que ainda esperam, e eles são lidos de novo", () => {
+    const ERRADA = daFolha("F001", "R00", COM_WIP, [FASE_ERRADA]);
+    const enviar = (leituras: Record<number, LinhaConferida>) =>
+      aplicar(responder(comArquivos(1, 2), leituras), PEDIR, INICIAR, AUTORIZAR, TRANSFERIR);
+    expect(reduzir(enviar({ 1: daFolha("F001"), 2: ERRADA }), CONFIRMAR).emConferencia).not.toBeNull();
+    expect(reduzir(enviar({ 1: daFolha("F002"), 2: ERRADA }), CONFIRMAR).emConferencia).toBeNull();
+    // Na fila, o servidor confere cada um ao começar: ler o lote a cada arquivo atrasaria todos.
+    expect(reduzir(enviar({ 1: daFolha("F001"), 2: daFolha("F001") }), CONFIRMAR).emConferencia).toBeNull();
+
+    // A leitura pedida antes de ele chegar também já não serve.
+    const lendo = reduzir(enviar({ 1: daFolha("F001"), 2: ERRADA }), anotar(2, "Cota"));
+    const chegou = reduzir(lendo, CONFIRMAR);
+    const respondido = responder(chegou, { 2: daFolha("F001") });
+    expect(respondido.emConferencia).toBe(chegou.pedido);
+    expect(responder(respondido, { 2: daFolha("F001") }).emConferencia).toBeNull();
   });
 });
 

@@ -217,14 +217,14 @@ describe("o que vai ao navegador de quem vê só uma parte (C54, C57, C68)", () 
     const enviado = (await pagina(navegador, { documentoId: prancha.documento.id })) + (await fases(navegador, { documentoId: prancha.documento.id }));
     expect(enviado).toContain("Planta do térreo");
     expect(enviado).not.toContain(noLegal.documento.id);
-    expect(enviado).not.toMatch(/prefeitura|secreto|WIP|R01|"versoes"|"acessos"/);
+    expect(enviado).not.toMatch(/prefeitura|secreto|WIP|R01|"versoes"|"versao":"v|"oQueMudou"|"nota"|"retomar"|"soNaAnterior"|"acessos"/);
   });
 
   it("o projetista de outra equipe não recebe o WIP, as versões internas nem quem baixou", async () => {
     const { navegador } = await entrar("PROJETISTA", equipes.estrutura);
     const enviado = await pagina(navegador, { documentoId: prancha.documento.id });
     expect(enviado).toContain("Planta do térreo");
-    expect(enviado).not.toMatch(/secreto|WIP|R01|"versoes"|"acessos"/);
+    expect(enviado).not.toMatch(/secreto|WIP|R01|"versoes"|"versao":"v|"oQueMudou"|"nota"|"retomar"|"soNaAnterior"|"acessos"/);
     const [publicada, wip] = prancha.revisoes;
     const ocultos = prancha.arquivos.filter(({ revisaoId, versaoInterna }) => revisaoId === wip.id || versaoInterna < publicada.versaoAtual);
     expect(ocultos).toHaveLength(3);
@@ -256,7 +256,7 @@ describe("o que vai ao navegador de quem vê só uma parte (C54, C57, C68)", () 
     await unitOfWork.run(({ projetos }) => projetos.salvarLiberacao(liberacao));
     const enviado = await pagina(navegador, { documentoId });
     expect(enviado).toContain("Corte em estudo");
-    expect(enviado).not.toMatch(/"versoes"|\bv[12]\b/);
+    expect(enviado).not.toMatch(/"versoes"|"versao":"v|"oQueMudou"|"nota"|"retomar"|"soNaAnterior"|\bv[12]\b/);
     expect(enviado).not.toContain(emPlantas.arquivos[0].id);
     expect(enviado).toContain(emPlantas.arquivos[1].id);
     expect(await pagina(navegador, { documentoId: prancha.documento.id })).not.toMatch(/secreto|R01/);

@@ -2,15 +2,34 @@
 
 import { cn } from "cn";
 import { Check, Clock, TriangleAlert, type LucideIcon } from "lucide-react";
-import { memo, useId, useState, type ComponentProps, type Dispatch, type MouseEvent, type ReactNode } from "react";
+import {
+  memo,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type Dispatch,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 import { semInverterDirecao } from "@/components/lib/texto-exibido";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { OpcaoDeRevisao } from "@/core/domain/envio";
 import { codigoDaRevisao } from "@/core/domain/padrao-nomenclatura";
 import type { CampoDoEnvio, OpcaoDoCampo } from "@/core/use-cases/preparar-envio";
-import { podeCorrigir, podeRemover, valorDoCampo, type EventoDoLote, type LinhaDoLote } from "./lote";
+import {
+  jaExiste,
+  opcaoEscolhida,
+  podeCorrigir,
+  podeRemover,
+  valorDoCampo,
+  type EventoDoLote,
+  type LinhaDoLote,
+} from "./lote";
 
 export interface PropriedadesDaCelula {
   readonly linha: LinhaDoLote;
@@ -34,7 +53,7 @@ export const CelulaDoArquivo = memo(function CelulaDoArquivo({ linha, numero }: 
   const doArquivo = ["FORMATO", "TAMANHO", "NOME"].flatMap((campo) => mensagemDoCampo(linha, campo) ?? []);
   const mudouDeNome = conferida?.nomeFinal && conferida.nomeFinal !== nome && etapa.nome !== "CONFERINDO";
   return (
-    <div className="grid grid-cols-[1.75rem_1fr] md:min-w-60">
+    <div className="grid grid-cols-[1.75rem_1fr] md:min-w-48">
       <span className="text-xs/6 text-muted-foreground tabular-nums">
         <span className="sr-only">Linha </span>
         {numero}
@@ -80,11 +99,12 @@ export const CelulaDoCampo = memo(function CelulaDoCampo({
 
   const mensagem = mensagemDoCampo(linha, chave);
   const valor = semInverterDirecao(valorDoCampo(linha, chave));
-  if (!podeCorrigir(linha) || (!mensagem && !jaCorrigido(linha, chave))) {
+  const revisoes = chave === "REVISAO" ? revisoesAEscolher(linha) : null;
+  if (!podeCorrigir(linha) || (!mensagem && !revisoes && !jaCorrigido(linha, chave))) {
     const significado = linha.conferida.campos.find((lido) => lido.chave === chave)?.significado;
     return (
       <>
-        <span title={significado ?? undefined} className={cn("wrap-anywhere", chave === "REVISAO" && "font-mono")}>
+        <span title={significado ?? undefined} className={cn(chave === "DESCRICAO" ? "wrap-anywhere" : "wrap-break-word", chave === "REVISAO" && "font-mono")}>
           {valor}
         </span>
         {mensagem && <Mensagem>{mensagem}</Mensagem>}
@@ -98,16 +118,44 @@ export const CelulaDoCampo = memo(function CelulaDoCampo({
     "aria-describedby": mensagem && id,
   };
   const corrigir = (novo: string) => despachar({ tipo: "CORRIGIDA", id: linha.id, campo: chave, valor: novo });
+  const aEscolher = revisoes ?? (opcoes && opcoesDaLinha(campo, linha).map(descreverOpcao));
+  // Por corrigir, a revisão só diz "Escolher", e a linha pode ter todos os outros campos abertos.
+  const comOpcoes = revisoes && !mensagem ? "md:w-52" : "md:w-27";
+  const largura = aEscolher ? comOpcoes : chave === "DESCRICAO" ? "md:w-32" : "md:w-20";
   return (
-    <Corrigivel mensagem={mensagem} id={id} largura={opcoes ? "md:w-27" : chave === "DESCRICAO" ? "md:w-32" : "md:w-20"}>
-      {opcoes ? (
-        <Selecao valor={valor} opcoes={opcoesDaLinha(campo, linha)} aoEscolher={corrigir} {...controle} />
+    <Corrigivel mensagem={mensagem} id={id} largura={largura}>
+      {aEscolher ? (
+        <Selecao valor={valor} opcoes={aEscolher} aoEscolher={corrigir} {...controle} />
       ) : (
         <Texto valor={valor} aoConcluir={corrigir} {...controle} />
       )}
     </Corrigivel>
   );
 });
+
+interface Escolha {
+  readonly valor: string;
+  readonly rotulo: string;
+}
+
+const descreverOpcao = ({ valor, nome }: OpcaoDoCampo): Escolha => ({ valor, rotulo: nome ? `${valor} · ${nome}` : valor });
+
+function descreverRevisao({ rxx, efeito }: OpcaoDeRevisao): Escolha {
+  switch (efeito.tipo) {
+    case "NOVA_VERSAO":
+      return { valor: rxx, rotulo: `${rxx}, nova versão (v${efeito.versao})` };
+    case "COMPLETA_VERSAO":
+      return { valor: rxx, rotulo: `${rxx}, completa a v${efeito.versao}` };
+    default:
+      return { valor: rxx, rotulo: `${rxx}, revisão nova` };
+  }
+}
+
+/** Só há escolha se o documento tem uma revisão em WIP: sem ela, o próximo número é o único aceito. */
+function revisoesAEscolher({ conferida }: LinhaDoLote): readonly Escolha[] | null {
+  const opcoes = conferida?.opcoesDeRevisao ?? [];
+  return opcoes.length > 1 ? opcoes.map(descreverRevisao) : null;
+}
 
 /** Só as fases que a disciplina da linha prevê; sem uma disciplina reconhecida, as de todas. */
 function opcoesDaLinha({ opcoes }: CampoDoEnvio, linha: LinhaDoLote): readonly OpcaoDoCampo[] {
@@ -126,12 +174,31 @@ const Corrigivel = ({
   id: string;
   largura: string;
   children: ReactNode;
-}) => (
-  <div className={cn("grid gap-1", largura)}>
-    {children}
-    {mensagem && <Mensagem id={id}>{mensagem}</Mensagem>}
-  </div>
-);
+}) => {
+  const grupo = useRef<HTMLDivElement>(null);
+  const comFoco = useRef(false);
+  // Corrigir a revisão pode trocar o texto pelas opções dela, e o foco sairia da página com o controle antigo.
+  useLayoutEffect(() => {
+    if (comFoco.current && document.activeElement === document.body) {
+      grupo.current?.querySelector<HTMLElement>("select, input")?.focus();
+    }
+  });
+  return (
+    <div
+      ref={grupo}
+      onFocus={() => {
+        comFoco.current = true;
+      }}
+      onBlur={() => {
+        comFoco.current = false;
+      }}
+      className={cn("grid gap-1", largura)}
+    >
+      {children}
+      {mensagem && <Mensagem id={id}>{mensagem}</Mensagem>}
+    </div>
+  );
+};
 
 const SemLeitura = ({ linha }: { linha: LinhaDoLote }) =>
   linha.etapa.nome === "CONFERINDO" ? <Skeleton className="h-4 w-12 max-md:inline-block" /> : <span aria-hidden>—</span>;
@@ -143,7 +210,7 @@ function Selecao({
   ...controle
 }: {
   valor: string;
-  opcoes: readonly OpcaoDoCampo[];
+  opcoes: readonly Escolha[];
   aoEscolher: (valor: string) => void;
 } & Omit<ComponentProps<typeof NativeSelect>, "size" | "value" | "onChange">) {
   return (
@@ -156,9 +223,9 @@ function Selecao({
       <NativeSelectOption value="" disabled>
         Escolher
       </NativeSelectOption>
-      {opcoes.map(({ valor: codigo, nome }) => (
+      {opcoes.map(({ valor: codigo, rotulo }) => (
         <NativeSelectOption key={codigo} value={codigo}>
-          {nome ? `${codigo} · ${nome}` : codigo}
+          {rotulo}
         </NativeSelectOption>
       ))}
     </NativeSelect>
@@ -194,14 +261,52 @@ function Texto({
   );
 }
 
-/** A descrição, se o nome a traz; senão, um campo livre e opcional. */
-export const CelulaDoTitulo = memo(function CelulaDoTitulo({
-  descricao,
-  ...propriedades
-}: PropriedadesDaCelula & {
+/** O título e, se o documento já existe, o que mudou nele: os dois são lidos juntos, e uma coluna a mais não caberia. */
+export const CelulaDoTitulo = memo(function CelulaDoTitulo(propriedades: PropriedadesDoTitulo) {
+  return (
+    <div className="grid gap-2">
+      <Titulo {...propriedades} />
+      <OQueMudou {...propriedades} />
+    </div>
+  );
+});
+
+type PropriedadesDoTitulo = PropriedadesDaCelula & {
   /** Nula se o padrão de nomes não tem este campo. */
-  descricao: CampoDoEnvio | null;
-}) {
+  readonly descricao: CampoDoEnvio | null;
+};
+
+function OQueMudou({ linha, numero, despachar }: PropriedadesDaCelula) {
+  const id = useId();
+  const { conferida, oQueMudou } = linha;
+  const mensagem = mensagemDoCampo(linha, "O_QUE_MUDOU");
+  const aberto = podeCorrigir(linha);
+  if (!conferida || (oQueMudou === "" && !(aberto && jaExiste(linha)))) return null;
+  return (
+    <div className="grid gap-1 md:min-w-40">
+      <label htmlFor={`${id}-campo`} className="text-xs text-muted-foreground">
+        O que mudou<span className="sr-only"> na linha {numero}, opcional</span>
+      </label>
+      {aberto ? (
+        <Texto
+          id={`${id}-campo`}
+          valor={semInverterDirecao(oQueMudou)}
+          aoConcluir={(novo) => despachar({ tipo: "CORRIGIDA", id: linha.id, campo: "O_QUE_MUDOU", valor: novo })}
+          placeholder="Opcional"
+          spellCheck
+          aria-invalid={mensagem ? true : undefined}
+          aria-describedby={mensagem && id}
+        />
+      ) : (
+        <bdi className="wrap-anywhere">{semInverterDirecao(oQueMudou)}</bdi>
+      )}
+      {mensagem && <Mensagem id={id}>{mensagem}</Mensagem>}
+    </div>
+  );
+}
+
+/** A descrição, se o nome a traz; senão, um campo livre e opcional. */
+function Titulo({ descricao, ...propriedades }: PropriedadesDoTitulo) {
   const id = useId();
   const { linha, numero, despachar } = propriedades;
   const { conferida, titulo } = linha;
@@ -213,7 +318,7 @@ export const CelulaDoTitulo = memo(function CelulaDoTitulo({
 
   const mensagem = mensagemDoCampo(linha, "TITULO");
   return (
-    <div className="grid gap-1 md:w-32">
+    <div className="grid gap-1 md:min-w-32">
       <Texto
         valor={semInverterDirecao(titulo)}
         aoConcluir={(novo) => despachar({ tipo: "CORRIGIDA", id: linha.id, campo: "TITULO", valor: novo })}
@@ -225,7 +330,7 @@ export const CelulaDoTitulo = memo(function CelulaDoTitulo({
       {mensagem && <Mensagem id={id}>{mensagem}</Mensagem>}
     </div>
   );
-});
+}
 
 const TONS = {
   bom: "bg-status-publicado-bg text-status-publicado-fg",
@@ -251,7 +356,22 @@ function colunasACorrigir({ conferida }: LinhaDoLote): string {
   const comProblema = new Set<string>(conferida?.problemas.map(({ campo }) => campo));
   const doNome = conferida?.campos.filter(({ chave }) => chave !== "DESCRICAO" && comProblema.has(chave)) ?? [];
   const noTitulo = comProblema.has("TITULO") || comProblema.has("DESCRICAO");
-  return [...doNome.map(({ nome }) => nome), ...(noTitulo ? ["Título"] : [])].join(", ");
+  const noQueMudou = comProblema.has("O_QUE_MUDOU");
+  return [...doNome.map(({ nome }) => nome), ...(noTitulo ? ["Título"] : []), ...(noQueMudou ? ["O que mudou"] : [])].join(", ");
+}
+
+/** O que o envio fará com as outras versões e revisões do documento. */
+function descreverEfeito({ rxx, efeito }: OpcaoDeRevisao): string {
+  switch (efeito.tipo) {
+    case "PRIMEIRO_ENVIO":
+      return "Primeiro envio";
+    case "COMPLETA_VERSAO":
+      return `Entra na v${efeito.versao} da ${rxx}`;
+    case "NOVA_VERSAO":
+      return `A v${efeito.versao - 1} continua guardada na ${rxx}`;
+    case "NOVA_REVISAO":
+      return efeito.arquivada ? `A ${efeito.arquivada} vai para Arquivado` : "Revisão nova";
+  }
 }
 
 /** O foco sairia da página junto com o botão acionado: ele passa antes ao de remover, que fica na linha. */
@@ -272,14 +392,18 @@ export const CelulaDaSituacao = memo(function CelulaDaSituacao({ linha, numero, 
           <span className="text-xs text-muted-foreground max-md:hidden">{colunasACorrigir(linha)}</span>
         </div>
       );
-    case "PRONTA":
-      return etapa.naFila ? (
-        <NaFila />
-      ) : (
-        <Etiqueta tom="bom" Icone={Check}>
-          Pronto
-        </Etiqueta>
+    case "PRONTA": {
+      if (etapa.naFila) return <NaFila />;
+      const opcao = opcaoEscolhida(linha);
+      return (
+        <div className="grid justify-items-start gap-1 md:w-28">
+          <Etiqueta tom="bom" Icone={Check}>
+            Pronto
+          </Etiqueta>
+          {opcao && <span className="text-xs text-muted-foreground">{descreverEfeito(opcao)}</span>}
+        </div>
       );
+    }
     case "CALCULANDO_HASH":
       return <span className="text-muted-foreground">Preparando…</span>;
     case "ENVIANDO":

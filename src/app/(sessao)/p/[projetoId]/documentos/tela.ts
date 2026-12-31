@@ -1,4 +1,5 @@
 import type { PastaNavegavel } from "@/components/domain/ArvorePastas";
+import type { RevisaoNoHistorico } from "@/components/domain/HistoricoRevisoes";
 import { nomeDoEstado } from "@/components/domain/RevisionStatusBadge";
 import { formatarDataHora } from "@/components/lib/data-hora";
 import { formatarTamanho, semInverterDirecao } from "@/components/lib/texto-exibido";
@@ -6,7 +7,7 @@ import type { EstadoDaRevisao, Vigencia } from "@/core/domain/documento";
 import { descreverFase } from "@/core/domain/fase";
 import type { AcaoDaPasta, AllowedActions, EstadoDaAcao } from "@/core/domain/policies";
 import type { OrdemDaLista } from "@/core/ports/documento-repository";
-import type { DocumentoDaPessoa, RevisaoAberta } from "@/core/use-cases/abrir-documento";
+import type { ArquivoExibido, DocumentoDaPessoa, RevisaoAberta } from "@/core/use-cases/abrir-documento";
 import type { AcessoDaPasta } from "@/core/use-cases/acesso-a-pasta";
 import type {
   Contagem,
@@ -37,6 +38,8 @@ export interface LinhaNaTela {
   readonly codigo: string;
   readonly titulo: string;
   readonly rxx: string;
+  /** Como `v3`. Ausente na v1 e para quem não pode saber que há versões. */
+  readonly versao?: string;
   readonly estado: EstadoDaRevisao;
   readonly vigencia: Vigencia | null;
   readonly formatos: string;
@@ -81,6 +84,8 @@ export interface ArquivoNoInspetor {
 
 export interface RevisaoNoInspetor {
   readonly rxx: string;
+  /** Como em `LinhaNaTela`. */
+  readonly versao?: string;
   readonly estado: EstadoDaRevisao;
   readonly vigencia: Vigencia | null;
   readonly data: string;
@@ -100,7 +105,7 @@ export interface DocumentoNoInspetor {
   readonly equipe: string;
   /** Nula se está solto na fase. */
   readonly subpasta: string | null;
-  readonly revisoes: readonly RevisaoNoInspetor[];
+  readonly revisoes: readonly RevisaoNoHistorico[];
   /** Ausente para quem não o move. */
   readonly mover?: {
     readonly estado: EstadoDaAcao;
@@ -427,6 +432,7 @@ function mostrarLinha(linha: LinhaDeDocumento, emPastaDeEstado: boolean, enderec
     codigo: linha.codigo,
     titulo: semInverterDirecao(linha.titulo),
     rxx: linha.rxx,
+    ...nomearVersao(linha.versaoInterna),
     estado: linha.estado,
     vigencia: linha.vigencia,
     formatos: linha.formatos.join(", "),
@@ -436,25 +442,83 @@ function mostrarLinha(linha: LinhaDeDocumento, emPastaDeEstado: boolean, enderec
   };
 }
 
-export const mostrarRevisao = ({ rxx, estado, vigencia, criadaEm, arquivos }: RevisaoAberta): RevisaoNoInspetor => ({
-  rxx,
-  estado,
-  vigencia,
-  data: formatarDataHora(criadaEm),
-  arquivos: arquivos.map(({ id, formato, nomeOriginal, tamanho }) => ({
+/** Com uma só, o número não diria nada. */
+const nomearVersao = (numero: number | null | undefined) => (numero && numero > 1 ? { versao: `v${numero}` } : {});
+
+export const mostrarArquivos = (arquivos: readonly ArquivoExibido[]): ArquivoNoInspetor[] =>
+  arquivos.map(({ id, formato, nomeOriginal, tamanho }) => ({
     id,
     formato,
     nome: semInverterDirecao(nomeOriginal),
     tamanho: formatarTamanho(tamanho),
-  })),
+  }));
+
+const mostrarRevisao = ({ rxx, estado, vigencia, criadaEm, arquivos, versoesInternas }: RevisaoAberta): RevisaoNoInspetor => ({
+  rxx,
+  ...nomearVersao(versoesInternas?.length),
+  estado,
+  vigencia,
+  data: formatarDataHora(criadaEm),
+  arquivos: mostrarArquivos(arquivos),
 });
 
+const paraBaixar = (arquivos: readonly ArquivoExibido[]) => arquivos.map(({ id, formato }) => ({ id, formato }));
+
+const mostrarOQueMudou = (textos: readonly string[] = []) =>
+  textos.length > 0 ? { oQueMudou: textos.map(semInverterDirecao) } : {};
+
+/** `naTela`: a revisão aberta, e a versão, se não é a atual. */
+export function mostrarNoHistorico(
+  projetoId: string,
+  { documentoId, revisoes }: Pick<DocumentoDaPessoa, "documentoId" | "revisoes">,
+  naTela: { readonly rxx: string; readonly versao?: number },
+): RevisaoNoHistorico[] {
+  const abrir = (rxx: string, versao?: number) => enderecoDoDocumento(projetoId, documentoId, { rxx, versao });
+  return revisoes.map(({ id, rxx, estado, vigencia, criadaEm, arquivos, versoesInternas, soNaAnterior, allowedActions }) => {
+    const daRevisao = rxx === naTela.rxx;
+    const versoes = versoesInternas ?? [];
+    const versaoAtual = versoes.find(({ atual }) => atual);
+    return {
+      rxx,
+      ...nomearVersao(versoes.length),
+      estado,
+      vigencia,
+      data: formatarDataHora(versaoAtual?.criadaEm ?? criadaEm),
+      endereco: abrir(rxx),
+      aberta: daRevisao && naTela.versao === undefined,
+      arquivos: paraBaixar(arquivos),
+      ...(versoes.length > 1
+        ? {
+            versoes: versoes.map(({ numero, atual, criadaEm: nascida, oQueMudou, arquivos: dela }) => ({
+              nome: `v${numero}`,
+              data: formatarDataHora(nascida),
+              atual,
+              aberta: daRevisao && naTela.versao === numero,
+              endereco: abrir(rxx, atual ? undefined : numero),
+              arquivos: paraBaixar(dela),
+              ...mostrarOQueMudou(oQueMudou),
+            })),
+          }
+        : mostrarOQueMudou(versaoAtual?.oQueMudou)),
+      ...(soNaAnterior.length > 0 && {
+        soNaAnterior: soNaAnterior.map((anterior) => ({
+          formato: anterior.formato,
+          rxx: anterior.rxx,
+          endereco: abrir(anterior.rxx),
+        })),
+      }),
+      ...(allowedActions.retomar.permitida && { retomar: { revisaoId: id } }),
+    };
+  });
+}
+
 function mostrarInspetor(
-  { documentoId, disciplina, fase, equipe, pastaId, revisoes, numeroExibido, allowedActions }: DocumentoDaPessoa,
+  documento: DocumentoDaPessoa,
   { arvore }: DocumentosListados,
   { lugar, ...estadoDaTela }: EstadoDaTela,
   projetoId: string,
 ): DocumentoNoInspetor {
+  const { documentoId, disciplina, fase, equipe, pastaId, revisoes, numeroExibido, allowedActions } = documento;
   const { estado, ...semEstado } = lugar ?? {};
   // Em uma pasta de estado, a mesma revisão que a linha mostra.
   const exibida =
@@ -485,7 +549,7 @@ function mostrarInspetor(
     fase: fase.nome,
     equipe: equipe ?? "Sem equipe",
     subpasta: subpastas.map(({ nome }) => semInverterDirecao(nome)).join(" / ") || null,
-    revisoes: revisoes.map(mostrarRevisao),
+    revisoes: mostrarNoHistorico(projetoId, documento, { rxx: exibida.rxx }),
     ...(mover.permitida && {
       mover: {
         estado: destinos.length > 0 ? mover : { ...mover, motivoDoBloqueio: mover.motivoDoBloqueio ?? semDestino },

@@ -31,6 +31,7 @@ describe("os endereços da página do documento", () => {
   it("a revisão só aparece se foi escolhida", () => {
     expect(enderecoDoDocumento("p", "d")).toBe("/p/p/documentos/d");
     expect(enderecoDoDocumento("p", "d", { rxx: "R02" })).toBe("/p/p/documentos/d?rev=R02");
+    expect(enderecoDoDocumento("p", "d", { rxx: "R02", versao: 1 })).toBe("/p/p/documentos/d?rev=R02&versao=1");
     expect(enderecoDasFases("p", "d")).toBe("/p/p/documentos/d/fases");
   });
 

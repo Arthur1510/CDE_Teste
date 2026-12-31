@@ -4,7 +4,7 @@ import { formatarDataHora } from "@/components/lib/data-hora";
 import { semInverterDirecao } from "@/components/lib/texto-exibido";
 import { revisaoExibida, type EstadoDaRevisao, type Vigencia } from "@/core/domain/documento";
 import { descreverFormato } from "@/core/domain/formato";
-import { abrirVersao, type DocumentoDaPessoa, type FaseDaPrancha, type RevisaoAberta } from "@/core/use-cases/abrir-documento";
+import { abrirVersao, type ArquivoExibido, type DocumentoDaPessoa, type FaseDaPrancha } from "@/core/use-cases/abrir-documento";
 import type {
   AcessoAoArquivo,
   EnvioNoHistorico,
@@ -13,7 +13,7 @@ import type {
   MudancaDeLugar,
 } from "@/core/use-cases/obter-historico";
 import { enderecoDasFases, enderecoDoDocumento, enderecoDosDocumentos, type EstadoDaTela } from "../endereco";
-import { mostrarRevisao, type ArquivoNoInspetor } from "../tela";
+import { mostrarArquivos, mostrarNoHistorico, type ArquivoNoInspetor } from "../tela";
 
 /*
  * Tudo o que está aqui chega ao navegador. O que a pessoa não vê não pode ir nem como campo nulo: o nome dele já diria
@@ -30,13 +30,18 @@ export interface FatoNaTela {
   readonly oQue: string;
   /** Como `R02 v2`, ao fim da frase. Ausente se o fato não é de um arquivo. */
   readonly versao?: string;
+  /** O que quem agiu escreveu. */
+  readonly nota?: { readonly rotulo: string; readonly texto: string };
   readonly quando: string;
 }
 
 export interface TelaDoDocumento {
+  readonly documentoId: string;
   readonly codigo: string;
   readonly titulo: string;
   readonly rxx: string;
+  /** Ausente se a versão aberta é a atual da revisão. Os nomes, como `v1`. */
+  readonly versaoAnterior?: { readonly nome: string; readonly atual: string; readonly enderecoDaAtual: string };
   readonly estado: EstadoDaRevisao;
   readonly vigencia: Vigencia | null;
   /** Se a aberta foi substituída. */
@@ -46,41 +51,24 @@ export interface TelaDoDocumento {
   readonly enderecoDeMover?: string;
   readonly enderecoDasFases: string;
   readonly fases: readonly FaseComPrancha[];
-  /** Os da revisão aberta. */
+  /** Os da revisão ou versão aberta. */
   readonly arquivos: readonly ArquivoNaPagina[];
-  /** Nulo se a revisão aberta não tem PDF. */
+  /** Nulo se não há PDF entre eles. */
   readonly pdf: ArquivoNaPagina | null;
-  readonly revisoes: readonly RevisaoNoHistorico<ArquivoNoInspetor>[];
+  readonly revisoes: readonly RevisaoNoHistorico[];
   readonly eventos: readonly FatoNaTela[];
   /** Ausente para quem não é da coordenação. */
   readonly acessos?: { readonly resumo: string; readonly recentes: readonly FatoNaTela[] };
 }
 
-const mostrarArquivos = (revisao: RevisaoAberta): ArquivoNaPagina[] =>
-  mostrarRevisao(revisao).arquivos.map((arquivo, indice) => ({
+const mostrarNaPagina = (arquivos: readonly ArquivoExibido[]): ArquivoNaPagina[] =>
+  mostrarArquivos(arquivos).map((arquivo, indice) => ({
     ...arquivo,
-    nomeDoFormato: descreverFormato(revisao.arquivos[indice].formato).nome,
+    nomeDoFormato: descreverFormato(arquivos[indice].formato).nome,
   }));
 
-function mostrarNoHistorico(revisao: RevisaoAberta, aberta: RevisaoAberta, endereco: string): RevisaoNoHistorico<ArquivoNoInspetor> {
-  const { versoesInternas } = revisao;
-  const comum = { ...mostrarRevisao(revisao), endereco, aberta: revisao === aberta };
-  if (!versoesInternas || versoesInternas.length < 2) return comum;
-  return {
-    ...comum,
-    versoes: {
-      atual: `v${versoesInternas.find(({ atual }) => atual)!.numero}`,
-      anteriores: versoesInternas
-        .filter(({ atual }) => !atual)
-        .map(({ numero, arquivos }) => ({
-          nome: `v${numero}`,
-          // A versão nasce com o seu primeiro arquivo; os herdados são mais antigos.
-          data: formatarDataHora(new Date(Math.max(...arquivos.map(({ criadoEm }) => criadoEm.getTime())))),
-          arquivos: mostrarRevisao({ ...revisao, arquivos }).arquivos,
-        })),
-    },
-  };
-}
+/** O número na URL. Vazio, a atual; o que não é um número não existe, como uma versão que não existe. */
+const lerVersao = (versao: string) => (versao === "" ? undefined : /^[1-9]\d*$/.test(versao) ? Number(versao) : NaN);
 
 /** A lista não mostra documentos só com arquivadas em "Todos": para eles, a pasta é a de Arquivado. */
 function enderecoDaPasta(
@@ -130,9 +118,20 @@ function descreverFato(fato: FatoDoDocumento | AcessoAoArquivo): Pick<FatoNaTela
   }
 }
 
+function anotar(fato: FatoDoDocumento | AcessoAoArquivo): Pick<FatoNaTela, "nota"> {
+  const [rotulo, texto] =
+    fato.tipo === "ARQUIVO_ENVIADO"
+      ? ["O que mudou", fato.oQueMudou]
+      : fato.tipo === "REVISAO_RETOMADA"
+        ? ["Motivo", fato.motivo]
+        : ["", null];
+  return texto ? { nota: { rotulo, texto: semInverterDirecao(texto) } } : {};
+}
+
 const mostrarFato = (fato: FatoDoDocumento | AcessoAoArquivo): FatoNaTela => ({
   quem: semInverterDirecao(fato.quem),
   ...descreverFato(fato),
+  ...anotar(fato),
   quando: formatarDataHora(fato.quando),
 });
 
@@ -141,28 +140,40 @@ function resumirAcessos({ total, recentes }: NonNullable<HistoricoDoDocumento["a
   return total > recentes.length ? `Os ${recentes.length} mais recentes, de ${total}.` : `${total} no total.`;
 }
 
-/** Nula se `rxx`, o da URL, não existe para esta pessoa. Vazio, abre a revisão que vale hoje. */
+/** Nula se `rxx` ou `versao`, os da URL, não existem para esta pessoa. Vazios, abre a revisão que vale hoje. */
 export function montarPagina({
   projetoId,
   documento,
   historico: { eventos, acessos },
   rxx,
+  versao: versaoPedida,
 }: {
   readonly projetoId: string;
   readonly documento: DocumentoDaPessoa;
   readonly historico: HistoricoDoDocumento;
   readonly rxx: string;
+  readonly versao: string;
 }): TelaDoDocumento | null {
   const { documentoId, revisoes } = documento;
-  const aberta = abrirVersao(documento, { rxx })?.revisao;
-  if (!aberta) return null;
+  const escolhida = abrirVersao(documento, { rxx, versao: lerVersao(versaoPedida) });
+  if (!escolhida) return null;
 
+  const { revisao: aberta, versao } = escolhida;
+  const anterior = versao?.atual === false ? versao.numero : undefined;
   const vigente = aberta.vigencia === "SUBSTITUIDA" && revisoes.find(({ vigencia }) => vigencia === "VIGENTE");
-  const arquivos = mostrarArquivos(aberta);
+  const arquivos = mostrarNaPagina(escolhida.arquivos);
   return {
+    documentoId,
     codigo: semInverterDirecao(aberta.codigo),
     titulo: semInverterDirecao(aberta.titulo),
     rxx: aberta.rxx,
+    ...(anterior && {
+      versaoAnterior: {
+        nome: `v${anterior}`,
+        atual: `v${aberta.versoesInternas!.length}`,
+        enderecoDaAtual: enderecoDoDocumento(projetoId, documentoId, { rxx: aberta.rxx }),
+      },
+    }),
     estado: aberta.estado,
     vigencia: aberta.vigencia,
     atual: vigente ? { rxx: vigente.rxx, endereco: enderecoDoDocumento(projetoId, documentoId) } : null,
@@ -174,9 +185,7 @@ export function montarPagina({
     fases: documento.fases.flatMap((fase) => mostrarFase(projetoId, fase)),
     arquivos,
     pdf: arquivos.find(({ formato }) => formato === "PDF") ?? null,
-    revisoes: revisoes.map((revisao) =>
-      mostrarNoHistorico(revisao, aberta, enderecoDoDocumento(projetoId, documentoId, { rxx: revisao.rxx })),
-    ),
+    revisoes: mostrarNoHistorico(projetoId, documento, { rxx: aberta.rxx, versao: anterior }),
     eventos: eventos.map(mostrarFato),
     ...(acessos && { acessos: { resumo: resumirAcessos(acessos), recentes: acessos.recentes.map(mostrarFato) } }),
   };

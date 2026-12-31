@@ -316,7 +316,7 @@ describe("o que está oculto (C68)", () => {
 
   it("os dados enviados ao navegador não citam outros estados, ações negadas nem o que falta", () => {
     const enviado = JSON.stringify(montar(daObra, documento({ revisoes: [revisao(1, "PUBLICADO")] })));
-    expect(enviado).not.toMatch(/WIP|COMPARTILHADO|ARQUIVADO|outras|porEstado|enderecoDeEnviar|allowedActions|versoes|pastaAberta|mover|destinos|acesso/);
+    expect(enviado).not.toMatch(/WIP|COMPARTILHADO|ARQUIVADO|outras|porEstado|enderecoDeEnviar|allowedActions|versao|versoes|oQueMudou|soNaAnterior|retomar|pastaAberta|mover|destinos|acesso/);
     expect(montar().enderecoDeEnviar).toBe("/p/p/enviar");
   });
 
@@ -338,6 +338,13 @@ describe("as linhas", () => {
       { rxx: "R02", estado: "WIP" },
       { rxx: "R00", estado: "ARQUIVADO" },
     ]);
+  });
+
+  it("a versão aparece a partir da v2, para quem pode saber dela (F02B)", () => {
+    expect(montar({ linhas: [linha({ versaoInterna: 3 })] }).linhas[0].versao).toBe("v3");
+    for (const versaoInterna of [1, null]) {
+      expect(montar({ linhas: [linha({ versaoInterna })] }).linhas[0]).not.toHaveProperty("versao");
+    }
   });
 
   it("título, nome original e nome de pasta não invertem a direção do texto (C70)", () => {
@@ -424,6 +431,14 @@ describe("o inspetor", () => {
       exibida: { rxx: "R00", vigencia: "SUBSTITUIDA" },
       atual: { rxx: "R01", endereco: "/p/p/documentos?doc=d1" },
     });
+  });
+
+  it("nas revisões, marca a que ele mostra, e cada número leva à página (F02B)", () => {
+    const abertas = (mudancas?: Partial<DocumentosListados>) =>
+      montar(mudancas, documento()).inspetor!.revisoes.map(({ rxx, aberta }) => [rxx, aberta]);
+    expect(abertas()).toEqual([["R01", true], ["R00", false]]);
+    expect(abertas({ lugar: { estado: "PUBLICADO" } })).toEqual([["R01", false], ["R00", true]]);
+    expect(montar({}, documento()).inspetor!.revisoes[1].endereco).toBe("/p/p/documentos/d1?rev=R00");
   });
 
   it("Abrir leva à revisão que ele mostra, e o endereço só a cita quando não é a que a página abriria", () => {

@@ -18,8 +18,9 @@ const abrirPagina = cache((projetoId: string, documentoId: string, consulta: str
     const aberto = await abrirProjeto(sessao, { projetoId, tela: "DOCUMENTOS" });
     const documento = await abrirDocumento(sessao, { projetoId, documentoId });
     const historico = await obterHistorico(sessao, { projetoId, documentoId });
-    const rxx = new URLSearchParams(consulta).get("rev") ?? "";
-    const tela = montarPagina({ projetoId, documento, historico, rxx });
+    const parametros = new URLSearchParams(consulta);
+    const pedido = { rxx: parametros.get("rev") ?? "", versao: parametros.get("versao") ?? "" };
+    const tela = montarPagina({ projetoId, documento, historico, ...pedido });
     if (!tela) throw naoEncontrado();
     return { aberto, tela };
   }),
@@ -32,7 +33,8 @@ const abrir = async ({ params, searchParams }: Propriedades) => {
 
 export async function generateMetadata(propriedades: Propriedades): Promise<Metadata> {
   const { tela } = await abrir(propriedades);
-  return { title: `${tela.codigo} ${tela.rxx} · CDE` };
+  const { codigo, rxx, versaoAnterior } = tela;
+  return { title: `${codigo} ${rxx}${versaoAnterior ? ` ${versaoAnterior.nome}` : ""} · CDE` };
 }
 
 export default async function PaginaDoDocumento(propriedades: Propriedades) {

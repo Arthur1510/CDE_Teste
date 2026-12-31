@@ -200,6 +200,11 @@ it("a outra equipe e quem tem a liberação de WIP não recebem nada da arquivad
   const inexistente = await falha(abrir(outraEquipe, documento.id, { rev: "R77" }));
   expect(inexistente).toMatchObject({ digest: "NEXT_HTTP_ERROR_FALLBACK;404" });
   for (const quem of [outraEquipe, comLiberacao]) expect(await falha(abrir(quem, documento.id, { rev: "R01" }))).toEqual(inexistente);
+  // Também a versão atual: o número dela diria quantas existem.
+  for (const versao of ["1", "2", "3"]) {
+    expect(await falha(abrir(comLiberacao, documento.id, { rev: "R02", versao })), versao).toEqual(inexistente);
+  }
+  expect((await abrir(coordenador, documento.id, { rev: "R02", versao: "1" })).title).toBe("RIA-F003 R02 v1 · CDE");
 });
 
 it("cada papel recebe os estados que pode ver, e quem não é do projeto não recebe nada", async () => {

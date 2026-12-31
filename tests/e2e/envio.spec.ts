@@ -70,9 +70,9 @@ test("solta válidos e inválidos, corrige na tabela, e os prontos seguem sem es
 
   await campoDaLinha(page, "Disciplina", 3).selectOption("ARQ");
   await campoDaLinha(page, "Fase", 4).selectOption({ label: "EX · Executivo" });
-  await expect(situacao(page, 3)).toHaveText(/Pronto$/);
+  await expect(situacao(page, 3)).toHaveText(/ProntoPrimeiro envio$/);
   await expect(linhaDoLote(page, 3)).toContainText(`Vai como ${codigo}-ARQ-EX-PL-F002-R00.pdf`);
-  await expect(situacao(page, 4)).toHaveText(/Pronto$/);
+  await expect(situacao(page, 4)).toHaveText(/ProntoPrimeiro envio$/);
   await page.getByRole("button", { name: "Remover linha 5" }).click();
   await enviarTudo(page, 4);
 
@@ -83,10 +83,10 @@ test("solta válidos e inválidos, corrige na tabela, e os prontos seguem sem es
     page,
     planta,
     arquivo(`${codigo}-ARQ-EX-PL-F002-R00.pdf`),
-    arquivo(`${codigo}-EST-EX-PL-F001-R01.pdf`),
+    arquivo(`${codigo}-EST-EX-PL-F001-R02.pdf`),
   );
   await expect(resumo(page)).toHaveText("2 prontos, 1 com problema");
-  await expect(campoDaLinha(page, "Revisão", 3)).toHaveAccessibleDescription(/“R01” fora da sequência. Use R00/);
+  await expect(campoDaLinha(page, "Revisão", 3)).toHaveAccessibleDescription(/“R02” fora da sequência. Use R00 ou R01/);
   await enviarProntos(page).click();
   await expect(situacao(page, 1)).toContainText("Este arquivo é igual ao que já está na R00 v1.");
   await expect(situacao(page, 2)).toContainText("R00 v2");
@@ -150,7 +150,7 @@ test("nome sem os campos do padrão é preenchido só com o teclado, e a tela le
   await expect(campoDaLinha(page, "Revisão", 1)).toHaveValue("R00");
   await campoDaLinha(page, "Folha", 1).fill("f001");
   await page.keyboard.press("Enter");
-  await expect(situacao(page, 1)).toHaveText(/Pronto$/);
+  await expect(situacao(page, 1)).toHaveText(/ProntoPrimeiro envio$/);
 
   await page.getByRole("button", { name: "Remover linha 1" }).focus();
   await page.keyboard.press("Enter");
@@ -313,7 +313,7 @@ test("sem descrição no nome, o título é digitado; com ela, vem do nome (C63)
   await expect(titulo).toHaveAttribute("placeholder", "Planta F001");
   await titulo.fill("  Planta baixa   do térreo ");
   await titulo.press("Enter");
-  await expect(situacao(page, 1)).toHaveText(/Pronto$/);
+  await expect(situacao(page, 1)).toHaveText(/ProntoPrimeiro envio$/);
 
   const enviado = page.waitForRequest((requisicao) => requisicao.postData()?.includes('"sha256"') ?? false);
   await enviarProntos(page).click();
@@ -372,7 +372,7 @@ test("um lote grande passa de três em três, e uma correção no meio dele não
   await enviarProntos(page).click();
   await expect(situacao(page, 2)).toContainText("R00 v1");
   await campoDaLinha(page, "Disciplina", 1).selectOption("ARQ");
-  await expect(situacao(page, 1)).toHaveText(/Pronto$/);
+  await expect(situacao(page, 1)).toHaveText(/ProntoPrimeiro envio$/);
   await expect(situacao(page, QUANTIDADE + 1)).toHaveText(/Na fila$/);
   await enviarProntos(page).click();
   await expect(resumo(page)).toHaveText(`${QUANTIDADE + 1} enviados`, { timeout: 60_000 });

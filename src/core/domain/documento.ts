@@ -194,9 +194,15 @@ export function problemaDaAnotacao(texto: string): string | null {
   }
 }
 
-/** A que um envio sem título mantém. `revisoes`: todas, não só as visíveis. */
-export const descricaoAnterior = (revisoes: readonly Pick<Revisao, "numero" | "descricao">[]): string | null =>
-  maisNova(revisoes.filter(({ descricao }) => descricao !== null))?.descricao ?? null;
+/**
+ * A que um envio sem título mantém. `revisoes`: todas, não só as visíveis. Depois de uma retomada, a de número maior
+ * está arquivada: o título dela é de um conteúdo que a equipe deixou de lado, e nem todos podem lê-lo.
+ */
+export function descricaoAnterior(revisoes: readonly Pick<Revisao, "numero" | "estado" | "descricao">[]): string | null {
+  const emUso = revisoes.filter(({ estado }) => estado !== "ARQUIVADO");
+  const candidatas = emUso.length > 0 ? emUso : revisoes;
+  return maisNova(candidatas.filter(({ descricao }) => descricao !== null))?.descricao ?? null;
+}
 
 /** `anterior`: a de `descricaoAnterior`. `tipo` é o nome, não o código, e é nulo se o padrão não o tem. */
 export const tituloExibido = (dados: {

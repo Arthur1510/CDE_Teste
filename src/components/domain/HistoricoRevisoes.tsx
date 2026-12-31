@@ -234,7 +234,7 @@ const LinhaDaVersao = ({
 }: { rxx: string; versao: VersaoNoHistorico } & Pick<Acoes, "baixar">) => (
   <li
     aria-current={aberta ? "true" : undefined}
-    className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 rounded-lg py-0.5 pl-2 aria-[current=true]:bg-selected"
+    className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 rounded-lg py-0.5 pl-2 aria-[current=true]:rounded-l-none aria-[current=true]:bg-selected aria-[current=true]:shadow-[inset_3px_0_0_var(--primary)]"
   >
     <Link
       href={endereco}

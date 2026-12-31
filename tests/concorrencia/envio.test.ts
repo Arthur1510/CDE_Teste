@@ -289,6 +289,14 @@ describe("o padrão muda durante a confirmação (C41)", () => {
 it("muitos envios, retomadas e mudanças de padrão juntos terminam sem deadlock", async () => {
   const projetos = [await montar("CARA"), await montar("CARB")];
   const vencidos = new Date(AGORA.getTime() + 20 * 60_000);
+  const comArquivada = await Promise.all(
+    projetos.map(async ({ id, projetista, nomeDe }) => {
+      const { documentoId } = await enviar(projetista, { projetoId: id, nome: nomeDe("F020", "R00.pdf") });
+      await enviar(projetista, { projetoId: id, nome: nomeDe("F020", "R01.pdf") });
+      const [r00] = await banco<{ id: string }[]>`SELECT id FROM cde.revisao WHERE documento_id = ${documentoId} AND numero = 0`;
+      return { projetoId: id, projetista, documentoId, revisaoId: r00.id };
+    }),
+  );
   const prontos = await Promise.all(
     projetos.flatMap((projeto) =>
       [1, 2, 3].flatMap((folha) =>
@@ -306,6 +314,7 @@ it("muitos envios, retomadas e mudanças de padrão juntos terminam sem deadlock
       confirmar(projeto.projetista, envio, indice % 2 ? vencidos : undefined),
       preparar(projeto, projeto.nomeDe(`F01${indice % 10}`, "R00.pdf")),
     ]),
+    ...comArquivada.map(({ projetista, ...alvo }) => retomarRevisao(projetista.em(), alvo)),
     ...projetos.map(({ id, coordenador }) =>
       definirPadrao(coordenador.em(), {
         projetoId: id,
@@ -316,5 +325,7 @@ it("muitos envios, retomadas e mudanças de padrão juntos terminam sem deadlock
   ]);
 
   expect(new Set(desfechos(resultados))).toEqual(new Set(["OK"]));
-  for (const { id } of projetos) expect(await gravados(id)).toHaveLength(6);
+  // Os seis do lote e os dois da folha retomada.
+  for (const { id } of projetos) expect(await gravados(id)).toHaveLength(8);
+  for (const { documentoId } of comArquivada) expect(await revisoesDe(documentoId)).toEqual(["R00 WIP v1", "R01 ARQUIVADO v1"]);
 });

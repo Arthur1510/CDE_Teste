@@ -240,10 +240,22 @@ describe("título exibido (C04)", () => {
 
   it("o anterior é o da revisão mais nova que tem um, em qualquer ordem", () => {
     expect(descricaoAnterior([])).toBeNull();
-    expect(descricaoAnterior([{ numero: 0, descricao: null }])).toBeNull();
-    const revisoes = [{ numero: 0, descricao: "A" }, { numero: 2, descricao: null }, { numero: 1, descricao: "B" }];
+    expect(descricaoAnterior([{ ...rev(0, "WIP"), descricao: null }])).toBeNull();
+    const revisoes = [
+      { ...rev(0, "PUBLICADO"), descricao: "A" },
+      { ...rev(2, "WIP"), descricao: null },
+      { ...rev(1, "COMPARTILHADO"), descricao: "B" },
+    ];
     expect(descricaoAnterior(revisoes)).toBe("B");
     expect(descricaoAnterior(revisoes.toReversed())).toBe("B");
+  });
+
+  it("depois de uma retomada, o da arquivada não passa às outras, mesmo que a retomada não tenha um (F02B)", () => {
+    const arquivada = { ...rev(1, "ARQUIVADO"), descricao: "B" };
+    expect(descricaoAnterior([{ ...rev(0, "WIP"), descricao: "A" }, arquivada])).toBe("A");
+    expect(descricaoAnterior([{ ...rev(0, "WIP"), descricao: null }, arquivada])).toBeNull();
+    // Só arquivadas: não há outra de onde tirá-lo.
+    expect(descricaoAnterior([{ ...rev(0, "ARQUIVADO"), descricao: "A" }, arquivada])).toBe("B");
   });
 });
 

@@ -314,6 +314,27 @@ describe("retomar (C16)", () => {
     expect((await eventos("REVISAO_RETOMADA")).map(({ depois }) => (depois as { motivo: unknown }).motivo)).toEqual([null, null, null]);
   });
 
+  it("um envio sem título mantém o da retomada, e não o da que foi arquivada", async () => {
+    const { documentoId } = await mandar("R00.pdf", { titulo: "Planta antiga" });
+    await mandar("R01.pdf", { titulo: "Planta com escada nova" });
+    await retomar(documentoId, "R00");
+    const arquivosDoLote = ["R00.dwg", "R02.pdf"].map((final) => ({ nome: nomeDe(final), tamanho: 1 }));
+    for (const arquivo of arquivosDoLote) {
+      const [conferida] = await conferirLote(contextoDe(ana), { projetoId: ria.id, arquivos: [arquivo] });
+      expect(conferida.titulo, arquivo.nome).toBe("Planta antiga");
+    }
+    await mandar("R00.dwg");
+    await mandar("R02.pdf");
+    const gravadas = await consultar("SELECT numero, titulo, descricao FROM cde.revisao WHERE documento_id = $1 ORDER BY numero", [
+      documentoId,
+    ]);
+    expect(gravadas).toEqual([
+      { numero: 0, titulo: "Planta antiga", descricao: "Planta antiga" },
+      { numero: 1, titulo: "Planta com escada nova", descricao: "Planta com escada nova" },
+      { numero: 2, titulo: "Planta antiga", descricao: "Planta antiga" },
+    ]);
+  });
+
   it("sem nenhuma em WIP, só a retomada muda", async () => {
     const { documentoId } = await mandar("R00.pdf");
     await mudarEstado(documentoId, 0, "PUBLICADO");
@@ -443,6 +464,23 @@ async function tudoDe(pessoa: Pessoa, documentoId: string) {
 }
 
 describe("arquivadas e versões não dão sinal a quem não as vê (C18)", () => {
+  it("baixar ou abrir um arquivo de arquivada que nunca circulou é o mesmo que um inexistente", async () => {
+    const { arquivoId } = await mandar("R00.pdf");
+    await mandar("R01.pdf");
+    const totalDeBaixados = async () => (await eventos("ARQUIVO_BAIXADO")).length;
+    for (const [quem, pessoa] of Object.entries({ edu, obra, leitor, liberado })) {
+      for (const entregar of [emitirDownload, abrirPrancha]) {
+        for (const pedido of [arquivoId, randomUUID()]) {
+          const resposta = recusa(entregar(contextoDe(pessoa), { projetoId: ria.id, arquivoId: pedido }));
+          expect(await resposta, quem).toEqual(INEXISTENTE);
+        }
+      }
+    }
+    expect(await totalDeBaixados()).toBe(0);
+    await emitirDownload(contextoDe(ana), { projetoId: ria.id, arquivoId });
+    expect(await totalDeBaixados()).toBe(1);
+  });
+
   it("enviar versão, arquivar e retomar não muda nenhuma resposta de outra equipe, obra e leitor", async () => {
     const { documentoId } = await mandar("R00.pdf", { titulo: "Planta pronta" });
     await mudarEstado(documentoId, 0, "PUBLICADO");

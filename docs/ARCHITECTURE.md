@@ -59,7 +59,7 @@ Termos do domínio em português sem acento, como no PRD (`Revisao`, `COMPARTILH
 | `Pasta` | Entidade | Subpasta de um par disciplina + fase, com pasta-mãe opcional do mesmo par. Os níveis gerais não são gravados: estado deriva da revisão; disciplina e fase, do código |
 | `LiberacaoPasta` | Entidade | Disciplina, fase e subpasta (as duas últimas opcionais), equipe **ou** membro, estados a mais (`WIP`, `COMPARTILHADO`), validade opcional e quem liberou. Remover encerra a liberação, sem apagar o registro (ADR-009) |
 | `CodigoDocumento`, `CodigoRevisao` | Value objects | Leitura e montagem do nome; ordem e próximo `RXX` |
-| `Documento` | Raiz de agregado | Reconhecido por projeto, fase e chave da prancha, nunca pelo texto do código. A equipe é a da disciplina, sem cópia; subpasta opcional. Calcula o `RXX` esperado e a chave, a mesma em todas as fases (disciplina, tipo, se houver, folha e campos extras), nunca com a descrição, a empresa ou o centro de custo |
+| `Documento` | Raiz de agregado | Reconhecido por projeto, fase e chave da prancha, nunca pelo texto do código. A equipe é a da disciplina, sem cópia; subpasta opcional. Calcula os `RXX` aceitos e a chave, a mesma em todas as fases (disciplina, tipo, se houver, folha e campos extras), nunca com a descrição, a empresa ou o centro de custo |
 | `Revisao` | Entidade do agregado | Código escrito, versão do padrão, estado, versão atual, quando foi compartilhada, título, arquivos e o texto opcional do que mudou, congelado na submissão |
 | `Arquivo` | Entidade imutável | Formato, tamanho, SHA-256, chave no storage, versão e a anotação opcional do que mudou, só para a equipe autora e a coordenação |
 | `Envio` | Entidade | Reserva de upload: `AGUARDANDO`, `CONFIRMADO`, `RECUSADO` ou `EXPIRADO` |
@@ -94,7 +94,7 @@ Termos do domínio em português sem acento, como no PRD (`Revisao`, `COMPARTILH
 | 7. Auditoria | Evento gravado na mesma transação da ação | Trigger contra `UPDATE`, `DELETE` e `TRUNCATE` |
 | 8. Obra só com o que pode executar | `escopoDeVisibilidade` recebe as fases da obra | Filtro aplicado na própria consulta |
 
-Quem muda o estado de uma revisão trava antes de lê-lo: a linha do `Projeto` em modo exclusivo (retomar, mover), ou a do `Projeto` em modo compartilhado e depois a do `Documento` (`SELECT ... FOR UPDATE`; confirmar envio). Travar só o `Documento` não basta: uma retomada poderia correr junto.
+Quem muda o estado de uma revisão trava antes de lê-lo: a linha do `Projeto` em modo exclusivo (retomar), ou a do `Projeto` em modo compartilhado e depois a do `Documento` (`SELECT ... FOR UPDATE`; confirmar envio). Travar só o `Documento` não basta: uma retomada poderia correr junto.
 
 ---
 

@@ -284,7 +284,7 @@ function OQueMudou({ linha, numero, despachar }: PropriedadesDaCelula) {
   if (!conferida || (oQueMudou === "" && !(aberto && jaExiste(linha)))) return null;
   return (
     <div className="grid gap-1 md:min-w-40">
-      <label htmlFor={`${id}-campo`} className="text-xs text-muted-foreground">
+      <label htmlFor={`${id}-campo`} className="text-xs font-semibold">
         O que mudou<span className="sr-only"> na linha {numero}, opcional</span>
       </label>
       {aberto ? (

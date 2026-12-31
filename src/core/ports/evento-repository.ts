@@ -1,10 +1,15 @@
-import type { EventoAuditavel, EventoDeDocumento } from "@/core/domain/eventos";
+import type { EventoAuditavel, EventoDeDocumento, EventoDeRevisao } from "@/core/domain/eventos";
 
-export type TipoDoHistorico = "ARQUIVO_ENVIADO" | "DOCUMENTO_MOVIDO" | "ARQUIVO_BAIXADO" | "PRANCHA_ABERTA";
+export type TipoDoHistorico =
+  | "ARQUIVO_ENVIADO"
+  | "DOCUMENTO_MOVIDO"
+  | "ARQUIVO_BAIXADO"
+  | "PRANCHA_ABERTA"
+  | EventoDeRevisao["tipo"];
 
-/** Traz a versão interna e as subpastas por `id`: quem exibe retira o que a pessoa não pode ver. */
+/** Traz a versão interna, o que mudou e as subpastas por `id`: quem exibe retira o que a pessoa não pode ver. */
 export type EventoDoHistorico<T extends TipoDoHistorico> = T extends TipoDoHistorico
-  ? Pick<Extract<EventoDeDocumento, { tipo: T }>, "tipo" | "antes" | "depois" | "ocorridoEm"> & {
+  ? Pick<Extract<EventoDeDocumento | EventoDeRevisao, { tipo: T }>, "tipo" | "antes" | "depois" | "ocorridoEm"> & {
       /** O nome de quem fez, também se a pessoa já saiu do projeto. */
       readonly autor: string;
     }

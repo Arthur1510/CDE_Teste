@@ -168,6 +168,14 @@ describe("quem ganha e quem perde acesso (C59)", () => {
     });
   });
 
+  it("a arquivada fica sempre com a equipe e a coordenação: não entra no que a liberação dá ou tira (F02B)", () => {
+    const liberadas = [liberacao({ pastaId: "plantas", estados: ["WIP", "COMPARTILHADO"] })];
+    const daEquipe = { edu: ["WIP"], eva: ["WIP"] };
+    expect(moverDe(null, "plantas", liberadas, ["ARQUIVADO", "WIP"])).toEqual({ ganham: daEquipe, perdem: {} });
+    expect(moverDe("plantas", null, liberadas, ["ARQUIVADO", "WIP"])).toEqual({ ganham: {}, perdem: daEquipe });
+    expect(moverDe(null, "plantas", liberadas, ["ARQUIVADO"])).toEqual(NINGUEM);
+  });
+
   it.each<[string, Partial<LiberacaoPasta>, boolean]>([
     ["vencida neste instante", { validoAte: AGORA }, false],
     ["vencida antes", { validoAte: ANTES }, false],

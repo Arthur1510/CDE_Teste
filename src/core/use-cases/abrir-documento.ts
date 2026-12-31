@@ -1,10 +1,13 @@
 import type { Disciplina } from "@/core/domain/disciplina";
 import {
   arquivosDaVersao,
+  formatosNaAnterior,
+  motivoParaNaoRetomar,
   revisaoExibida,
   vigenciaDaRevisao,
   type Arquivo,
   type EstadoDaRevisao,
+  type FormatoNaAnterior,
   type Revisao,
   type Vigencia,
 } from "@/core/domain/documento";
@@ -12,8 +15,10 @@ import { naoEncontrado } from "@/core/domain/erros";
 import { descreverFase, FASES, type DescricaoDaFase } from "@/core/domain/fase";
 import { codigoDaRevisao } from "@/core/domain/padrao-nomenclatura";
 import {
+  allowedActionsDaRevisao,
   allowedActionsDoDocumento,
   podeVerVersoesInternas,
+  type AcaoDaRevisao,
   type AcaoDoDocumento,
   type AllowedActions,
 } from "@/core/domain/policies";
@@ -27,6 +32,10 @@ export type ArquivoExibido = Pick<Arquivo, "id" | "formato" | "tamanho" | "nomeO
 export interface VersaoInterna {
   readonly numero: number;
   readonly atual: boolean;
+  /** A do primeiro arquivo enviado nela. */
+  readonly criadaEm: Date;
+  /** Os textos dos arquivos enviados nela, sem repetir. Vazia se nenhum trouxe. */
+  readonly oQueMudou: readonly string[];
   /** Também os formatos herdados das anteriores. */
   readonly arquivos: readonly ArquivoExibido[];
 }
@@ -39,6 +48,9 @@ export interface RevisaoAberta extends Pick<Revisao, "id" | "numero" | "estado" 
   readonly arquivos: readonly ArquivoExibido[];
   /** Da mais nova à mais antiga. Nulas para quem não pode saber que existem. */
   readonly versoesInternas: readonly VersaoInterna[] | null;
+  /** Para "DWG: na R00": cada formato que falta nesta e a anterior mais próxima, entre as visíveis, que o tem. */
+  readonly soNaAnterior: readonly (FormatoNaAnterior & { readonly rxx: string })[];
+  readonly allowedActions: AllowedActions<AcaoDaRevisao>;
 }
 
 export interface FaseDaPrancha {
@@ -82,11 +94,40 @@ const mostrarArquivo = ({ id, formato, tamanho, nomeOriginal, criadoEm }: Arquiv
 });
 
 const mostrarVersoes = ({ revisao: { versaoAtual }, arquivos }: RevisaoComVersoes): VersaoInterna[] =>
-  Array.from({ length: versaoAtual }, (_, indice) => versaoAtual - indice).map((numero) => ({
-    numero,
-    atual: numero === versaoAtual,
-    arquivos: arquivosDaVersao(arquivos, numero).map(mostrarArquivo),
-  }));
+  Array.from({ length: versaoAtual }, (_, indice) => versaoAtual - indice).map((numero) => {
+    const enviados = arquivos.filter(({ versaoInterna }) => versaoInterna === numero);
+    return {
+      numero,
+      atual: numero === versaoAtual,
+      criadaEm: new Date(Math.min(...enviados.map(({ criadoEm }) => criadoEm.getTime()))),
+      oQueMudou: [...new Set(enviados.flatMap(({ oQueMudou }) => oQueMudou ?? []))],
+      arquivos: arquivosDaVersao(arquivos, numero).map(mostrarArquivo),
+    };
+  });
+
+export interface VersaoAberta {
+  readonly revisao: RevisaoAberta;
+  /** Nula para quem não pode saber que existem. */
+  readonly versao: VersaoInterna | null;
+  /** Os da versão. */
+  readonly arquivos: readonly ArquivoExibido[];
+}
+
+/**
+ * A pedida na URL, como `R02` e o número da versão. Sem a revisão, a que o documento exibe; sem a versão, a atual. Nula
+ * se não existe para esta pessoa: quem não pode ver as versões recebe o mesmo por qualquer número.
+ */
+export function abrirVersao(
+  { revisoes, numeroExibido }: Pick<DocumentoDaPessoa, "revisoes" | "numeroExibido">,
+  { rxx, versao: pedida }: { readonly rxx?: string; readonly versao?: number },
+): VersaoAberta | null {
+  const revisao = revisoes.find((uma) => (rxx ? uma.rxx === rxx : uma.numero === numeroExibido));
+  if (!revisao) return null;
+  const versao =
+    revisao.versoesInternas?.find(({ numero, atual }) => (pedida === undefined ? atual : numero === pedida)) ?? null;
+  if (pedida !== undefined && !versao) return null;
+  return { revisao, versao, arquivos: versao?.arquivos ?? revisao.arquivos };
+}
 
 const mostrarFases = (
   { estrutura }: DocumentosAcessados,
@@ -126,6 +167,8 @@ export const abrirDocumento = (
     const comVersoes = podeVerVersoesInternas(acesso, disciplina)
       ? await documentos.versoesInternas(escopo, documento.id)
       : null;
+    // Quem pode retomar vê todas as revisões. Aos demais a política já nega, sem depender destas.
+    const circuladas = comVersoes?.map(({ revisao }) => revisao) ?? [];
     const equipes = await projetos.equipes(projeto.id);
     return {
       documentoId: documento.id,
@@ -147,6 +190,12 @@ export const abrirDocumento = (
           vigencia: vigenciaDaRevisao(revisao, revisoes),
           arquivos: revisao.arquivos.map(mostrarArquivo),
           versoesInternas: versoes ? mostrarVersoes(versoes) : null,
+          soNaAnterior: formatosNaAnterior(revisao, revisoes).map(({ formato, numero }) => ({
+            formato,
+            numero,
+            rxx: codigoDaRevisao(numero),
+          })),
+          allowedActions: allowedActionsDaRevisao(acesso, disciplina, motivoParaNaoRetomar(revisao, circuladas)),
         };
       }),
       // Só com arquivadas visíveis, nenhuma representa o documento na lista, mas ele ainda pode ser aberto.

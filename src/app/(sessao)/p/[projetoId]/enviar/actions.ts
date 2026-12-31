@@ -20,6 +20,7 @@ const arquivo = z.object({
     .refine((correcoes) => Object.keys(correcoes).length <= CAMPOS_POR_ARQUIVO)
     .optional(),
   titulo: texto.optional(),
+  oQueMudou: texto.optional(),
 });
 
 /** Só lê: nada é gravado antes de `iniciarEnvio`. */

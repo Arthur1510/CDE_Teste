@@ -99,6 +99,7 @@ describe("a linha da lista", () => {
       vigencia: "VIGENTE",
       formatos: ["PDF"],
       criadaEm: AGORA,
+      versaoInterna: null,
       wipMaisNovo: null,
       outrosEstados: [{ numero: 0, rxx: "R00", estado: "PUBLICADO" }],
       allowedActions: { enviarRevisao: NEGADAS, mover: NEGADAS },
@@ -108,6 +109,7 @@ describe("a linha da lista", () => {
     expect((await listar(ana)).linhas).toEqual([
       {
         ...doProjetista,
+        versaoInterna: 1,
         wipMaisNovo: "R02",
         outrosEstados: [{ numero: 2, rxx: "R02", estado: "WIP" }, ...doProjetista.outrosEstados],
         allowedActions: { enviarRevisao: permitida, mover: permitida },
@@ -169,8 +171,9 @@ describe("a linha da lista", () => {
       { rxx: "R04", vigencia: null, wipMaisNovo: null, outros: [compartilhada, publicada, arquivada] },
     ]);
     expect(await linhaEm(edu, "PUBLICADO")).toEqual([
-      { rxx: "R02", vigencia: "SUBSTITUIDA", wipMaisNovo: null, outros: [compartilhada, arquivada] },
+      { rxx: "R02", vigencia: "SUBSTITUIDA", wipMaisNovo: null, outros: [compartilhada] },
     ]);
+    expect(await linhaEm(edu, "ARQUIVADO")).toEqual([]);
     expect(await linhaEm(obra, "PUBLICADO")).toEqual([{ rxx: "R02", vigencia: "VIGENTE", wipMaisNovo: null, outros: [] }]);
     expect(await linhaEm(edu, "WIP")).toEqual([]);
   });
@@ -352,6 +355,8 @@ describe("a página do documento", () => {
       return { id, formato, tamanho, nomeOriginal, criadoEm };
     };
     expect(aberto.numeroExibido).toBe(0);
+    const semRetomar = { retomar: NEGADAS };
+    const semTexto = { criadaEm: AGORA, oQueMudou: [] };
     expect(aberto.revisoes).toEqual([
       {
         id: revisoes[1].id,
@@ -364,9 +369,11 @@ describe("a página do documento", () => {
         vigencia: null,
         arquivos: [mostrar(3), mostrar(2)],
         versoesInternas: [
-          { numero: 2, atual: true, arquivos: [mostrar(3), mostrar(2)] },
-          { numero: 1, atual: false, arquivos: [mostrar(1), mostrar(2)] },
+          { numero: 2, atual: true, ...semTexto, arquivos: [mostrar(3), mostrar(2)] },
+          { numero: 1, atual: false, ...semTexto, arquivos: [mostrar(1), mostrar(2)] },
         ],
+        soNaAnterior: [],
+        allowedActions: semRetomar,
       },
       expect.objectContaining({ rxx: "R00", vigencia: "VIGENTE", versoesInternas: [expect.objectContaining({ numero: 1 })] }),
     ]);
@@ -407,9 +414,13 @@ describe("a página do documento", () => {
     expect((await abrir(leitor, documento.id)).fases[3].documento?.documentoId).toBe(anterior.documento.id);
   });
 
-  it("só com arquivadas visíveis, o documento abre na mais nova delas", async () => {
-    const { documento } = await gravar({ chavePrancha: "F001", revisoes: [{ estado: "ARQUIVADO" }, { estado: "ARQUIVADO" }, { estado: "WIP" }] });
-    expect(await abrir(edu, documento.id)).toMatchObject({ numeroExibido: 1, revisoes: [{ rxx: "R01" }, { rxx: "R00" }] });
+  it("só com arquivadas, o documento abre na mais nova delas, e só para a equipe e a coordenação (F02B, C06)", async () => {
+    const { documento } = await gravar({ chavePrancha: "F001", revisoes: [{ estado: "ARQUIVADO" }, { estado: "ARQUIVADO" }] });
+    for (const pessoa of [ana, ria.coordenador]) {
+      expect(await abrir(pessoa, documento.id)).toMatchObject({ numeroExibido: 1, revisoes: [{ rxx: "R01" }, { rxx: "R00" }] });
+    }
+    await liberar({ estados: ["WIP", "COMPARTILHADO"] });
+    for (const pessoa of [edu, obra, leitor]) expect(await codigoDoErro(abrir(pessoa, documento.id))).toBe("NAO_ENCONTRADO");
   });
 });
 
@@ -430,6 +441,7 @@ describe("o histórico (C57)", () => {
       rxx: "R00",
       formato,
       versaoInterna,
+      oQueMudou: null,
     });
     const daEquipe = { eventos: [envio(2, "PDF", 2), envio(1, "DWG", 1), envio(0, "PDF", 1)], acessos: null };
     const deFora = { eventos: [envio(2, "PDF", null), envio(1, "DWG", null)], acessos: null };
@@ -437,7 +449,7 @@ describe("o histórico (C57)", () => {
     expect(await historico(ria.coordenador, documentoId)).toEqual({ ...daEquipe, acessos: { total: 0, recentes: [] } });
     expect(await historico(edu, documentoId)).toEqual(deFora);
 
-    await consultar("UPDATE cde.revisao SET estado = 'PUBLICADO'");
+    await consultar("UPDATE cde.revisao SET estado = 'PUBLICADO', compartilhada_em = criada_em");
     expect(await historico(edu, documentoId)).toEqual(deFora);
     expect(await historico(leitor, documentoId)).toEqual(deFora);
     await enviar(ana, { projetoId: ria.id, nome: NOME.replace("R00", "R01"), agora: diasDepois(3) });
@@ -482,8 +494,8 @@ describe("o histórico (C57)", () => {
       eventos.registrar([3, 6].map((dia) => documentoMovido(documento, documento, { usuarioId: ana.usuario.id, agora: diasDepois(dia) }))),
     );
     const quando = async (pessoa: Pessoa) => (await historico(pessoa, documento.id)).eventos.map((evento) => evento.quando);
-    expect(await quando(leitor)).toEqual([diasDepois(6)]);
-    expect(await quando(edu)).toEqual([diasDepois(6), diasDepois(3)]);
+    for (const pessoa of [leitor, edu]) expect(await quando(pessoa)).toEqual([diasDepois(6)]);
+    for (const pessoa of [ana, ria.coordenador]) expect(await quando(pessoa)).toEqual([diasDepois(6), diasDepois(3)]);
   });
 
   it("os acessos vêm limitados aos mais recentes, com o total, sem esconder os envios", async () => {

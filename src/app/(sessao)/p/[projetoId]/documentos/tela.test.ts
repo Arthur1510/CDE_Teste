@@ -65,6 +65,7 @@ const linha = (mudancas: Partial<LinhaDeDocumento> = {}): LinhaDeDocumento => ({
   numero: 1,
   rxx: "R01",
   estado: "PUBLICADO",
+  versaoInterna: 1,
   vigencia: "VIGENTE",
   formatos: ["PDF", "DWG"],
   criadaEm: CRIADA_EM,
@@ -108,6 +109,8 @@ const revisao = (numero: number, estado: EstadoDaRevisao, mudancas: Partial<Revi
   vigencia: "VIGENTE",
   arquivos: [{ id: `a${numero}`, formato: "PDF", tamanho: 2048, nomeOriginal: "planta.pdf", criadoEm: CRIADA_EM }],
   versoesInternas: null,
+  soNaAnterior: [],
+  allowedActions: { retomar: NEGADA },
   ...mudancas,
 });
 const documento = (mudancas: Partial<DocumentoDaPessoa> = {}): DocumentoDaPessoa => ({

@@ -154,6 +154,6 @@ describe("migração de um banco da F01 com projetos (C25)", () => {
   it("também se aplica a um banco sem projetos, e repetir não muda nada", async () => {
     await migrate(drizzle(pglite), MIGRACOES);
     await migrate(drizzle(pglite), MIGRACOES);
-    expect(await linhas("SELECT count(*)::int AS total FROM drizzle.__drizzle_migrations")).toEqual([{ total: 8 }]);
+    expect(await linhas("SELECT count(*)::int AS total FROM drizzle.__drizzle_migrations")).toEqual([{ total: 9 }]);
   });
 });

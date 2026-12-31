@@ -37,7 +37,7 @@ Com uma revisão em `WIP`, quem envia escolhe: ajuste pequeno, com o mesmo selo,
 - **Só a `WIP` é arquivada.** A compartilhada e a publicada seguem valendo até a F03 trocá-las.
 - **Quando abre versão:** se aquele formato já foi enviado **na versão atual**. Um formato apenas herdado é trocado nela. Assim, o PDF e o DWG alterados, enviados juntos, formam uma só v2; hoje viram v2 e v3.
 - **Herança:** uma versão nova herda da anterior os formatos que não recebeu. Uma revisão nova não herda nada; a página indica "DWG: na R00" a quem pode ver a `R00`.
-- Arquivo idêntico (mesmo SHA-256) ao do mesmo formato na versão atual da `WIP`, ou na revisão mais nova, é recusado e diz onde está.
+- Arquivo idêntico (mesmo SHA-256) ao do mesmo formato na versão atual da revisão que o recebe é recusado e diz onde está. Em uma revisão nova é aceito: ela não herda nada, e o formato que não mudou precisa ir junto (ajuste de 2026-12-30).
 - No lote, os arquivos de um documento são todos da mesma revisão; se houver duas, as linhas são marcadas.
 - Se a situação mudar entre a conferência e a confirmação, vale o RXX escolhido, conferido de novo. Se ele não for mais aceito, nada é gravado, e a linha pede nova escolha.
 

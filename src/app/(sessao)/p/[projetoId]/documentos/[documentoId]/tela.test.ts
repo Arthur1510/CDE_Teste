@@ -27,6 +27,8 @@ const revisao = (numero: number, estado: EstadoDaRevisao, mudancas: Partial<Revi
   vigencia: null,
   arquivos: [arquivo(`a${numero}`)],
   versoesInternas: null,
+  soNaAnterior: [],
+  allowedActions: { retomar: NEGADA },
   ...mudancas,
 });
 const naFase = (fase: Fase, mudancas: Partial<FaseDaPrancha> = {}): FaseDaPrancha => ({
@@ -99,7 +101,13 @@ describe("a revisão aberta", () => {
 });
 
 describe("as versões internas", () => {
-  const versao = (numero: number, atual: boolean, ...arquivos: RevisaoAberta["arquivos"]) => ({ numero, atual, arquivos });
+  const versao = (numero: number, atual: boolean, ...arquivos: RevisaoAberta["arquivos"]) => ({
+    numero,
+    atual,
+    criadaEm: EM(12),
+    oQueMudou: [],
+    arquivos,
+  });
 
   it("com mais de uma, as anteriores aparecem com a data em que nasceram", () => {
     const duas = [versao(2, true, arquivo("v2", "PDF", 14)), versao(1, false, arquivo("v1", "PDF", 12), arquivo("dwg", "DWG", 13))];
@@ -117,7 +125,7 @@ describe("as versões internas", () => {
 
 describe("o histórico", () => {
   const comum = { quem: "Paula", quando: EM(10) };
-  const envio = { ...comum, tipo: "ARQUIVO_ENVIADO", rxx: "R01", formato: "PDF" } as const;
+  const envio = { ...comum, tipo: "ARQUIVO_ENVIADO", rxx: "R01", formato: "PDF", oQueMudou: null } as const;
   const mudanca = (de: string | null, para: string | null) => ({ ...comum, tipo: "DOCUMENTO_MOVIDO", de, para }) as const;
   const abertura: AcessoAoArquivo = { ...comum, tipo: "PRANCHA_ABERTA", rxx: "R01", formato: "PDF", versaoInterna: 1 };
 
@@ -126,6 +134,20 @@ describe("o histórico", () => {
     expect(montar("", {}, { eventos })!.eventos).toMatchObject([
       { oQue: "enviou o PDF da", versao: "R01 v2" },
       { oQue: "enviou o PDF da", versao: "R01" },
+    ]);
+  });
+
+  it("uma revisão nova diz a que arquivou, e uma retomada, a que voltou (F02B)", () => {
+    const troca = { ...comum, tipo: "REVISAO_RETOMADA", rxx: "R00", motivo: null } as const;
+    const eventos = [
+      { ...troca, arquivada: "R01" },
+      { ...troca, arquivada: null },
+      { ...comum, tipo: "REVISAO_ARQUIVADA", rxx: "R00", substituidaPor: "R01" } as const,
+    ];
+    expect(montar("", {}, { eventos })!.eventos).toMatchObject([
+      { oQue: "arquivou a R01 e retomou a", versao: "R00" },
+      { oQue: "retomou a", versao: "R00" },
+      { oQue: "enviou a R01 e arquivou a", versao: "R00" },
     ]);
   });
 

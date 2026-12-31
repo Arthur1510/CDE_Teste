@@ -4,12 +4,13 @@ import { ErroDeDominio } from "@/core/domain/erros";
 import { PADRAO_INICIAL } from "@/core/domain/padrao-nomenclatura";
 import { definirPadrao } from "@/core/use-cases/definir-padrao";
 import { iniciarEnvio } from "@/core/use-cases/iniciar-envio";
+import { retomarRevisao } from "@/core/use-cases/retomar-revisao";
 import { AGORA, type MontagemDeProjeto, type Pessoa } from "../apoio/cenario";
 import { arquivoCom, LIMITES, usarArmazenamento } from "../apoio/envio";
 import { usarServidorDeTeste } from "./apoio/servidor";
 
 const { banco, unitOfWork, cenario, disputar, disputarProjeto } = usarServidorDeTeste();
-const { contextoDe, transferido, confirmar, enviar } = usarArmazenamento();
+const { aberto, contextoDe, transferido, confirmar, enviar } = usarArmazenamento();
 
 /** "OK" ou o motivo da recusa; qualquer outro erro, como um deadlock, aparece inteiro. */
 const desfechos = (resultados: PromiseSettledResult<unknown>[]) =>
@@ -40,11 +41,16 @@ async function gravados(projetoId: string) {
     WHERE d.projeto_id = ${projetoId} ORDER BY r.numero, a.versao_interna, a.formato`;
   return linhas.map((linha) => ({ ...linha }));
 }
-const totalDeEventos = async (projetoId: string) =>
+const totalDeEventos = async (projetoId: string, tipo = "ARQUIVO_ENVIADO") =>
   (
     await banco<{ total: number }[]>`
-      SELECT count(*)::int AS total FROM cde.evento WHERE projeto_id = ${projetoId} AND tipo = 'ARQUIVO_ENVIADO'`
+      SELECT count(*)::int AS total FROM cde.evento WHERE projeto_id = ${projetoId} AND tipo = ${tipo}`
   )[0].total;
+/** Como `R01 WIP v2`. */
+const revisoesDe = async (documentoId: string) =>
+  (
+    await banco`SELECT numero, estado, versao_atual AS versao FROM cde.revisao WHERE documento_id = ${documentoId} ORDER BY numero`
+  ).map(({ numero, estado, versao }) => `R0${numero} ${estado} v${versao}`);
 const espacoEmUso = () => unitOfWork.run(({ documentos }) => documentos.semEscopo.espacoEmUso(AGORA));
 
 describe("duas confirmações ao mesmo tempo", () => {
@@ -77,7 +83,7 @@ describe("duas confirmações ao mesmo tempo", () => {
     const projeto = await montar("DUAS");
     const { projetista } = projeto;
     const { documentoId } = await enviar(projetista, { projetoId: projeto.id, nome: projeto.nomeDe("F001", "R00.pdf") });
-    await banco`UPDATE cde.revisao SET estado = 'COMPARTILHADO' WHERE documento_id = ${documentoId}`;
+    await banco`UPDATE cde.revisao SET estado = 'COMPARTILHADO', compartilhada_em = criada_em WHERE documento_id = ${documentoId}`;
     const nome = projeto.nomeDe("F001", "R01.pdf");
     const envios = [await preparar(projeto, nome), await preparar(projeto, nome)];
 
@@ -108,6 +114,109 @@ describe("duas confirmações ao mesmo tempo", () => {
     expect(segunda).toEqual(primeira);
     expect(await gravados(projeto.id)).toHaveLength(1);
     expect(await totalDeEventos(projeto.id)).toBe(1);
+  });
+});
+
+describe("uma revisão nova e outra confirmação ao mesmo tempo (F02B)", () => {
+  /** Com a `R00` em `WIP`, em PDF. */
+  const comR00 = async (codigo: string) => {
+    const projeto = await montar(codigo);
+    const { documentoId } = await enviar(projeto.projetista, { projetoId: projeto.id, nome: projeto.nomeDe("F001", "R00.pdf") });
+    const juntas = (envios: { envioId: string }[]) =>
+      disputar(
+        (transacao) => transacao`SELECT id FROM cde.documento WHERE id = ${documentoId} FOR UPDATE`,
+        envios.map((envio) => () => confirmar(projeto.projetista, envio)),
+      );
+    return { projeto, documentoId, juntas, preparar: (final: string) => preparar(projeto, projeto.nomeDe("F001", final)) };
+  };
+
+  it("PDF e DWG da mesma R01: uma revisão com os dois na v1, e a R00 é arquivada uma vez (C13)", async () => {
+    const { projeto, documentoId, juntas, preparar: daF001 } = await comR00("REVA");
+    const resultados = await juntas([await daF001("R01.pdf"), await daF001("R01.dwg")]);
+    expect(desfechos(resultados)).toEqual(["OK", "OK"]);
+    expect(await revisoesDe(documentoId)).toEqual(["R00 ARQUIVADO v1", "R01 WIP v1"]);
+    expect(await gravados(projeto.id)).toMatchObject([
+      { numero: 0, versao: 1, formato: "PDF" },
+      { numero: 1, versao: 1, formato: "DWG" },
+      { numero: 1, versao: 1, formato: "PDF" },
+    ]);
+    expect(await totalDeEventos(projeto.id, "REVISAO_ARQUIVADA")).toBe(1);
+  });
+
+  it("R00 antes da R01: entra como a v2, que é arquivada junto (C14)", async () => {
+    const { projeto, documentoId, juntas, preparar: daF001 } = await comR00("REVB");
+    const resultados = await juntas([await daF001("R00.pdf"), await daF001("R01.pdf")]);
+    expect(desfechos(resultados)).toEqual(["OK", "OK"]);
+    expect(await revisoesDe(documentoId)).toEqual(["R00 ARQUIVADO v2", "R01 WIP v1"]);
+    expect(await gravados(projeto.id)).toHaveLength(3);
+    expect(await totalDeEventos(projeto.id, "REVISAO_ARQUIVADA")).toBe(1);
+  });
+
+  it("R00 depois da R01: é recusada com o motivo, e nada dela fica gravado (C14)", async () => {
+    const { projeto, documentoId, juntas, preparar: daF001 } = await comR00("REVC");
+    const daR00 = await daF001("R00.pdf");
+    const resultados = await juntas([await daF001("R01.pdf"), daR00]);
+    expect(desfechos(resultados)).toEqual(["OK", expect.stringMatching(/^CONFLITO: .*Use R01 ou R02/)]);
+    expect(await revisoesDe(documentoId)).toEqual(["R00 ARQUIVADO v1", "R01 WIP v1"]);
+    expect(await gravados(projeto.id)).toHaveLength(2);
+    expect(await totalDeEventos(projeto.id)).toBe(2);
+    expect(await banco`SELECT situacao, arquivo_id FROM cde.envio WHERE id = ${daR00.envioId}`).toEqual([
+      { situacao: "RECUSADO", arquivo_id: null },
+    ]);
+    expect(await aberto().emDisco.ler(`projetos/${projeto.id}/${daR00.envioId}`)).toBeNull();
+  });
+});
+
+describe("retomar uma revisão ao mesmo tempo que outra mudança (F02B, C15)", () => {
+  /** Com a `R00` e a `R01` arquivadas e a `R02` em `WIP`. */
+  const comArquivadas = async (codigo: string) => {
+    const projeto = await montar(codigo);
+    const nome = (final: string) => projeto.nomeDe("F001", final);
+    let documentoId = "";
+    for (const final of ["R00.pdf", "R01.pdf", "R02.pdf"]) {
+      ({ documentoId } = await enviar(projeto.projetista, { projetoId: projeto.id, nome: nome(final) }));
+    }
+    const ids = await banco<{ id: string }[]>`SELECT id FROM cde.revisao WHERE documento_id = ${documentoId} ORDER BY numero`;
+    const retomar = (numero: number) => () =>
+      retomarRevisao(projeto.projetista.em(), { projetoId: projeto.id, documentoId, revisaoId: ids[numero].id });
+    const confirmarEste = async (final: string) => {
+      const envio = await preparar(projeto, nome(final));
+      return () => confirmar(projeto.projetista, envio);
+    };
+    return { projeto, documentoId, retomar, confirmarEste };
+  };
+
+  it("retomada antes do envio: a revisão nova arquiva a retomada", async () => {
+    const { projeto, documentoId, retomar, confirmarEste } = await comArquivadas("RETA");
+    const resultados = await disputarProjeto(projeto.id, [retomar(0), await confirmarEste("R03.pdf")]);
+    expect(desfechos(resultados)).toEqual(["OK", "OK"]);
+    expect(await revisoesDe(documentoId)).toEqual(["R00 ARQUIVADO v1", "R01 ARQUIVADO v1", "R02 ARQUIVADO v1", "R03 WIP v1"]);
+  });
+
+  it("envio antes da retomada: a revisão nova é a que vai para Arquivado", async () => {
+    const { projeto, documentoId, retomar, confirmarEste } = await comArquivadas("RETB");
+    const resultados = await disputarProjeto(projeto.id, [await confirmarEste("R03.pdf"), retomar(0)]);
+    expect(desfechos(resultados)).toEqual(["OK", "OK"]);
+    expect(await revisoesDe(documentoId)).toEqual(["R00 WIP v1", "R01 ARQUIVADO v1", "R02 ARQUIVADO v1", "R03 ARQUIVADO v1"]);
+  });
+
+  it("um envio para a revisão que a retomada acabou de tirar do WIP é recusado", async () => {
+    const { projeto, documentoId, retomar, confirmarEste } = await comArquivadas("RETC");
+    const resultados = await disputarProjeto(projeto.id, [retomar(0), await confirmarEste("R02.pdf")]);
+    expect(desfechos(resultados)).toEqual(["OK", expect.stringMatching(/^CONFLITO: .*Use R00 ou R03/)]);
+    expect(await revisoesDe(documentoId)).toEqual(["R00 WIP v1", "R01 ARQUIVADO v1", "R02 ARQUIVADO v1"]);
+  });
+
+  it("duas retomadas diferentes: vale a segunda; da mesma, a segunda é recusada", async () => {
+    const { projeto, documentoId, retomar } = await comArquivadas("RETD");
+    expect(desfechos(await disputarProjeto(projeto.id, [retomar(0), retomar(1)]))).toEqual(["OK", "OK"]);
+    expect(await revisoesDe(documentoId)).toEqual(["R00 ARQUIVADO v1", "R01 WIP v1", "R02 ARQUIVADO v1"]);
+    expect(desfechos(await disputarProjeto(projeto.id, [retomar(0), retomar(0)]))).toEqual([
+      "OK",
+      expect.stringMatching(/^CONFLITO: .*não está em Arquivado/),
+    ]);
+    expect(await revisoesDe(documentoId)).toEqual(["R00 WIP v1", "R01 ARQUIVADO v1", "R02 ARQUIVADO v1"]);
+    expect(await totalDeEventos(projeto.id, "REVISAO_RETOMADA")).toBe(3);
   });
 });
 

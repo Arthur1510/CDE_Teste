@@ -1,6 +1,6 @@
 import type { Convite, SituacaoGravada } from "./convite";
 import type { Disciplina } from "./disciplina";
-import type { Arquivo, Documento, Revisao } from "./documento";
+import type { Arquivo, Documento, Revisao, TrocaDaRetomada } from "./documento";
 import type { Equipe } from "./equipe";
 import type { EstruturaPastas } from "./estrutura-pastas";
 import type { Fase } from "./fase";
@@ -82,7 +82,10 @@ type DadosDoArquivo = Pick<Arquivo, "revisaoId" | "versaoInterna" | "formato"> &
   Pick<Revisao, "codigo" | "numero"> & { readonly arquivoId: string };
 type DadosDoEnvio = DadosDoArquivo &
   Pick<Arquivo, "tamanho" | "sha256" | "nomeOriginal"> &
-  Pick<Revisao, "titulo" | "versaoDoPadrao">;
+  Pick<Revisao, "titulo" | "versaoDoPadrao"> & {
+    /** Só para quem `podeVerVersoesInternas`. Ausente se nada foi informado. */
+    readonly oQueMudou?: string;
+  };
 type LugarDoDocumento = Pick<Documento, "pastaId">;
 type DadosDaPasta = Pick<Pasta, "disciplinaId" | "fase" | "maeId" | "nome">;
 type DadosDaPastaExcluida = DadosDaPasta & {
@@ -109,8 +112,24 @@ export type EventoDeDocumento =
   | Fato<"ACESSO_REMOVIDO", "LIBERACAO_PASTA", DadosDaLiberacao, null>
   | Fato<"FORMATOS_DEFINIDOS", "PROJETO", DadosDosFormatos, DadosDosFormatos>;
 
+type DadosDaRevisao = Pick<Revisao, "codigo" | "numero"> & { readonly revisaoId: string };
+
+/** Os da F02B. Só para quem `podeVerVersoesInternas`. */
+export type EventoDeRevisao =
+  | Fato<"REVISAO_ARQUIVADA", "DOCUMENTO", null, DadosDaRevisao & { readonly substituidaPor: DadosDaRevisao }>
+  | Fato<
+      "REVISAO_RETOMADA",
+      "DOCUMENTO",
+      null,
+      DadosDaRevisao & {
+        /** A que estava em `WIP`. */
+        readonly arquivada: DadosDaRevisao | null;
+        readonly motivo: string | null;
+      }
+    >;
+
 /** Tudo o que a auditoria recebe. */
-export type EventoAuditavel = EventoDeDominio | EventoDeConfiguracao | EventoDeDocumento;
+export type EventoAuditavel = EventoDeDominio | EventoDeConfiguracao | EventoDeDocumento | EventoDeRevisao;
 
 export interface Autoria {
   readonly usuarioId: string;
@@ -347,7 +366,33 @@ export const arquivoEnviado = (enviado: ArquivoDoDocumento, por: Autoria): Event
     tamanho: enviado.arquivo.tamanho,
     sha256: enviado.arquivo.sha256,
     nomeOriginal: enviado.arquivo.nomeOriginal,
+    ...(enviado.arquivo.oQueMudou !== null && { oQueMudou: enviado.arquivo.oQueMudou }),
   },
+});
+
+const dadosDaRevisao = ({ id, codigo, numero }: Revisao): DadosDaRevisao => ({ revisaoId: id, codigo, numero });
+
+/** À parte do envio que a causou, para que o histórico possa omitir uma coisa sem a outra. */
+export const revisaoArquivada = (
+  documento: Documento,
+  { arquivada, nova }: { readonly arquivada: Revisao; readonly nova: Revisao },
+  por: Autoria,
+): EventoDeRevisao => ({
+  tipo: "REVISAO_ARQUIVADA",
+  ...noProjeto("DOCUMENTO", documento, por),
+  antes: null,
+  depois: { ...dadosDaRevisao(arquivada), substituidaPor: dadosDaRevisao(nova) },
+});
+
+export const revisaoRetomada = (
+  documento: Documento,
+  { retomada, arquivada, motivo }: TrocaDaRetomada & { readonly motivo: string | null },
+  por: Autoria,
+): EventoDeRevisao => ({
+  tipo: "REVISAO_RETOMADA",
+  ...noProjeto("DOCUMENTO", documento, por),
+  antes: null,
+  depois: { ...dadosDaRevisao(retomada), arquivada: arquivada && dadosDaRevisao(arquivada), motivo },
 });
 
 export const arquivoBaixado = (baixado: ArquivoDoDocumento, por: Autoria): EventoDeDocumento => ({

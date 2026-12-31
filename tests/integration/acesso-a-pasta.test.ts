@@ -539,7 +539,7 @@ describe("o que é recusado", () => {
 
 describe("consultar", () => {
   const TUDO = ["WIP", "COMPARTILHADO", "PUBLICADO", "ARQUIVADO"];
-  const SEM_WIP = ["COMPARTILHADO", "PUBLICADO", "ARQUIVADO"];
+  const SEM_WIP_NEM_ARQUIVADO = ["COMPARTILHADO", "PUBLICADO"];
 
   it("devolve exatamente o que a tela mostra, com a origem das herdadas e sem dado interno", async () => {
     const naPasta = await liberar({ ...emPlantas(), ultimoDia: "2027-01-15" });
@@ -570,7 +570,7 @@ describe("consultar", () => {
     const peloPapel = [
       { quem: "COORDENACAO", equipe: null, estados: TUDO, soNasFases: null },
       { quem: "EQUIPE", equipe: "Arquitetura", estados: TUDO, soNasFases: null },
-      { quem: "OUTRAS_EQUIPES", equipe: null, estados: SEM_WIP, soNasFases: null },
+      { quem: "OUTRAS_EQUIPES", equipe: null, estados: SEM_WIP_NEM_ARQUIVADO, soNasFases: null },
       { quem: "LEITORES", equipe: null, estados: ["PUBLICADO"], soNasFases: null },
     ];
     const daObra = { quem: "OBRA", equipe: null, estados: ["PUBLICADO"], soNasFases: null };

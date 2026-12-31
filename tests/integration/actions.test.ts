@@ -68,6 +68,9 @@ interface Alvo {
   /** As duas do mesmo par do documento, e vazias. */
   readonly pastaId: string;
   readonly outraPastaId: string;
+  /** De um documento dessa disciplina: a arquivada que pode voltar. */
+  readonly revisaoId: string;
+  readonly documentoDaRevisaoId: string;
   /** Da equipe da disciplina, em aberto, em `outraPastaId`. */
   readonly liberacaoId: string;
 }
@@ -75,8 +78,8 @@ interface Alvo {
 const CONFIGURACOES = "app/(sessao)/p/[projetoId]/configuracoes/actions.ts";
 
 /**
- * Todas as demais, menos as de envio, de documentos, de subpastas e de acesso: uma entrada válida para o projeto
- * recebido. Toda action nova precisa entrar em uma das sete listas, ou o teste falha. Na ordem em que podem ser executadas
+ * Todas as demais, menos as de envio, de documentos, de revisões, de subpastas e de acesso: uma entrada válida para o projeto
+ * recebido. Toda action nova precisa entrar em uma das oito listas, ou o teste falha. Na ordem em que podem ser executadas
  * uma depois da outra.
  */
 const DE_PROJETO: Record<string, (alvo: Alvo) => unknown> = {
@@ -159,6 +162,16 @@ const DE_DOCUMENTOS: Record<string, (alvo: Alvo) => unknown> = {
   [`${DOCUMENTOS}#abrirPrancha`]: ({ id, arquivoId }) => ({ projetoId: id, arquivoId }),
 };
 
+/** Só dos projetistas da equipe da disciplina, e não da coordenação. */
+const DE_REVISOES: Record<string, (alvo: Alvo) => unknown> = {
+  [`${DOCUMENTOS}#retomarRevisao`]: ({ id, documentoDaRevisaoId, revisaoId }) => ({
+    projetoId: id,
+    documentoId: documentoDaRevisaoId,
+    revisaoId,
+    motivo: "A R01 saiu sem a escada",
+  }),
+};
+
 /** Da equipe da disciplina e da coordenação. Na ordem em que podem ser executadas uma depois da outra. */
 const DE_SUBPASTAS: Record<string, (alvo: Alvo) => unknown> = {
   [`${DOCUMENTOS}#criarSubpasta`]: ({ id, disciplinaDaEquipe, pastaId }) => ({
@@ -195,7 +208,7 @@ const DE_ACESSO: Record<string, (alvo: Alvo) => unknown> = {
   }),
   [`${DOCUMENTOS}#removerAcesso`]: ({ id, liberacaoId }) => ({ projetoId: id, liberacaoId }),
 };
-const COM_PROJETO = { ...DE_PROJETO, ...DE_ENVIO, ...DE_DOCUMENTOS, ...DE_SUBPASTAS, ...DE_ACESSO };
+const COM_PROJETO = { ...DE_PROJETO, ...DE_ENVIO, ...DE_DOCUMENTOS, ...DE_REVISOES, ...DE_SUBPASTAS, ...DE_ACESSO };
 
 let provedor: Awaited<ReturnType<typeof provedorLocal>>;
 let actions: Map<string, Action>;
@@ -294,6 +307,8 @@ const alvoInexistente = (id: string): Alvo => ({
   documentoId: randomUUID(),
   pastaId: randomUUID(),
   outraPastaId: randomUUID(),
+  revisaoId: randomUUID(),
+  documentoDaRevisaoId: randomUUID(),
   liberacaoId: randomUUID(),
 });
 
@@ -319,6 +334,8 @@ async function montarAlvo(codigo: string): Promise<{ alvo: Alvo; projeto: Montag
       documentoId: randomUUID(),
       pastaId: randomUUID(),
       outraPastaId: randomUUID(),
+      revisaoId: randomUUID(),
+      documentoDaRevisaoId: randomUUID(),
       liberacaoId: randomUUID(),
     },
   };
@@ -328,6 +345,18 @@ const gravarPdf = async (alvo: Alvo, autorId: string, estado: "WIP" | "PUBLICADO
   const dados = { projetoId: alvo.id, disciplinaId: alvo.disciplinaDaEquipe, chavePrancha: `EST-${estado}`, autorId };
   return (await gravarDocumento(unitOfWork, { ...dados, revisoes: [{ estado }] })).arquivos[0].id;
 };
+
+/** Com uma `R00` arquivada que nunca circulou, e a `R01` em `WIP`. */
+async function comArquivada(alvo: Alvo, autorId: string): Promise<Alvo> {
+  const { documento, revisoes } = await gravarDocumento(unitOfWork, {
+    projetoId: alvo.id,
+    disciplinaId: alvo.disciplinaDaEquipe,
+    chavePrancha: "EST-ARQUIVADA",
+    autorId,
+    revisoes: [{ estado: "ARQUIVADO", compartilhadaEm: null }, { estado: "WIP" }],
+  });
+  return { ...alvo, documentoDaRevisaoId: documento.id, revisaoId: revisoes[0].id };
+}
 
 /** Com duas subpastas vazias e um documento solto. `veemPlantas`: um publicado na primeira, que assim aparece a todos. */
 async function comSubpastas(alvo: Alvo, autorId: string, veemPlantas = false): Promise<Alvo> {
@@ -373,7 +402,7 @@ async function montarAlvoComEnvio(codigo: string) {
   const dados = { projetoId: projeto.id, arquivo: ARQUIVO };
   const { envioId } = await iniciarEnvio({ ...container, ...autor.em() }, dados);
   const arquivoId = await gravarPdf(alvo, autor.usuario.id, "PUBLICADO");
-  const comPastas = await comSubpastas(alvo, autor.usuario.id);
+  const comPastas = await comArquivada(await comSubpastas(alvo, autor.usuario.id), autor.usuario.id);
   const completo = await comLiberacao(comPastas, projeto.coordenador.usuario.id, { tipo: "EQUIPE", id: alvo.equipeId });
   return { alvo: { ...completo, envioId, arquivoId }, projeto };
 }
@@ -514,6 +543,50 @@ describe("actions de documentos (C52, C53, C55)", () => {
     const { email, navegador } = await entrarComoAlguem();
     await concederAdministrador({ unitOfWork, agora: AGORA }, email);
     expect(await chamarTodas(navegador, publicado)).toEqual([NAO_ENCONTRADO, NAO_ENCONTRADO]);
+  });
+});
+
+describe("action de retomar uma revisão (F02B, C17)", () => {
+  const NAO_ENCONTRADO = { ok: false, erro: { codigo: "NAO_ENCONTRADO", mensagem: "Não encontrado." } };
+  const NEGADO = {
+    ok: false,
+    erro: { codigo: "NEGADO", mensagem: "Só os projetistas da equipe da disciplina retomam uma revisão dela." },
+  };
+  const [[NOME_DA_ACTION, entrada]] = Object.entries(DE_REVISOES);
+  const chamarComo = async (navegador: ReturnType<typeof abrirNavegador>, alvo: Alvo, outros: Record<string, unknown> = {}) => {
+    usarNavegador(navegador);
+    return actions.get(NOME_DA_ACTION)!({ ...(entrada(alvo) as object), ...outros });
+  };
+  const estadosDe = async ({ documentoDaRevisaoId }: Alvo) =>
+    (await unitOfWork.run(({ documentos }) => documentos.semEscopo.revisoes(documentoDaRevisaoId))).map(
+      ({ revisao: { numero, estado } }) => `R0${numero} ${estado}`,
+    );
+
+  it("só a equipe da disciplina retoma; a coordenação vê e recebe NEGADO; aos demais, a revisão não existe", async () => {
+    const { alvo: base, projeto } = await montarAlvo("RETOMA");
+    const alvo = await comArquivada(base, projeto.coordenador.usuario.id);
+    const semNada = { ...alvo, revisaoId: randomUUID() };
+    for (const [papel, equipeId, esperado] of [
+      ["COORDENADOR", null, NEGADO],
+      ["PROJETISTA", alvo.equipeVaziaId, NAO_ENCONTRADO],
+      ["OBRA", null, NAO_ENCONTRADO],
+      ["LEITOR", null, NAO_ENCONTRADO],
+    ] as const) {
+      const navegador = await entrarNoProjeto(papel, projeto, equipeId);
+      expect(await chamarComo(navegador, alvo), papel).toEqual(esperado);
+      expect(await chamarComo(navegador, semNada), papel).toEqual(NAO_ENCONTRADO);
+    }
+    const { email, navegador } = await entrarComoAlguem();
+    await concederAdministrador({ unitOfWork, agora: AGORA }, email);
+    expect(await chamarComo(navegador, alvo)).toEqual(NAO_ENCONTRADO);
+    expect(await estadosDe(alvo)).toEqual(["R01 WIP", "R00 ARQUIVADO"]);
+
+    const daEquipe = await entrarNoProjeto("PROJETISTA", projeto, alvo.equipeId);
+    expect(await chamarComo(daEquipe, alvo, { motivo: "a".repeat(201) })).toMatchObject({ erro: { codigo: "INVALIDO", campo: "motivo" } });
+    expect(await chamarComo(daEquipe, alvo, { motivo: "a".repeat(1_001) })).toMatchObject({ erro: { codigo: "INVALIDO" } });
+    expect(await chamarComo(daEquipe, alvo, { motivo: undefined })).toEqual({ ok: true, dados: undefined });
+    expect(await estadosDe(alvo)).toEqual(["R01 ARQUIVADO", "R00 WIP"]);
+    expect(await chamarComo(daEquipe, alvo)).toMatchObject({ erro: { codigo: "CONFLITO" } });
   });
 });
 
@@ -694,7 +767,8 @@ describe("caracteres que o banco não aceita", () => {
   it("em qualquer texto de qualquer action, não causam erro imprevisto", async () => {
     const { alvo: base, projeto } = await montarAlvo("NULO");
     const autorId = projeto.coordenador.usuario.id;
-    const alvo = await comLiberacao(await comSubpastas(base, autorId), autorId, { tipo: "EQUIPE", id: base.equipeId });
+    const comPastas = await comArquivada(await comSubpastas(base, autorId), autorId);
+    const alvo = await comLiberacao(comPastas, autorId, { tipo: "EQUIPE", id: base.equipeId });
     const { email, navegador } = await entrarComoAlguem();
     await concederAdministrador({ unitOfWork, agora: AGORA }, email);
     const { token } = await cenario.convidar(await cenario.projeto("NULO2"), provedor.emailNovo());

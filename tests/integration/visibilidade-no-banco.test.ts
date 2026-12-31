@@ -72,6 +72,7 @@ function documentosEm(
         // Poucos títulos, para que a ordem dependa do desempate.
         titulo: `Planta ${indice % 3} ${estado}`,
         criadaEm: AGORA,
+        compartilhadaEm: estado === "WIP" ? null : AGORA,
       })),
     };
   });
@@ -105,6 +106,7 @@ const gravarMassa = async (): Promise<void> => {
         descricao: r.descricao,
         titulo: r.titulo,
         criada_em: r.criadaEm,
+        compartilhada_em: r.compartilhadaEm,
       })),
     ),
   );

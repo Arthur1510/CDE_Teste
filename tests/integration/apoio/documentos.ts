@@ -33,6 +33,10 @@ export interface RevisaoAGravar {
   readonly titulo?: string;
   readonly codigo?: string;
   readonly criadaEm?: Date;
+  /** Sem informar, só a que está em `WIP` nunca saiu dele. */
+  readonly compartilhadaEm?: Date | null;
+  /** O mesmo em todos os arquivos. */
+  readonly oQueMudou?: string;
   /** Os formatos que cada versão interna recebeu. */
   readonly versoes?: readonly (readonly Formato[])[];
 }
@@ -68,7 +72,8 @@ export const gravarDocumento = (unitOfWork: IUnitOfWork, dados: DocumentoAGravar
     });
     const revisoes: Revisao[] = [];
     const arquivos: Arquivo[] = [];
-    for (const [numero, { versoes = SO_PDF, ...informada }] of dados.revisoes.entries()) {
+    for (const [numero, { versoes = SO_PDF, ...dada }] of dados.revisoes.entries()) {
+      const informada = { compartilhadaEm: dada.estado === "WIP" ? null : AGORA, ...dada };
       const revisao: Revisao = {
         id: randomUUID(),
         documentoId: documento.id,
@@ -80,6 +85,7 @@ export const gravarDocumento = (unitOfWork: IUnitOfWork, dados: DocumentoAGravar
         descricao: null,
         titulo: informada.titulo ?? `Planta ${chavePrancha}`,
         criadaEm: informada.criadaEm ?? AGORA,
+        compartilhadaEm: informada.compartilhadaEm,
       };
       await documentos.salvarRevisao(documento, revisao);
       revisoes.push(revisao);
@@ -97,6 +103,7 @@ export const gravarDocumento = (unitOfWork: IUnitOfWork, dados: DocumentoAGravar
             chaveStorage: `projetos/${projetoId}/${id}`,
             autorId,
             criadoEm: AGORA,
+            oQueMudou: informada.oQueMudou ?? null,
           };
           await documentos.acrescentarArquivo(documento, arquivo);
           arquivos.push(arquivo);

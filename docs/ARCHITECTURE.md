@@ -94,7 +94,7 @@ Termos do domínio em português sem acento, como no PRD (`Revisao`, `COMPARTILH
 | 7. Auditoria | Evento gravado na mesma transação da ação | Trigger contra `UPDATE`, `DELETE` e `TRUNCATE` |
 | 8. Obra só com o que pode executar | `escopoDeVisibilidade` recebe as fases da obra | Filtro aplicado na própria consulta |
 
-Transições e confirmações de envio travam a linha do `Documento` (`SELECT ... FOR UPDATE`) antes de ler o estado.
+Quem muda o estado de uma revisão trava antes de lê-lo: a linha do `Projeto` em modo exclusivo (retomar, mover), ou a do `Projeto` em modo compartilhado e depois a do `Documento` (`SELECT ... FOR UPDATE`; confirmar envio). Travar só o `Documento` não basta: uma retomada poderia correr junto.
 
 ---
 

@@ -4,8 +4,14 @@ import { formatarDataHora } from "@/components/lib/data-hora";
 import { semInverterDirecao } from "@/components/lib/texto-exibido";
 import { revisaoExibida, type EstadoDaRevisao, type Vigencia } from "@/core/domain/documento";
 import { descreverFormato } from "@/core/domain/formato";
-import type { DocumentoDaPessoa, FaseDaPrancha, RevisaoAberta } from "@/core/use-cases/abrir-documento";
-import type { AcessoAoArquivo, EnvioNoHistorico, HistoricoDoDocumento, MudancaDeLugar } from "@/core/use-cases/obter-historico";
+import { abrirVersao, type DocumentoDaPessoa, type FaseDaPrancha, type RevisaoAberta } from "@/core/use-cases/abrir-documento";
+import type {
+  AcessoAoArquivo,
+  EnvioNoHistorico,
+  FatoDoDocumento,
+  HistoricoDoDocumento,
+  MudancaDeLugar,
+} from "@/core/use-cases/obter-historico";
 import { enderecoDasFases, enderecoDoDocumento, enderecoDosDocumentos, type EstadoDaTela } from "../endereco";
 import { mostrarRevisao, type ArquivoNoInspetor } from "../tela";
 
@@ -111,11 +117,22 @@ function descreverMudanca({ de, para }: MudancaDeLugar): string {
 
 const VERBOS = { ARQUIVO_ENVIADO: "enviou", ARQUIVO_BAIXADO: "baixou", PRANCHA_ABERTA: "abriu" } as const;
 
-const mostrarFato = (fato: EnvioNoHistorico | MudancaDeLugar | AcessoAoArquivo): FatoNaTela => ({
+function descreverFato(fato: FatoDoDocumento | AcessoAoArquivo): Pick<FatoNaTela, "oQue" | "versao"> {
+  switch (fato.tipo) {
+    case "DOCUMENTO_MOVIDO":
+      return { oQue: descreverMudanca(fato) };
+    case "REVISAO_ARQUIVADA":
+      return { oQue: `enviou a ${fato.substituidaPor} e arquivou a`, versao: fato.rxx };
+    case "REVISAO_RETOMADA":
+      return { oQue: `${fato.arquivada ? `arquivou a ${fato.arquivada} e ` : ""}retomou a`, versao: fato.rxx };
+    default:
+      return { oQue: `${VERBOS[fato.tipo]} o ${fato.formato} da`, versao: descreverVersao(fato) };
+  }
+}
+
+const mostrarFato = (fato: FatoDoDocumento | AcessoAoArquivo): FatoNaTela => ({
   quem: semInverterDirecao(fato.quem),
-  ...(fato.tipo === "DOCUMENTO_MOVIDO"
-    ? { oQue: descreverMudanca(fato) }
-    : { oQue: `${VERBOS[fato.tipo]} o ${fato.formato} da`, versao: descreverVersao(fato) }),
+  ...descreverFato(fato),
   quando: formatarDataHora(fato.quando),
 });
 
@@ -136,8 +153,8 @@ export function montarPagina({
   readonly historico: HistoricoDoDocumento;
   readonly rxx: string;
 }): TelaDoDocumento | null {
-  const { documentoId, revisoes, numeroExibido } = documento;
-  const aberta = revisoes.find((revisao) => (rxx ? revisao.rxx === rxx : revisao.numero === numeroExibido));
+  const { documentoId, revisoes } = documento;
+  const aberta = abrirVersao(documento, { rxx })?.revisao;
   if (!aberta) return null;
 
   const vigente = aberta.vigencia === "SUBSTITUIDA" && revisoes.find(({ vigencia }) => vigencia === "VIGENTE");

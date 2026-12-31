@@ -13,7 +13,10 @@ import {
   pastaMovida,
   pastaRenomeada,
   pranchaAberta,
+  revisaoArquivada,
+  revisaoRetomada,
   type EventoDeDocumento,
+  type EventoDeRevisao,
 } from "./eventos";
 import type { LiberacaoPasta } from "./liberacao-pasta";
 import { novoMembro, type Papel } from "./membro";
@@ -23,6 +26,7 @@ import {
   allowedActionsDaDisciplina,
   allowedActionsDaLiberacao,
   allowedActionsDaPasta,
+  allowedActionsDaRevisao,
   allowedActionsDoDocumento,
   allowedActionsDoNivelGeral,
   allowedActionsDosDocumentos,
@@ -30,9 +34,11 @@ import {
   exigirEnviar,
   exigirLiberarAcesso,
   exigirOrganizarPasta,
+  exigirRetomarRevisao,
   podeEnviar,
   podeLiberarAcesso,
   podeOrganizarPasta,
+  podeRetomarRevisao,
   type AcessoAoProjeto,
   type EstadoDaAcao,
 } from "./policies";
@@ -146,6 +152,33 @@ describe.each(MATRIZ.flatMap((linha) => [false, true].map((admin) => ({ ...linha
   },
 );
 
+describe("retomar uma revisão (F02B, C08)", () => {
+  it.each<[string, Papel | null, readonly Resultado[]]>([
+    ["COORDENADOR", "COORDENADOR", ["NEGADO", "NEGADO", "NEGADO"]],
+    ["PROJETISTA", "PROJETISTA", ["OK", "NEGADO", "NEGADO"]],
+    ["OBRA", "OBRA", ["NEGADO", "NEGADO", "NEGADO"]],
+    ["LEITOR", "LEITOR", ["NEGADO", "NEGADO", "NEGADO"]],
+    ["não membro", null, ["NAO_ENCONTRADO", "NAO_ENCONTRADO", "NAO_ENCONTRADO"]],
+  ])("%s: na disciplina da própria equipe, de outra e sem equipe", (_, papel, esperado) => {
+    const alvos = [PROPRIA, ALHEIA, SEM_EQUIPE];
+    for (const admin of [false, true]) {
+      const acesso = acessoDe(papel, admin);
+      const pode = esperado.map((resultado) => resultado === "OK");
+      expect(alvos.map((alvo) => codigoDe(() => exigirRetomarRevisao(acesso, alvo)))).toEqual(esperado);
+      expect(alvos.map((alvo) => podeRetomarRevisao(acesso, alvo))).toEqual(pode);
+      expect(alvos.map((alvo) => allowedActionsDaRevisao(acesso, alvo, null))).toEqual(
+        pode.map((permitida) => ({ retomar: estado(permitida) })),
+      );
+    }
+    expect(podeRetomarRevisao(acessoDe(papel), DE_OUTRO_PROJETO)).toBe(false);
+    expect(podeRetomarRevisao(acessoDe(papel, false, AGORA), PROPRIA)).toBe(false);
+  });
+
+  it("onde a regra não a aceitaria, a ação não aparece nem para a equipe (F02B, C20)", () => {
+    expect(allowedActionsDaRevisao(acessoDe("PROJETISTA"), PROPRIA, "A R02 já foi compartilhada")).toEqual({ retomar: NAO });
+  });
+});
+
 describe("limites do vínculo e bloqueios do momento (C18)", () => {
   it("a conferência do lote recebe só as disciplinas da equipe, deste projeto", () => {
     const todas = [PROPRIA, ALHEIA, SEM_EQUIPE, DE_OUTRO_PROJETO];
@@ -204,6 +237,7 @@ describe("eventos de documento", () => {
     descricao: null,
     titulo: "Planta F001",
     criadaEm: AGORA,
+    compartilhadaEm: null,
   };
   const arquivo: Arquivo = {
     id: "arq",
@@ -216,6 +250,7 @@ describe("eventos de documento", () => {
     chaveStorage: "projetos/p1/envio",
     autorId: "ana",
     criadoEm: AGORA,
+    oQueMudou: null,
   };
   const doArquivo = { revisaoId: "rev", codigo: "RIA-EST-EX-PL-F001", numero: 1, arquivoId: "arq", versaoInterna: 2, formato: "PDF" };
   const alvo = { tipo: "DOCUMENTO", id: "doc" };
@@ -235,6 +270,34 @@ describe("eventos de documento", () => {
       { ...COMUM, tipo: "PRANCHA_ABERTA", alvo, antes: null, depois: doArquivo },
     ]);
     expect(JSON.stringify(eventos)).not.toContain(arquivo.chaveStorage);
+  });
+
+  it("o que mudou só vai no evento do envio, e só se houver (F02B, C29)", () => {
+    const item = { documento, revisao, arquivo: { ...arquivo, oQueMudou: "Cota da escada" } };
+    expect(arquivoEnviado(item, POR).depois).toMatchObject({ oQueMudou: "Cota da escada" });
+    expect(arquivoEnviado({ documento, revisao, arquivo }, POR).depois).not.toHaveProperty("oQueMudou");
+    expect(JSON.stringify([arquivoBaixado(item, POR), pranchaAberta(item, POR)])).not.toContain("Cota");
+  });
+
+  it("revisão arquivada por outra e revisão retomada, com a que saiu do WIP e o motivo (F02B, C11 e C16)", () => {
+    const outra = { ...revisao, id: "rev2", numero: 2 };
+    const [r01, r02] = [revisao, outra].map(({ id, codigo, numero }) => ({ revisaoId: id, codigo, numero }));
+    expect(revisaoArquivada(documento, { arquivada: revisao, nova: outra }, POR)).toEqual({
+      ...COMUM,
+      tipo: "REVISAO_ARQUIVADA",
+      alvo,
+      antes: null,
+      depois: { ...r01, substituidaPor: r02 },
+    });
+    const retomada = (troca: Parameters<typeof revisaoRetomada>[1]) => revisaoRetomada(documento, troca, POR);
+    expect(retomada({ retomada: revisao, arquivada: outra, motivo: "Cliente preferiu" })).toEqual({
+      ...COMUM,
+      tipo: "REVISAO_RETOMADA",
+      alvo,
+      antes: null,
+      depois: { ...r01, arquivada: r02, motivo: "Cliente preferiu" },
+    });
+    expect(retomada({ retomada: revisao, arquivada: null, motivo: null }).depois).toMatchObject({ arquivada: null, motivo: null });
   });
 
   it("documento movido", () => {
@@ -312,6 +375,8 @@ describe("eventos de documento", () => {
       FORMATOS_DEFINIDOS: true,
     };
     expect(Object.keys(TIPOS)).toHaveLength(11);
+    const DA_F02B: Record<EventoDeRevisao["tipo"], true> = { REVISAO_ARQUIVADA: true, REVISAO_RETOMADA: true };
+    expect(Object.keys(DA_F02B)).toHaveLength(2);
   });
 });
 

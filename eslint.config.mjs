@@ -98,6 +98,7 @@ const CASOS_DE_USO_SEM_ESCOPO = [
   "iniciar-envio",
   "mover-documento",
   "organizar-subpastas",
+  "retomar-revisao",
 ].map((nome) => `src/core/use-cases/${nome}.ts`);
 
 // `mudarDocumentos` entrega também o que serviu para montar o escopo, e isso a pessoa não pode ver inteiro.

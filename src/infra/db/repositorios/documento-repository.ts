@@ -70,6 +70,7 @@ const COLUNAS_DA_REVISAO = {
   descricao: tabelaDeRevisoes.descricao,
   titulo: tabelaDeRevisoes.titulo,
   criadaEm: tabelaDeRevisoes.criadaEm,
+  compartilhadaEm: tabelaDeRevisoes.compartilhadaEm,
 };
 
 const COLUNAS_DO_ARQUIVO = {
@@ -83,6 +84,7 @@ const COLUNAS_DO_ARQUIVO = {
   chaveStorage: tabelaDeArquivos.chaveStorage,
   autorId: tabelaDeArquivos.autorId,
   criadoEm: tabelaDeArquivos.criadoEm,
+  oQueMudou: tabelaDeArquivos.oQueMudou,
 };
 
 const COLUNAS_DA_PASTA = {
@@ -96,7 +98,7 @@ const COLUNAS_DA_PASTA = {
   excluidaEm: tabelaDePastas.excluidaEm,
 };
 
-// Campo a campo: com o resto da linha, a versão interna e a chave no storage iriam junto.
+// Campo a campo: com o resto da linha, a versão interna, o que mudou e a chave no storage iriam junto.
 const mostrarRevisao = (revisao: Revisao): RevisaoVisivel => ({
   id: revisao.id,
   documentoId: revisao.documentoId,
@@ -194,15 +196,28 @@ class LeiturasSemEscopoNoBanco implements LeiturasSemEscopo {
         numero: tabelaDeRevisoes.numero,
         estado: tabelaDeRevisoes.estado,
         descricao: tabelaDeRevisoes.descricao,
+        versaoAtual: tabelaDeRevisoes.versaoAtual,
+        formato: tabelaDeArquivos.formato,
       })
       .from(tabelaDeDocumentos)
       .innerJoin(tabelaDeRevisoes, eq(tabelaDeRevisoes.documentoId, tabelaDeDocumentos.id))
+      .leftJoin(
+        tabelaDeArquivos,
+        and(
+          eq(tabelaDeArquivos.revisaoId, tabelaDeRevisoes.id),
+          eq(tabelaDeArquivos.versaoInterna, tabelaDeRevisoes.versaoAtual),
+        ),
+      )
       .where(and(eq(tabelaDeDocumentos.projetoId, projetoId), or(...porFase)))
-      .orderBy(desc(tabelaDeRevisoes.numero));
+      .orderBy(desc(tabelaDeRevisoes.numero), asc(tabelaDeArquivos.formato));
     return [...Map.groupBy(linhas, ({ id }) => id).values()].map((doDocumento) => ({
       fase: doDocumento[0].fase,
       chavePrancha: doDocumento[0].chavePrancha,
-      revisoes: doDocumento.map(({ numero, estado, descricao }) => ({ numero, estado, descricao })),
+      revisoes: [...Map.groupBy(doDocumento, ({ numero }) => numero).values()].map((daRevisao) => {
+        const { numero, estado, descricao, versaoAtual } = daRevisao[0];
+        const arquivos = daRevisao.flatMap(({ formato }) => (formato ? [{ formato, versaoInterna: versaoAtual }] : []));
+        return { numero, estado, descricao, versaoAtual, arquivos };
+      }),
     }));
   }
 
@@ -352,6 +367,7 @@ export class DocumentoRepository implements IDocumentoRepository {
       linhas: linhas.map(({ documento, revisao }, indice) => ({
         documento,
         exibida: mostrarRevisao(revisao),
+        versaoAtual: revisao.versaoAtual,
         formatos: arquivosAtuais(comArquivos[indice]).map(({ formato }) => formato),
         visiveis: (visiveis.get(documento.id) ?? []).map(({ revisao: { numero, estado } }) => ({ numero, estado })),
       })),
@@ -460,13 +476,13 @@ export class DocumentoRepository implements IDocumentoRepository {
   }
 
   async salvarRevisao({ projetoId }: Documento, revisao: Revisao): Promise<void> {
-    const { estado, versaoAtual, versaoDoPadrao, codigo, descricao, titulo } = revisao;
+    const { estado, versaoAtual, versaoDoPadrao, codigo, descricao, titulo, compartilhadaEm } = revisao;
     await this.banco
       .insert(tabelaDeRevisoes)
       .values({ ...revisao, projetoId })
       .onConflictDoUpdate({
         target: tabelaDeRevisoes.id,
-        set: { estado, versaoAtual, versaoDoPadrao, codigo, descricao, titulo },
+        set: { estado, versaoAtual, versaoDoPadrao, codigo, descricao, titulo, compartilhadaEm },
       });
   }
 

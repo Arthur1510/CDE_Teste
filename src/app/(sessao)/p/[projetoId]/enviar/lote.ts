@@ -137,13 +137,13 @@ function pedirConferencia(lote: Lote, alteradoEm = lote.pedido + 1): Lote {
   return { ...lote, pedido, alteradoEm, emConferencia: lote.emConferencia ?? pedido };
 }
 
-/** As mensagens de repetição e de títulos diferentes citam as linhas pela posição. */
+/** As mensagens de repetição, de revisões e de títulos diferentes citam as linhas pela posição. */
 const podeCitarPosicoes = (linha: LinhaDoLote) =>
   antesDoEnvio(linha) &&
   (linha.etapa.nome === "CONFERINDO" ||
     linha.conferida === null ||
     linha.conferida.avisos.length > 0 ||
-    linha.conferida.problemas.some(({ campo }) => campo === "NOME"));
+    linha.conferida.problemas.some(({ campo }) => campo === "NOME" || campo === "REVISAO"));
 
 const precisaReconferir = (lote: Lote) =>
   lote.linhas.some(podeCitarPosicoes) || (lote.emConferencia !== null && lote.linhas.some(antesDoEnvio));

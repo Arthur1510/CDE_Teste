@@ -1,5 +1,5 @@
 import type { Arquivo, Documento, EstadoDaRevisao, Revisao } from "@/core/domain/documento";
-import type { Envio, PranchaNaFase } from "@/core/domain/envio";
+import type { ContextoDaConferencia, Envio, PranchaNaFase } from "@/core/domain/envio";
 import type { FaseComDocumentos } from "@/core/domain/estrutura-pastas";
 import type { ArquivoDoDocumento } from "@/core/domain/eventos";
 import type { Fase } from "@/core/domain/fase";
@@ -8,11 +8,11 @@ import type { DocumentoNoLugar } from "@/core/domain/mudanca-de-acesso";
 import type { Pasta } from "@/core/domain/pasta";
 import type { EscopoDeVisibilidade } from "@/core/domain/visibilidade";
 
-/** Sem a versão interna: quem vê o WIP por uma liberação não pode recebê-la. */
-export type RevisaoVisivel = Omit<Revisao, "versaoAtual">;
+/** Sem a versão interna e sem dizer se já circulou: quem vê o WIP por uma liberação não pode receber nenhuma das duas. */
+export type RevisaoVisivel = Omit<Revisao, "versaoAtual" | "compartilhadaEm">;
 
 /** O de cada formato na versão atual. */
-export type ArquivoVisivel = Omit<Arquivo, "versaoInterna" | "chaveStorage">;
+export type ArquivoVisivel = Omit<Arquivo, "versaoInterna" | "chaveStorage" | "oQueMudou">;
 
 /** Com ao menos uma revisão, da mais nova à mais antiga. */
 export interface DocumentoVisivel {
@@ -51,6 +51,8 @@ export interface LinhaDaLista {
   readonly documento: Documento;
   /** A de `revisaoExibida`, escolhida entre as visíveis. */
   readonly exibida: RevisaoVisivel;
+  /** Da exibida. Só para quem `podeVerVersoesInternas`. */
+  readonly versaoAtual: number;
   /** Os da versão atual da exibida, na ordem do catálogo. */
   readonly formatos: readonly Formato[];
   /** Todas as do documento que a pessoa vê, da mais nova à mais antiga, para `wipMaisNovo` e `vigenciaDaRevisao`. */
@@ -96,11 +98,8 @@ export interface RevisaoComVersoes {
 export interface LeiturasSemEscopo {
   /** As não excluídas. */
   pastas(projetoId: string): Promise<Pasta[]>;
-  /** As que existem entre as pedidas, como `ContextoDaConferencia.documentos` as espera. */
-  pranchas(
-    projetoId: string,
-    pedidas: readonly PranchaNaFase[],
-  ): Promise<(PranchaNaFase & { readonly revisoes: readonly Pick<Revisao, "numero" | "estado" | "descricao">[] })[]>;
+  /** As que existem entre as pedidas. Os `arquivos` são só os enviados na versão atual. */
+  pranchas(projetoId: string, pedidas: readonly PranchaNaFase[]): Promise<ContextoDaConferencia["documentos"]>;
   /** Da mais nova à mais antiga. Trave antes o documento, com `criarOuBloquear`, ou o projeto, com `bloquear`. */
   revisoes(documentoId: string): Promise<RevisaoComVersoes[]>;
   /**

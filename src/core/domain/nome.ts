@@ -16,10 +16,10 @@ export const limparNome = (texto: string) => texto.trim().replace(/\s+/g, " ");
 type FalhaDoTexto = "PROIBIDO" | "EM_BRANCO" | "LONGO";
 
 /** `texto` já limpo. */
-export function falhaDoTexto(texto: string): FalhaDoTexto | null {
+export function falhaDoTexto(texto: string, maximo = TAMANHO_MAXIMO_DO_NOME): FalhaDoTexto | null {
   if (PROIBIDO.test(texto)) return "PROIBIDO";
   if (texto.replace(INVISIVEIS, "") === "") return "EM_BRANCO";
-  return texto.length > TAMANHO_MAXIMO_DO_NOME ? "LONGO" : null;
+  return texto.length > maximo ? "LONGO" : null;
 }
 
 function problemaDoNome(nome: string): string | null {

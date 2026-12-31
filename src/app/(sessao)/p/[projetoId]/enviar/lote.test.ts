@@ -25,6 +25,7 @@ const conferida = (problemas: readonly ProblemaDaLinha[] = [], avisos: readonly 
   nomeFinal: null,
   titulo: null,
   revisaoEsperada: null,
+  opcoesDeRevisao: null,
   problemas,
   avisos,
 });
@@ -206,7 +207,12 @@ describe("conferência do lote", () => {
   it("remover uma linha pede outra só se alguma mensagem pode citar posições", () => {
     const semCitacao = responder(comArquivos(1, 2), { 2: conferida([FASE_ERRADA]) });
     expect(reduzir(semCitacao, { tipo: "REMOVIDA", id: 1 }).emConferencia).toBeNull();
-    for (const citada of [conferida([REPETIDA]), conferida([], ["As linhas 1 e 2 têm títulos diferentes."])]) {
+    const emOutraRevisao = { campo: "REVISAO", mensagem: "As linhas 1 e 2 são do mesmo documento, em revisões diferentes." } as const;
+    for (const citada of [
+      conferida([REPETIDA]),
+      conferida([emOutraRevisao]),
+      conferida([], ["As linhas 1 e 2 têm títulos diferentes."]),
+    ]) {
       const lote = responder(comArquivos(1, 2), { 2: citada });
       expect(reduzir(lote, { tipo: "REMOVIDA", id: 1 }).emConferencia).not.toBeNull();
     }

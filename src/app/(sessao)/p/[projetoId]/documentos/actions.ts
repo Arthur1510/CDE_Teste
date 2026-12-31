@@ -5,6 +5,7 @@ import * as acesso from "@/core/use-cases/acesso-a-pasta";
 import * as entrega from "@/core/use-cases/emitir-download";
 import * as lugar from "@/core/use-cases/mover-documento";
 import * as subpastas from "@/core/use-cases/organizar-subpastas";
+import * as revisoes from "@/core/use-cases/retomar-revisao";
 import { actionAutenticada } from "../../../../_servidor/criar-action";
 
 const id = z.string().max(100);
@@ -39,6 +40,11 @@ export const excluirSubpasta = actionAutenticada(subpasta, (dados, sessao) => su
 export const moverDocumento = actionAutenticada(
   z.object({ projetoId: id, documentoId: id, ...destino }),
   (dados, sessao) => lugar.moverDocumento(sessao, dados),
+);
+
+export const retomarRevisao = actionAutenticada(
+  z.object({ projetoId: id, documentoId: id, revisaoId: id, motivo: z.string().max(1_000).optional() }),
+  (dados, sessao) => revisoes.retomarRevisao(sessao, dados),
 );
 
 export const liberarAcesso = actionAutenticada(

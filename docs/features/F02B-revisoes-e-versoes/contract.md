@@ -19,7 +19,7 @@
 - [ ] **C09** `[integration]`: a migração mantém todos os arquivos e versões já gravados e preenche `compartilhada_em`. Um documento em "R00 v2" aceita a `R00` e a `R01`.
 - [ ] **C10** `[integration]`: o banco recusa revisão `COMPARTILHADO` ou `PUBLICADO` sem `compartilhada_em`.
 - [ ] **C11** `[integration]`: enviar a `R01` cria a revisão em `WIP` e arquiva a `R00`, com um evento, na mesma transação. Se a gravação falhar, nada muda.
-- [ ] **C12** `[integration]`: arquivo idêntico ao da versão atual da `WIP` ou da revisão mais nova é `CONFLITO` e diz onde está.
+- [ ] **C12** `[integration]`: arquivo idêntico ao da versão atual da `WIP`, próprio ou herdado, é `CONFLITO` e diz onde está. Em uma revisão nova, o formato que não mudou é aceito, em qualquer ordem de chegada.
 - [ ] **C13** `[concorrencia]`: PDF e DWG da mesma `R01`, confirmados juntos, formam uma `R01` com dois arquivos, e a `R00` é arquivada uma vez.
 - [ ] **C14** `[concorrencia]`: uma `R00` e uma `R01` do mesmo documento, confirmadas juntas, terminam com uma só `WIP`, a `R01`; a `R00` entra como versão antes dela ou é recusada, sem deixar arquivo gravado.
 - [ ] **C15** `[concorrencia]`: retomar ao mesmo tempo que um envio ou outra retomada termina com uma só `WIP` e sem número repetido.

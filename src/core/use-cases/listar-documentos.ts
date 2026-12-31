@@ -12,6 +12,7 @@ import {
   allowedActionsDoNivelGeral,
   allowedActionsDosDocumentos,
   disciplinasQueEnvia,
+  podeVerVersoesInternas,
   type AcaoDaPasta,
   type AcaoDoDocumento,
   type AcaoDosDocumentos,
@@ -77,6 +78,8 @@ export interface LinhaDeDocumento {
   /** Como `R02`. */
   readonly rxx: string;
   readonly estado: EstadoDaRevisao;
+  /** O número da atual. Nula para quem não pode saber que existem. */
+  readonly versaoInterna: number | null;
   readonly vigencia: Vigencia | null;
   readonly formatos: readonly Formato[];
   readonly criadaEm: Date;
@@ -240,7 +243,7 @@ const lerPagina = (ler: LerParametro): PaginaPedida => ({
 });
 
 function mostrarLinha(
-  { documento, exibida, formatos, visiveis }: LinhaDaLista,
+  { documento, exibida, versaoAtual, formatos, visiveis }: LinhaDaLista,
   { acesso, disciplinas }: DocumentosAcessados,
   equipes: readonly Equipe[],
 ): LinhaDeDocumento {
@@ -258,6 +261,7 @@ function mostrarLinha(
     numero: exibida.numero,
     rxx: codigoDaRevisao(exibida.numero),
     estado: exibida.estado,
+    versaoInterna: podeVerVersoesInternas(acesso, disciplina) ? versaoAtual : null,
     vigencia: vigenciaDaRevisao(exibida, visiveis),
     formatos,
     criadaEm: exibida.criadaEm,

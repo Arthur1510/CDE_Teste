@@ -98,7 +98,7 @@ describe("a linha da lista", () => {
       estado: "COMPARTILHADO",
       vigencia: "VIGENTE",
       formatos: ["PDF"],
-      criadaEm: AGORA,
+      atualizadaEm: AGORA,
       versaoInterna: null,
       wipMaisNovo: null,
       outrosEstados: [{ numero: 0, rxx: "R00", estado: "PUBLICADO" }],
@@ -365,7 +365,7 @@ describe("a página do documento", () => {
         estado: "WIP",
         codigo: "RIA-NOVO",
         titulo: "Térreo novo",
-        criadaEm: AGORA,
+        atualizadaEm: AGORA,
         vigencia: null,
         arquivos: [mostrar(3), mostrar(2)],
         versoesInternas: [

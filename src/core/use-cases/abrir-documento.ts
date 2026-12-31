@@ -4,6 +4,7 @@ import {
   formatosNaAnterior,
   motivoParaNaoRetomar,
   revisaoExibida,
+  ultimaAtualizacao,
   vigenciaDaRevisao,
   type Arquivo,
   type EstadoDaRevisao,
@@ -11,6 +12,7 @@ import {
   type Revisao,
   type Vigencia,
 } from "@/core/domain/documento";
+import { nomeParaDownload } from "@/core/domain/envio";
 import { naoEncontrado } from "@/core/domain/erros";
 import { descreverFase, FASES, type DescricaoDaFase } from "@/core/domain/fase";
 import { codigoDaRevisao } from "@/core/domain/padrao-nomenclatura";
@@ -27,6 +29,7 @@ import type { DocumentoVisivel, RevisaoComVersoes } from "@/core/ports/documento
 import { acessarDocumentos, type DocumentosAcessados } from "./acessar-documentos";
 import type { Contexto } from "./contexto";
 
+/** `nomeOriginal`: para quem não pode ver as versões, o oficial. O outro pode citar a revisão de que o arquivo saiu. */
 export type ArquivoExibido = Pick<Arquivo, "id" | "formato" | "tamanho" | "nomeOriginal" | "criadoEm">;
 
 export interface VersaoInterna {
@@ -40,7 +43,8 @@ export interface VersaoInterna {
   readonly arquivos: readonly ArquivoExibido[];
 }
 
-export interface RevisaoAberta extends Pick<Revisao, "id" | "numero" | "estado" | "codigo" | "titulo" | "criadaEm"> {
+export interface RevisaoAberta extends Pick<Revisao, "id" | "numero" | "estado" | "codigo" | "titulo"> {
+  readonly atualizadaEm: Date;
   /** Como `R02`. */
   readonly rxx: string;
   readonly vigencia: Vigencia | null;
@@ -186,9 +190,11 @@ export const abrirDocumento = (
           estado: revisao.estado,
           codigo: revisao.codigo,
           titulo: revisao.titulo,
-          criadaEm: revisao.criadaEm,
+          atualizadaEm: ultimaAtualizacao(revisao, revisao.arquivos),
           vigencia: vigenciaDaRevisao(revisao, revisoes),
-          arquivos: revisao.arquivos.map(mostrarArquivo),
+          arquivos: revisao.arquivos.map((arquivo) =>
+            mostrarArquivo(versoes ? arquivo : { ...arquivo, nomeOriginal: nomeParaDownload({ ...revisao, formato: arquivo.formato }) }),
+          ),
           versoesInternas: versoes ? mostrarVersoes(versoes) : null,
           soNaAnterior: formatosNaAnterior(revisao, revisoes).map(({ formato, numero }) => ({
             formato,

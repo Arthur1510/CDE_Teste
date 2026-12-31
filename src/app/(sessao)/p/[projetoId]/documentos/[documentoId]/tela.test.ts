@@ -23,7 +23,7 @@ const revisao = (numero: number, estado: EstadoDaRevisao, mudancas: Partial<Revi
   estado,
   codigo: "RIA-ARQ-EX-PL-F001",
   titulo: `Térreo ${numero}`,
-  criadaEm: EM(10 + numero),
+  atualizadaEm: EM(10 + numero),
   vigencia: null,
   arquivos: [arquivo(`a${numero}`)],
   versoesInternas: null,
@@ -117,13 +117,12 @@ const versao = (numero: number, atual: boolean, ...arquivos: RevisaoAberta["arqu
 describe("as versões internas", () => {
   const V2 = versao(2, true, arquivo("v2", "PDF", 14));
   const V1 = versao(1, false, arquivo("v1", "PDF", 12), arquivo("dwg", "DWG", 13));
-  const COM_DUAS = { ...PUBLICADA, versoesInternas: [V2, V1], arquivos: V2.arquivos };
+  const COM_DUAS = { ...PUBLICADA, atualizadaEm: EM(13), versoesInternas: [V2, V1], arquivos: V2.arquivos };
   const naLista = (mudancas: Partial<RevisaoAberta>) => montar("", { revisoes: [{ ...COM_DUAS, ...mudancas }] })!.revisoes[0];
 
   it("com mais de uma, a revisão diz em qual está, e cada uma tem a sua data, os seus arquivos e o seu endereço", () => {
     const revisao = naLista({});
     expect(revisao).toMatchObject({ versao: "v2", arquivos: [{ id: "v2", formato: "PDF" }], endereco: "/p/p/documentos/d1?rev=R01" });
-    // A da versão que os botões da linha baixam, e não a do primeiro envio da revisão.
     expect(revisao.data).toContain("13/03/2026");
     expect(revisao.versoes).toEqual([
       { nome: "v2", data: expect.stringContaining("13/03/2026"), atual: true, aberta: false, endereco: "/p/p/documentos/d1?rev=R01", arquivos: [{ id: "v2", formato: "PDF" }] },

@@ -56,6 +56,11 @@ Com uma revisão em `WIP`, quem envia escolhe: ajuste pequeno, com o mesmo selo,
 - É gravado com o arquivo e, como ele, não muda depois. Aparece junto da versão e, no histórico, junto do envio.
 - **Só a equipe da disciplina e a coordenação o leem**, também depois de a revisão ser compartilhada: é anotação de trabalho. O texto que todos leem continua sendo o da submissão (F03).
 
+### Data e nome do arquivo
+
+- A data de uma revisão, na lista, no painel e na página, é a do último arquivo recebido (ajuste de 2026-12-30). A do primeiro envio, ao lado do histórico, contaria a quem não vê versões que houve outra.
+- Quem não pode ver as versões lê o nome oficial do arquivo, o mesmo do download. O nome original pode citar a revisão de que ele saiu, e só a equipe da disciplina e a coordenação o leem.
+
 ### Visibilidade
 
 | Quem | `ARQUIVADO` | Versões |

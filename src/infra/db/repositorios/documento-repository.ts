@@ -18,6 +18,7 @@ import { unionAll } from "drizzle-orm/pg-core";
 import {
   arquivosDaVersao,
   ESTADOS,
+  ultimaAtualizacao,
   type Arquivo,
   type Documento,
   type EstadoDaRevisao,
@@ -139,7 +140,10 @@ const ORDENACAO: Readonly<Record<OrdemDaLista, SQL>> = {
   CODIGO: sql`${tabelaDeRevisoes.codigo} collate "C"`,
   TITULO: sql`${tabelaDeRevisoes.titulo} collate "und-x-icu"`,
   REVISAO: sql`${tabelaDeRevisoes.numero}`,
-  DATA: sql`${tabelaDeRevisoes.criadaEm}`,
+  // A mesma de `ultimaAtualizacao`.
+  DATA: sql`greatest(${tabelaDeRevisoes.criadaEm}, (
+    select max(${tabelaDeArquivos.criadoEm}) from ${tabelaDeArquivos} where ${tabelaDeArquivos.revisaoId} = ${tabelaDeRevisoes.id}
+  ))`,
 };
 
 function doLugar({ disciplinaId, fase, pastas }: FiltrosDaLista): SQL | undefined {
@@ -368,6 +372,7 @@ export class DocumentoRepository implements IDocumentoRepository {
         documento,
         exibida: mostrarRevisao(revisao),
         versaoAtual: revisao.versaoAtual,
+        atualizadaEm: ultimaAtualizacao(revisao, comArquivos[indice].arquivos),
         formatos: arquivosAtuais(comArquivos[indice]).map(({ formato }) => formato),
         visiveis: (visiveis.get(documento.id) ?? []).map(({ revisao: { numero, estado } }) => ({ numero, estado })),
       })),

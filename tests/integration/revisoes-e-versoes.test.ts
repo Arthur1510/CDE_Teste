@@ -518,6 +518,38 @@ describe("arquivadas e versões não dão sinal a quem não as vê (C18)", () =>
     ]);
   });
 
+  it("a lista ordena pela data do último arquivo recebido, e não pela do primeiro", async () => {
+    await mandar("R00.pdf");
+    await enviar(ana, { projetoId: ria.id, nome: nomeDe("R00.pdf", "F002"), agora: diasDepois(1) });
+    const folhas = async () => (await listar(ana, { ordem: "DATA", sentido: "DECRESCENTE" })).linhas.map(({ codigo }) => codigo.slice(-4));
+    expect(await folhas()).toEqual(["F002", "F001"]);
+    await mandar("R00.pdf", { agora: diasDepois(2) });
+    expect(await folhas()).toEqual(["F001", "F002"]);
+  });
+
+  it("o nome do arquivo e as datas não denunciam a escolha da revisão nem um envio anterior", async () => {
+    await liberarWip();
+    const { documentoId } = await mandar("R00.pdf");
+    // Quem envia trocou a revisão na tela, sem renomear o arquivo.
+    await mandar("R00.pdf", { correcoes: { REVISAO: "R01" }, agora: diasDepois(1) });
+    await mandar("R01.pdf", { agora: diasDepois(5) });
+    const aberta = async (pessoa: Pessoa) => (await abrir(pessoa, documentoId)).revisoes[0];
+    const conferir = async (pessoa: Pessoa, quem: string) => {
+      const { rxx, arquivos: atuais, atualizadaEm } = await aberta(pessoa);
+      expect([rxx, atuais.map(({ nomeOriginal }) => nomeOriginal)], quem).toEqual(["R01", [nomeDe("R01.pdf")]]);
+      const { eventos: fatos } = await historico(pessoa, documentoId);
+      const [linha] = (await listar(pessoa)).linhas;
+      expect([atualizadaEm, linha.atualizadaEm, ...fatos.map(({ quando }) => quando)], quem).toEqual(Array(3).fill(diasDepois(5)));
+    };
+    await conferir(liberado, "liberado");
+    await mudarEstado(documentoId, 1, "PUBLICADO");
+    for (const [quem, pessoa] of Object.entries({ edu, obra, leitor })) await conferir(pessoa, quem);
+
+    // A equipe confere o que enviou, com o nome que o arquivo tinha.
+    const nomes = (await aberta(ana)).versoesInternas!.map(({ arquivos: dela }) => dela[0].nomeOriginal);
+    expect(nomes).toEqual([nomeDe("R01.pdf"), nomeDe("R00.pdf")]);
+  });
+
   it("quem tem a liberação de WIP vê só a atual: a que foi arquivada some, com os arquivos e os fatos dela", async () => {
     await liberarWip();
     const { documentoId, arquivoId: antigo } = await mandar("R00.pdf", { titulo: "Estudo velho", oQueMudou: "Escada nova" });

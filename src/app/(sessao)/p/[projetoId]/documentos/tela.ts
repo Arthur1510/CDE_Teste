@@ -437,7 +437,7 @@ function mostrarLinha(linha: LinhaDeDocumento, emPastaDeEstado: boolean, enderec
     vigencia: linha.vigencia,
     formatos: linha.formatos.join(", "),
     equipe: linha.equipe ?? "Sem equipe",
-    data: formatarDataHora(linha.criadaEm),
+    data: formatarDataHora(linha.atualizadaEm),
     ...(outras.length > 0 && { outras }),
   };
 }
@@ -453,12 +453,12 @@ export const mostrarArquivos = (arquivos: readonly ArquivoExibido[]): ArquivoNoI
     tamanho: formatarTamanho(tamanho),
   }));
 
-const mostrarRevisao = ({ rxx, estado, vigencia, criadaEm, arquivos, versoesInternas }: RevisaoAberta): RevisaoNoInspetor => ({
+const mostrarRevisao = ({ rxx, estado, vigencia, atualizadaEm, arquivos, versoesInternas }: RevisaoAberta): RevisaoNoInspetor => ({
   rxx,
   ...nomearVersao(versoesInternas?.length),
   estado,
   vigencia,
-  data: formatarDataHora(criadaEm),
+  data: formatarDataHora(atualizadaEm),
   arquivos: mostrarArquivos(arquivos),
 });
 
@@ -474,7 +474,7 @@ export function mostrarNoHistorico(
   naTela: { readonly rxx: string; readonly versao?: number },
 ): RevisaoNoHistorico[] {
   const abrir = (rxx: string, versao?: number) => enderecoDoDocumento(projetoId, documentoId, { rxx, versao });
-  return revisoes.map(({ id, rxx, estado, vigencia, criadaEm, arquivos, versoesInternas, soNaAnterior, allowedActions }) => {
+  return revisoes.map(({ id, rxx, estado, vigencia, atualizadaEm, arquivos, versoesInternas, soNaAnterior, allowedActions }) => {
     const daRevisao = rxx === naTela.rxx;
     const versoes = versoesInternas ?? [];
     const versaoAtual = versoes.find(({ atual }) => atual);
@@ -483,7 +483,7 @@ export function mostrarNoHistorico(
       ...nomearVersao(versoes.length),
       estado,
       vigencia,
-      data: formatarDataHora(versaoAtual?.criadaEm ?? criadaEm),
+      data: formatarDataHora(atualizadaEm),
       endereco: abrir(rxx),
       aberta: daRevisao && naTela.versao === undefined,
       arquivos: paraBaixar(arquivos),

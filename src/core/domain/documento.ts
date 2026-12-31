@@ -194,6 +194,12 @@ export function problemaDaAnotacao(texto: string): string | null {
   }
 }
 
+/** A do último arquivo recebido, que está sempre na versão atual. */
+export const ultimaAtualizacao = (
+  { criadaEm }: Pick<Revisao, "criadaEm">,
+  arquivos: readonly Pick<Arquivo, "criadoEm">[],
+): Date => new Date(Math.max(criadaEm.getTime(), ...arquivos.map(({ criadoEm }) => criadoEm.getTime())));
+
 /**
  * A que um envio sem título mantém. `revisoes`: todas, não só as visíveis. Depois de uma retomada, a de número maior
  * está arquivada: o título dela é de um conteúdo que a equipe deixou de lado, e nem todos podem lê-lo.

@@ -53,6 +53,8 @@ export interface LinhaDaLista {
   readonly exibida: RevisaoVisivel;
   /** Da exibida. Só para quem `podeVerVersoesInternas`. */
   readonly versaoAtual: number;
+  /** A de `ultimaAtualizacao`. */
+  readonly atualizadaEm: Date;
   /** Os da versão atual da exibida, na ordem do catálogo. */
   readonly formatos: readonly Formato[];
   /** Todas as do documento que a pessoa vê, da mais nova à mais antiga, para `wipMaisNovo` e `vigenciaDaRevisao`. */

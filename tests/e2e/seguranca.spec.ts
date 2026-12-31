@@ -89,8 +89,7 @@ test("trocar a senha e sair derrubam as sessões copiadas (C38)", async ({ page,
   expect(await inicio(outroAparelho)).toBe("/entrar");
   expect(await chamarAction(outroAparelho, "alterarPerfil", { nome: "Invasor" }, "/perfil")).toContain("NAO_AUTENTICADO");
 
-  const copia = await browser.newContext({ storageState: await page.context().storageState() });
-  const comCopia = await copia.newPage();
+  const comCopia = await outraPessoa(browser, { storageState: await page.context().storageState() });
   expect(await inicio(comCopia)).toBe("/projetos");
   await page.getByRole("button", { name: /^Conta/ }).click();
   await page.getByRole("menuitem", { name: "Sair" }).click();

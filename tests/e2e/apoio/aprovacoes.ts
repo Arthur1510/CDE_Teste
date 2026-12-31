@@ -96,6 +96,11 @@ export async function abrirSoComOEsqueleto(page: Page, endereco: string) {
     await rota.fulfill({ response: resposta, body: html.slice(0, fim) });
   });
   await page.goto(endereco, { waitUntil: "commit" });
+  // Antes do estilo, o esqueleto já está na página, mas em outro lugar.
+  await page.waitForFunction(() => {
+    const estilos = [...document.querySelectorAll<HTMLLinkElement>("link[rel=stylesheet]")];
+    return estilos.length > 0 && estilos.every(({ sheet }) => sheet);
+  });
 }
 
 /** A conexão cai no meio da resposta, depois da moldura e antes da lista. A busca antecipada do Next não traz a lista. */

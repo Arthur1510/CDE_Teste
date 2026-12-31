@@ -22,7 +22,7 @@ import {
 import { linhaDoDocumento, linhasDaLista } from "./apoio/documentos";
 import { enviarTudo, escolher, arquivo, naoPedirAprovacao, naAction } from "./apoio/envio";
 import { abrirPeloInspetor, esperarDesenho, lateral, pdf, prancha as visualizador } from "./apoio/pagina-do-documento";
-import { abrirDaLista, entrarComo, PROJETO_SEMEADO, projetoComCoordenador, projetoComProjetista } from "./apoio/projeto";
+import { abrirDaLista, entrarComo, outraPessoa, PROJETO_SEMEADO, projetoComCoordenador, projetoComProjetista } from "./apoio/projeto";
 import { mandar, painelDoDocumento } from "./apoio/revisoes";
 import { acionarPeloTeclado, escreverPeloTeclado, irComTab } from "./apoio/teclado";
 import { conferirFolgaDeToque, sobraNaLargura } from "./apoio/tela";
@@ -507,7 +507,7 @@ test("aba, disciplina e item ficam no endereço, que reproduz a tela; a fila cob
   };
   await page.reload();
   await conferir(page);
-  const outra = await (await browser.newContext({ viewport: NO_COMPUTADOR })).newPage();
+  const outra = await outraPessoa(browser, { viewport: NO_COMPUTADOR });
   await entrarComo(outra, "Coordenador");
   await outra.goto(page.url());
   await conferir(outra);

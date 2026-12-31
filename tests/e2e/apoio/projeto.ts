@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { expect, type Browser, type Page } from "@playwright/test";
+import { expect, test, type Browser, type BrowserContext, type BrowserContextOptions, type Page, type TestInfo } from "@playwright/test";
 import { SENHA_DE_TESTE } from "@/infra/local/usuarios-de-teste";
 import { emailNovo, entrarPelaTela, SENHA } from "./conta";
 import { DECIDIDOS } from "./decididos";
@@ -36,8 +36,20 @@ export async function irParaAba(page: Page, aba: string) {
   await expect(link).toHaveAttribute("aria-current", "page");
 }
 
-/** Um navegador sem relação com os outros. Fecha com o teste. */
-export const outraPessoa = async (browser: Browser) => (await browser.newContext()).newPage();
+const sessoes: { doTeste: TestInfo | null; abertas: BrowserContext[] } = { doTeste: null, abertas: [] };
+
+/**
+ * Um navegador sem relação com os outros. O Playwright não fecha os criados à mão, e centenas deles travam o CI:
+ * os de um teste se fecham quando o seguinte abre o primeiro.
+ */
+export async function outraPessoa(browser: Browser, opcoes?: BrowserContextOptions): Promise<Page> {
+  const anteriores = sessoes.doTeste === test.info() ? [] : sessoes.abertas.splice(0);
+  sessoes.doTeste = test.info();
+  await Promise.all(anteriores.map((sessao) => sessao.close()));
+  const sessao = await browser.newContext(opcoes);
+  sessoes.abertas.push(sessao);
+  return sessao.newPage();
+}
 
 export async function preencherProjeto(page: Page, dados: { nome: string; codigo: string; email: string }) {
   await page.getByRole("button", { name: "Novo projeto" }).click();

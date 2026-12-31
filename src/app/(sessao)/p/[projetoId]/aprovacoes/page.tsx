@@ -16,7 +16,7 @@ import { carregarPagina, type Sessao } from "../../../../_servidor/sessao";
 import { MolduraDoProjeto } from "../../../moldura";
 import { consultaDe } from "../documentos/endereco";
 import { Aprovacoes } from "./aprovacoes";
-import { LARGURA_DA_MESA } from "./largura";
+import { COLUNA_DE_QUANDO, COLUNA_DO_DOCUMENTO, LARGURA_DA_MESA } from "./largura";
 import { montarTela } from "./tela";
 
 type Propriedades = PageProps<"/p/[projetoId]/aprovacoes">;
@@ -80,9 +80,12 @@ const Carregando = ({ aba, comItem }: { aba?: string; comItem: boolean }) => (
     }
   >
     <DataTableCarregando
-      colunas={["Documento", aba === "publicar" ? "Compartilhada" : "Pedido"]}
+      colunas={[
+        { titulo: "Documento", className: COLUNA_DO_DOCUMENTO },
+        { titulo: aba === "publicar" ? "Compartilhada" : "Pedido", className: COLUNA_DE_QUANDO, aDireita: true },
+      ]}
       comCaixas
-      alturaDaLinha={cn("h-22.5", aba === "publicar" ? "md:h-13.75" : "md:h-18.25")}
+      alturaDaLinha={aba === "publicar" ? "h-22.5 md:h-13.75" : "h-27.5 md:h-18.25"}
     />
   </ListaComPainel>
 );

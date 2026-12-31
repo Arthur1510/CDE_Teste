@@ -17,7 +17,8 @@ import { TituloDaPagina } from "@/components/domain/TituloDaPagina";
 import { Button, buttonVariants } from "@/components/ui/button";
 import type { MaisNova } from "./decisao";
 import { podar, type ResultadoDoLote } from "./lote";
-import { LARGURA_DA_MESA } from "./largura";
+import { COLUNA_DE_QUANDO, COLUNA_DO_DOCUMENTO, LARGURA_DA_MESA } from "./largura";
+import { contarSelecionados } from "./lote";
 import { Mesa } from "./mesa";
 import { ResultadoNaMesa, ResumoDoLote } from "./resumo-do-lote";
 import type { ItemNaTela, TelaDeAprovacoes, VazioDaFila } from "./tela";
@@ -34,7 +35,7 @@ const SeloDaMaisNova = ({ maisNova: { rxx, pedido } }: { maisNova: MaisNova }) =
 const colunasDe = (tipo: TelaDeAprovacoes["tipo"], abrir: (item: ItemNaTela) => void): Coluna<ItemNaTela>[] => [
   {
     titulo: "Documento",
-    className: "md:pr-2",
+    className: COLUNA_DO_DOCUMENTO,
     celula: (item) => (
       <span className="grid gap-0.5">
         <Link
@@ -66,7 +67,7 @@ const colunasDe = (tipo: TelaDeAprovacoes["tipo"], abrir: (item: ItemNaTela) => 
   {
     titulo: tipo === "PEDIDO" ? "Pedido" : "Compartilhada",
     semRotuloNaLista: true,
-    className: "md:pl-2 md:text-right",
+    className: COLUNA_DE_QUANDO,
     celula: ({ haQuanto, quando, quem }) => (
       <span className="flex flex-col max-md:flex-row max-md:flex-wrap max-md:gap-x-2">
         <span>{haQuanto}</span>
@@ -108,22 +109,27 @@ function SemItens({ tipo, vazio }: { tipo: TelaDeAprovacoes["tipo"]; vazio: Vazi
   }
 }
 
-const BarraDaSelecao = ({ quantos, aoVer, aoLimpar }: { quantos: number; aoVer: () => void; aoLimpar: () => void }) => (
+const BarraDaSelecao = ({
+  tipo,
+  quantos,
+  aoVer,
+  aoLimpar,
+}: Pick<TelaDeAprovacoes, "tipo"> & { quantos: number; aoVer: () => void; aoLimpar: () => void }) => (
   <div
     className={
-      quantos > 0 ? "flex min-h-12 shrink-0 flex-wrap items-center gap-x-1 bg-selected py-1 pr-2 pl-4" : "sr-only"
+      quantos > 0 ? "flex min-h-12 shrink-0 flex-wrap items-center bg-selected py-1 pr-1 pl-4" : "sr-only"
     }
   >
     {/* Já na página antes da primeira marca: sem isso, leitores de tela não a anunciam. */}
     <p role="status" className="mr-auto font-semibold">
-      {quantos > 0 && `${quantos} ${quantos === 1 ? "selecionado" : "selecionados"}`}
+      {quantos > 0 && contarSelecionados(tipo, quantos)}
     </p>
     {quantos > 0 && (
       <>
-        <Button variant="ghost" onClick={aoVer} className="px-3 text-primary max-md:h-11">
+        <Button variant="ghost" onClick={aoVer} className="px-2 text-primary max-md:h-11">
           Ver resumo
         </Button>
-        <Button variant="ghost" onClick={aoLimpar} className="px-3 text-primary max-md:h-11">
+        <Button variant="ghost" onClick={aoLimpar} className="px-2 text-primary max-md:h-11">
           Limpar seleção
         </Button>
       </>
@@ -220,6 +226,7 @@ export function Aprovacoes({ projetoId, tela }: { projetoId: string; tela: TelaD
         <>
           <Abas rotulo="Aprovações" abas={tela.abas} className="mx-0 px-1 md:mx-0" />
           <BarraDaSelecao
+            tipo={tipo}
             quantos={marcadas.length}
             aoVer={() => {
               setDoLote(null);

@@ -50,12 +50,13 @@ const LINHA = "relative border-b border-divider last:border-b-0 max-md:grid max-
 const CELULA = "md:px-4 md:py-1.5";
 const ORDENAVEL =
   "flex w-fit items-center gap-1 rounded-sm outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring";
-/** O degradê encobre aos poucos o que passa por baixo, e some sozinho quando a tabela cabe na tela. */
-const FIXA =
-  "md:sticky md:bg-card md:before:pointer-events-none md:before:absolute md:before:top-0 md:before:bottom-px md:before:-left-4 md:before:w-4 md:before:bg-linear-to-l md:before:from-card md:before:to-transparent";
-/** Só a primeira das fixas: diz que há colunas escondidas atrás dela, e some ao chegar ao fim da rolagem. */
+const FIXA = "md:sticky md:bg-card";
+/**
+ * Só a primeira das fixas: diz que há colunas escondidas atrás dela, e some ao chegar ao fim da rolagem.
+ * No respiro da própria coluna: fora dela, cobriria o fim da vizinha.
+ */
 const BORDA_DAS_FIXAS =
-  "md:after:borda-de-rolagem md:after:pointer-events-none md:after:absolute md:after:inset-y-0 md:after:-left-2 md:after:w-2 md:after:border-r md:after:border-border md:after:bg-linear-to-l md:after:from-foreground/15 md:after:to-transparent";
+  "md:after:borda-de-rolagem md:after:pointer-events-none md:after:absolute md:after:inset-y-0 md:after:left-0 md:after:w-2 md:after:border-l md:after:border-border md:after:bg-linear-to-r md:after:from-foreground/15 md:after:to-transparent";
 
 /** Acima do link que cobre a linha, e com 44 px de alvo. */
 const Caixa = ({
@@ -259,17 +260,23 @@ export const PaginasDaTabela = ({
   </div>
 );
 
+interface ColunaCarregando extends Pick<Coluna<never>, "titulo" | "className"> {
+  /** A barra é um bloco, e não segue o alinhamento do texto. */
+  readonly aDireita?: boolean;
+}
+
 export function DataTableCarregando({
-  colunas,
+  colunas: titulosOuColunas,
   comCaixas = false,
   alturaDaLinha,
 }: {
-  colunas: readonly string[];
+  colunas: readonly (string | ColunaCarregando)[];
   /** A tabela que vem tem seleção. */
   comCaixas?: boolean;
   /** A das linhas que vêm, em classe, quando têm mais de uma de texto: a lista não salta ao chegar. */
   alturaDaLinha?: string;
 }) {
+  const colunas = titulosOuColunas.map((coluna): ColunaCarregando => (typeof coluna === "string" ? { titulo: coluna } : coluna));
   const caixa = (
     <div className="grid size-11 place-items-center">
       <Skeleton className="size-4.5" />
@@ -282,8 +289,8 @@ export function DataTableCarregando({
         <thead className="max-md:hidden">
           <tr>
             {comCaixas && <th className={cn(CABECALHO, "w-11 py-0 pr-0 pl-1")}>{caixa}</th>}
-            {colunas.map((titulo) => (
-              <th key={titulo} className={CABECALHO}>
+            {colunas.map(({ titulo, className }) => (
+              <th key={titulo} className={cn(CABECALHO, className)}>
                 {titulo}
               </th>
             ))}
@@ -293,9 +300,9 @@ export function DataTableCarregando({
           {Array.from({ length: 5 }, (_, linha) => (
             <tr key={linha} className={cn(LINHA, comCaixas && "max-md:pl-13", alturaDaLinha)}>
               {comCaixas && <td className={CELULA_DA_CAIXA}>{caixa}</td>}
-              {colunas.map((titulo) => (
-                <td key={titulo} className={CELULA}>
-                  <Skeleton className="h-4 w-2/3" />
+              {colunas.map(({ titulo, className, aDireita }) => (
+                <td key={titulo} className={cn(CELULA, className)}>
+                  <Skeleton className={cn("h-4 w-2/3", aDireita && "md:ml-auto")} />
                 </td>
               ))}
             </tr>

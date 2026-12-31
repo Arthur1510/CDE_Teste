@@ -25,8 +25,8 @@ const CONSEQUENCIAS: Readonly<Record<AcaoDaFila, string>> = {
   publicar: `As revisões são publicadas sem ressalvas, para a obra e os leitores que as recebem. ${NAO_TEM_VOLTA}`,
 };
 
-const Lista = ({ itens }: { itens: readonly ItemNaTela[] }) => (
-  <ul aria-label="Selecionados" className="grid divide-y divide-divider">
+const Lista = ({ tipo, itens }: Pick<TelaDeAprovacoes, "tipo" | "itens">) => (
+  <ul aria-label={tipo === "PEDIDO" ? "Pedidos selecionados" : "Revisões selecionadas"} className="grid divide-y divide-divider">
     {itens.map(({ revisaoId, codigo, rxx, titulo }) => (
       <li key={revisaoId} className="grid py-2 first:pt-0">
         <span className="font-mono text-xs wrap-anywhere">
@@ -169,7 +169,7 @@ export function ResumoDoLote({
       }
     >
       <Frases frases={descreverLote(escrevendo ? "devolver" : principal, itens, { antesDeEscolher: true })} />
-      <Lista itens={itens} />
+      <Lista tipo={tipo} itens={itens} />
     </CartaoDaMesa>
   );
 }

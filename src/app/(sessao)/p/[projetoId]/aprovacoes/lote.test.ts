@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contarItens, descreverLote, lerResultado, podar, proximoItem } from "./lote";
+import { contarItens, contarSelecionados, descreverLote, lerResultado, podar, proximoItem } from "./lote";
 import type { ItemNaTela } from "./tela";
 
 const item = (numero: number, mudancas: Partial<ItemNaTela> = {}): ItemNaTela => ({
@@ -66,6 +66,11 @@ describe("o resumo do lote", () => {
   it("usa o singular com um só", () => {
     expect(contarItens("aprovar", 1)).toBe("1 pedido");
     expect(contarItens("publicar", 3)).toBe("3 revisões");
+  });
+
+  it("a barra da seleção dá às marcadas o nome que elas têm no resumo", () => {
+    expect([1, 3].map((total) => contarSelecionados("PEDIDO", total))).toEqual(["1 pedido selecionado", "3 pedidos selecionados"]);
+    expect([1, 4].map((total) => contarSelecionados("PUBLICACAO", total))).toEqual(["1 revisão selecionada", "4 revisões selecionadas"]);
   });
 });
 

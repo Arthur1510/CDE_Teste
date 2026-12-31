@@ -247,13 +247,18 @@ test("vários marcados viram o resumo do lote, com os de conteúdo próprio; dep
   await conferirPedidos(pedro, 4);
   const estado = pedro.getByRole("status").filter({ hasText: "selecionado" });
   await caixa(pedro, prancha("F001")).check();
-  await expect(estado).toHaveText("1 selecionado");
+  await expect(estado).toHaveText("1 pedido selecionado");
   // Marcar pelo teclado continua na lista: o resumo aparece ao lado, sem tomar o foco.
   await irComTab(pedro, caixa(pedro, prancha("F002")));
   await pedro.keyboard.press("Space");
   await expect(caixa(pedro, prancha("F002"))).toBeFocused();
   await caixa(pedro, daVizinha("F003")).check();
-  await expect(estado).toHaveText("3 selecionados");
+  await expect(estado).toHaveText("3 pedidos selecionados");
+  // Em uma linha também em 1024 px, onde a lista é mais estreita.
+  await pedro.setViewportSize({ width: 1024, height: 900 });
+  const [oEstado, limpar] = [(await estado.boundingBox())!, (await botao(pedro, "Limpar seleção").boundingBox())!];
+  expect(limpar.y).toBeLessThan(oEstado.y + oEstado.height);
+  await pedro.setViewportSize(NO_COMPUTADOR);
   const lote = mesa(pedro, "3 pedidos no lote");
   await expect(lote.getByRole("list", { name: "Selecionados" }).getByRole("listitem")).toHaveCount(3);
   await expect(lote).toContainText("2 são de conteúdo seu");
@@ -753,7 +758,7 @@ test("em 360 px, a mesa toma o lugar da lista, e fila, decisão, lote e confirma
 
   // Marcar não tira a lista da frente: o resumo só abre quando pedido.
   for (const folha of ["F001", "F002"]) await caixa(page, `${codigo}-ARQ-EX-PL-${folha}`).check();
-  await expect(page.getByText("2 selecionados")).toBeVisible();
+  await expect(page.getByText("2 pedidos selecionados")).toBeVisible();
   await expect(itensDaFila(page).first()).toBeVisible();
   expect(await sobraNaLargura(page)).toBe(0);
   await botao(page, "Ver resumo").click();
@@ -857,6 +862,70 @@ test("a lista e a mesa não mudam de lugar entre carregando, sem item e com item
   const quem = itensDaFila(page).first().getByText(/^Projetista de /);
   await expect(quem).toBeVisible();
   expect((await quem.boundingBox())!.height).toBeLessThanOrEqual(21);
+});
+
+test("ao carregar, o título e as barras de Pedido já ficam à direita, e em 360 px a linha tem a altura da que vem, em cada aba (C42)", async ({ page }) => {
+  await entrarComo(page, "Coordenador");
+  const id = await abrirDaLista(page, PROJETO_SEMEADO);
+  /** Do título e do que está na célula, e não das caixas da tabela. */
+  const daSegundaColuna = (tabela: Locator) =>
+    tabela.evaluate((elemento) => {
+      const lados = (alvo: Element) => {
+        const texto = document.createRange();
+        texto.selectNodeContents(alvo);
+        const { left, right } = texto.getBoundingClientRect();
+        return { left: Math.round(left), right: Math.round(right) };
+      };
+      const celulas = elemento.querySelectorAll("tbody tr:first-child td");
+      return { titulo: lados(elemento.querySelectorAll("thead th")[2]!), fim: lados(celulas[2]!).right };
+    });
+  const alturaDaPrimeira = async (tabela: Locator) => (await tabela.locator("tbody tr").first().boundingBox())!.height;
+  for (const aba of ["pedidos", "publicar"]) {
+    const endereco = `/p/${id}/aprovacoes?aba=${aba}`;
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await abrirSoComOEsqueleto(page, endereco);
+    const esqueleto = page.locator("table[aria-hidden]");
+    await expect(esqueleto).toBeVisible();
+    const colunaCarregando = await daSegundaColuna(esqueleto);
+    await page.setViewportSize({ width: 360, height: 800 });
+    const alturaCarregando = await alturaDaPrimeira(esqueleto);
+    await page.unroute(endereco);
+
+    await page.goto(endereco);
+    await expect(itensDaFila(page).first()).toBeVisible();
+    const altura = await alturaDaPrimeira(fila(page));
+    expect.soft(Math.abs(altura - alturaCarregando), `${aba}: ${alturaCarregando} e ${altura}`).toBeLessThanOrEqual(2);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    expect.soft(colunaCarregando, aba).toEqual(await daSegundaColuna(fila(page)));
+  }
+});
+
+test("na aba Publicar, o fim da mesa não encosta no rodapé sem dizer que há mais abaixo, em nenhuma altura de tela (C38)", async ({ page }) => {
+  test.slow();
+  await entrarComo(page, "Coordenador");
+  const id = await abrirDaLista(page, PROJETO_SEMEADO);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/p/${id}/aprovacoes?aba=publicar`);
+  await abrirItem(page, "RIA-ARQ-EX-PL-F002");
+  const aberta = mesa(page, "Planta baixa do pavimento tipo, R01");
+  const ultimo = aberta.getByRole("region", { name: "Arquivos" }).getByRole("button", { name: /^Baixar/ }).last();
+  await expect(ultimo).toBeAttached();
+  await esperarDesenho(page);
+  const semRespiro = () =>
+    ultimo.evaluate(async (botao) => {
+      // O sinal responde à nova altura no quadro seguinte.
+      for (let quadro = 0; quadro < 3; quadro++) await new Promise(requestAnimationFrame);
+      let area = botao.parentElement!;
+      while (getComputedStyle(area).overflowY !== "auto") area = area.parentElement!;
+      if (area.nextElementSibling) return 0;
+      return Math.max(0, 12 - (area.getBoundingClientRect().bottom - botao.getBoundingClientRect().bottom));
+    });
+  for (const width of [1024, 1280, 1440]) {
+    for (let height = 760; height <= 1080; height += 8) {
+      await page.setViewportSize({ width, height });
+      await expect.poll(semRespiro, `${width} x ${height}`).toBe(0);
+    }
+  }
 });
 
 test("o Esc não descarta o motivo nem as ressalvas já digitados, e um aviso que some não tira o foco deles (C37, C38, C40)", async ({ browser }) => {

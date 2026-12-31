@@ -255,6 +255,41 @@ test("em Enviar, a situação não cobre nenhum campo a corrigir e diz quais sã
   expect(await caixa.evaluate(({ scrollWidth, clientWidth }) => scrollWidth - clientWidth)).toBe(0);
 });
 
+/** As sombras à vista das colunas fixas: onde começam e quanto passam do respiro da própria célula. */
+const sombrasDasFixas = (page: Page) =>
+  tabela(page).evaluate((elemento) =>
+    [...elemento.querySelectorAll("th, td")].flatMap((celula) => {
+      const { right, paddingLeft } = getComputedStyle(celula);
+      if (right === "auto") return [];
+      return ["::before", "::after"].flatMap((parte) => {
+        const { content, opacity, left, width } = getComputedStyle(celula, parte);
+        if (content === "none" || Number(opacity) === 0) return [];
+        return [{ inicio: parseFloat(left), sobreOTexto: Math.max(0, parseFloat(left) + parseFloat(width) - parseFloat(paddingLeft)) }];
+      });
+    }),
+  );
+
+test("em Enviar, a sombra da situação só existe com coluna escondida, e nunca sobre o que está à vista", async ({ browser }) => {
+  const { projetista: page, codigo, em } = await projetoComProjetista(browser);
+  await mandar(page, em("enviar"), [arquivo(`${codigo}-ARQ-EX-PL-F001-R00.pdf`)]);
+  await page.goto(em("enviar"));
+  await escolher(page, arquivo(`${codigo}-ARQ-EX-PL-F001-R01.pdf`));
+  await expect(page.getByText(/lerá este texto/)).toBeVisible();
+  const caixa = tabela(page).locator("..");
+  const escondido = () => caixa.evaluate(({ scrollWidth, clientWidth, scrollLeft }) => Math.round(scrollWidth - clientWidth - scrollLeft));
+  // Com o seletor de revisão, a tabela só passa da tela em 1024 px.
+  for (const largura of [1024, 1280, 1440, 1920]) {
+    await page.setViewportSize({ width: largura, height: 900 });
+    await caixa.evaluate((elemento) => elemento.scrollTo({ left: 0 }));
+    await (largura === 1024 ? expect.poll(escondido).toBeGreaterThan(0) : expect.poll(escondido, `${largura} px`).toBe(0));
+    // Uma no cabeçalho e uma na linha, dentro da própria coluna.
+    const esperadas = largura === 1024 ? Array(2).fill({ inicio: 0, sobreOTexto: 0 }) : [];
+    await expect.soft.poll(() => sombrasDasFixas(page), `${largura} px`).toEqual(esperadas);
+    await caixa.evaluate((elemento) => elemento.scrollTo({ left: elemento.scrollWidth }));
+    await expect.soft.poll(() => sombrasDasFixas(page), `${largura} px, no fim da rolagem`).toEqual([]);
+  }
+});
+
 test("em Documentos, a data fica em uma linha e a última coluna guarda a margem do cartão", async ({ page }) => {
   await abrirProjetoSemeado(page, 1280);
   const documentos = page.getByRole("table", { name: "Documentos" });
@@ -337,6 +372,28 @@ test("em 360 px, as ações de Documentos começam junto do título, também com
   await page.addStyleTag({ content: "main * { letter-spacing: 1px !important; transition: none !important }" });
   expect(await inicio(page.getByRole("button", { name: "Pastas", exact: true }))).toBe(margem);
   expect(await fimDeEnviar()).toBe(360 - margem);
+});
+
+test("em 360 px, abrir a ordem ou um filtro não tira os botões do lugar", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await entrarComo(page, "Coordenador");
+  const id = await abrirDaLista(page, PROJETO_SEMEADO);
+  for (const [tela, nomes] of [
+    ["aprovacoes", ["Disciplina: Todas as disciplinas"]],
+    ["documentos", [/^Filtrar por pedido/, /^Ordenar/]],
+  ] as const) {
+    await page.goto(`/p/${id}/${tela}`);
+    for (const nome of nomes) {
+      // Com o menu aberto, o resto da página sai da árvore de acessibilidade.
+      const gatilho = page.getByRole("button", { name: nome, includeHidden: true });
+      const fechado = await gatilho.boundingBox();
+      await gatilho.click();
+      await expect(page.getByRole("menu")).toBeVisible();
+      expect.soft(await gatilho.boundingBox(), `${tela}, ${nome}`).toEqual(fechado);
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("menu")).toHaveCount(0);
+    }
+  }
 });
 
 test("o resultado do teste de nome cabe na tela, com rolagem própria, sem rolar o formulário", async ({ page }) => {
@@ -438,6 +495,20 @@ test("na página do documento, o motivo de um bloqueio não tira o seletor de re
   const seletor = page.getByRole("button", { name: /^Revisão R01/ });
   await expect(page.getByText(/espera a decisão da coordenação/).first()).toBeVisible();
   expect(await seletor.boundingBox()).toMatchObject({ y: (await botao(page, "Cancelar pedido").boundingBox())!.y });
+
+  // Nem começa sob um botão ativo: fica abaixo do que ele explica.
+  await expect(botao(page, "Enviar arquivo")).toHaveAccessibleDescription(/^A R01 espera a decisão da coordenação/);
+  for (const largura of [360, 1024, 1440, 1920]) {
+    await page.setViewportSize({ width: largura, height: 900 });
+    // Os dois no mesmo instante: os botões mudam de altura aos poucos, e o motivo desce com eles.
+    const { aoLado, abaixo } = await botao(page, "Enviar arquivo").evaluate((bloqueado) => {
+      const doBotao = bloqueado.getBoundingClientRect();
+      const doMotivo = document.getElementById(bloqueado.getAttribute("aria-describedby")!)!.getBoundingClientRect();
+      return { aoLado: Math.abs(doMotivo.left - doBotao.left), abaixo: doMotivo.top - doBotao.bottom };
+    });
+    expect(aoLado, `${largura} px`).toBeLessThanOrEqual(1);
+    expect(abaixo, `${largura} px`).toBeGreaterThanOrEqual(0);
+  }
 });
 
 test("em Enviar, o nome do arquivo fica em uma linha, e a mensagem da situação usa a largura que sobra", async ({ browser }) => {

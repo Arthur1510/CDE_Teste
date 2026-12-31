@@ -76,7 +76,8 @@ export function CartaoDaMesa({
         </Button>
       </div>
       <div className={cn("relative flex min-h-0 flex-col", comFormulario && "max-lg:hidden")}>
-        <div ref={corpo} className="min-h-0 overflow-auto">
+        {/* A folga da rolagem é a altura do sinal: sem ela, o foco pararia por baixo dele. */}
+        <div ref={corpo} className="min-h-0 scroll-pb-10 overflow-auto">
           {/* Sem `auto-rows-max`, a prancha, que pode encolher, ficaria por baixo do que vem depois dela. */}
           <div className="grid auto-rows-max grid-cols-1 content-start gap-3 px-4 pt-1 pb-5 md:px-5">{children}</div>
         </div>

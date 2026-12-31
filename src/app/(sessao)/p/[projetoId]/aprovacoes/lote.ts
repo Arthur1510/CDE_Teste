@@ -1,5 +1,5 @@
 import type { AcaoDaFila } from "@/core/domain/policies";
-import type { DecisaoDoLote, ItemNaTela } from "./tela";
+import type { DecisaoDoLote, ItemNaTela, TelaDeAprovacoes } from "./tela";
 
 /** Depois de decidir ou de trocar de lista, o que saiu dela deixa de estar marcado. */
 export const podar = (marcadas: ReadonlySet<string>, itens: readonly Pick<ItemNaTela, "revisaoId">[]): readonly string[] =>
@@ -20,6 +20,12 @@ export function contarItens(acao: AcaoDaFila, total: number): string {
   const [um, varios] = NOMES[acao];
   return contar(total, um, varios);
 }
+
+/** Como "3 pedidos selecionados": o mesmo nome do resumo do lote. */
+export const contarSelecionados = (tipo: TelaDeAprovacoes["tipo"], total: number): string =>
+  tipo === "PEDIDO"
+    ? contar(total, "pedido selecionado", "pedidos selecionados")
+    : contar(total, "revisão selecionada", "revisões selecionadas");
 
 const HIPOTESES: Readonly<Record<AcaoDaFila, string>> = {
   aprovar: "Se aprovar, ",

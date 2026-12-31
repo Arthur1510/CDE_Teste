@@ -159,7 +159,7 @@ export function Documento({ projetoId, tela }: { projetoId: string; tela: TelaDo
                 </Link>
               )}
               {/* Por último: o motivo de um bloqueio alarga a barra e afastaria o que viesse depois. */}
-              <ActionBar acoes={[...decidir.acoes, ...acoes]} ocupada={decidir.ocupada} falha={decidir.falha} />
+              <ActionBar acoes={[...decidir.acoes, ...acoes]} ocupada={decidir.ocupada} falha={decidir.falha} motivoSobOBotao />
             </div>
           )}
         </div>

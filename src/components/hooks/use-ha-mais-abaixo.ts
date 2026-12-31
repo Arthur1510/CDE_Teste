@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
-/** O respiro do fim não conta: sem texto escondido, não há o que avisar. */
-const RESPIRO_EM_PX = 24;
+/** Do respiro do fim, só esta parte pode ficar escondida: com mais, o último item encostaria na borda sem aviso. */
+const RESPIRO_EM_PX = 8;
 
 /** Para uma área que rola e tem um só filho, com tudo dentro: diz se parte dele está abaixo do que se vê. */
 export function useHaMaisAbaixo<T extends HTMLElement>() {

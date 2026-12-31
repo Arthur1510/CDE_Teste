@@ -1,5 +1,12 @@
 import type { Disciplina } from "@/core/domain/disciplina";
-import { ESTADOS, vigenciaDaRevisao, wipMaisNovo, type EstadoDaRevisao, type Vigencia } from "@/core/domain/documento";
+import {
+  ESTADOS,
+  motivoDoCongelamento,
+  vigenciaDaRevisao,
+  wipMaisNovo,
+  type EstadoDaRevisao,
+  type Vigencia,
+} from "@/core/domain/documento";
 import type { Equipe } from "@/core/domain/equipe";
 import { previaDaArvore, type PastaDaArvore } from "@/core/domain/estrutura-pastas";
 import { descreverFase, FASES, type DescricaoDaFase, type Fase } from "@/core/domain/fase";
@@ -18,6 +25,7 @@ import {
   type AcaoDosDocumentos,
   type AllowedActions,
 } from "@/core/domain/policies";
+import { situacaoDoPedido, type SituacaoDoPedido } from "@/core/domain/submissao";
 import { estadosAlcancados } from "@/core/domain/visibilidade";
 import {
   ORDENS_DA_LISTA,
@@ -29,11 +37,19 @@ import {
 } from "@/core/ports/documento-repository";
 import { acessarDocumentos, disciplinasQueOrganiza, type DocumentosAcessados } from "./acessar-documentos";
 import type { Contexto } from "./contexto";
+import { leitorDe, lerNumeroDaPagina, type LerParametro, type ParametrosDaUrl } from "./parametros-da-url";
 
 export const DOCUMENTOS_POR_PAGINA = 50;
 
-/** Os da URL, sem conferir: `estado`, `disciplina`, `fase`, `pasta`, `q`, `ordem`, `sentido` e `pagina`. */
-export type ParametrosDaLista = Readonly<Record<string, string | readonly string[] | undefined>>;
+/** `estado`, `disciplina`, `fase`, `pasta`, `q`, `pedido`, `ordem`, `sentido` e `pagina`. */
+export type ParametrosDaLista = ParametrosDaUrl;
+
+/** Pelo valor de `pedido` na URL. */
+export const FILTROS_DE_PEDIDO: Readonly<Record<string, SituacaoDoPedido>> = {
+  pendente: "PENDENTE",
+  devolvido: "DEVOLVIDO",
+  sem: "SEM_PEDIDO",
+};
 
 /** Um lugar da árvore. Sem nada, "Todos os documentos". */
 export interface LugarDosDocumentos {
@@ -87,6 +103,10 @@ export interface LinhaDeDocumento {
   readonly wipMaisNovo: string | null;
   /** A mais nova em cada um, na ordem dos estados. */
   readonly outrosEstados: readonly RevisaoEmOutroEstado[];
+  /** Da revisão em `WIP`, seja a exibida ou a de `wipMaisNovo`. Nula sem uma ou para quem não pode saber de pedidos. */
+  readonly pedido: SituacaoDoPedido | null;
+  /** Se a exibida foi publicada com ressalvas. */
+  readonly comRessalvas: boolean;
   readonly allowedActions: AllowedActions<AcaoDoDocumento>;
 }
 
@@ -101,6 +121,10 @@ export interface DocumentosListados extends PaginaPedida {
   /** O aberto. Nulo se não existe para esta pessoa: a lista vem vazia. */
   readonly lugar: LugarDosDocumentos | null;
   readonly busca: string;
+  /** Falso: a pessoa não vê pedidos em nenhuma disciplina, e o filtro não aparece. */
+  readonly filtraPorPedido: boolean;
+  /** O filtro em vigor. Nulo: todos. */
+  readonly pedido: SituacaoDoPedido | null;
   readonly total: number;
   /** Vazia depois da última página. */
   readonly linhas: readonly LinhaDeDocumento[];
@@ -192,16 +216,6 @@ function montarArvore(
 const comAsDeDentro = (pastas: readonly PastaDeDocumentos[]): PastaDeDocumentos[] =>
   pastas.flatMap((pasta) => [pasta, ...comAsDeDentro(pasta.pastas)]);
 
-type LerParametro = (nome: string) => string | undefined;
-
-/** Repetido na URL, vale o primeiro; em branco, é como se não estivesse lá. */
-const leitorDe =
-  (parametros: ParametrosDaLista): LerParametro =>
-  (nome) => {
-    const valor = [parametros[nome]].flat()[0];
-    return typeof valor === "string" && valor !== "" ? valor : undefined;
-  };
-
 const daLista = <T extends string>(opcoes: readonly T[], valor: string | undefined): T | undefined =>
   opcoes.find((opcao) => opcao === valor);
 
@@ -228,28 +242,30 @@ function lerLugar(
   return { ...noEstado, ...(disciplinaId && { disciplinaId }), ...(fase && { fase: achada.lugar.fase }) };
 }
 
-/** Uma fase aberta lista só os documentos soltos, porque as subpastas aparecem à parte. A busca olha dentro delas. */
-function pastasDoLugar({ disciplinaId, fase, pastaId }: LugarDosDocumentos, busca: string, pastas: readonly Pasta[]) {
-  if (pastaId) return busca ? comDescendentes(pastaId, pastas) : [pastaId];
-  return disciplinaId && fase && !busca ? [null] : undefined;
+/** Uma fase aberta lista só os documentos soltos, porque as subpastas aparecem à parte. Quem procura olha dentro delas. */
+function pastasDoLugar({ disciplinaId, fase, pastaId }: LugarDosDocumentos, procura: boolean, pastas: readonly Pasta[]) {
+  if (pastaId) return procura ? comDescendentes(pastaId, pastas) : [pastaId];
+  return disciplinaId && fase && !procura ? [null] : undefined;
 }
 
-/** O que não vale vira o padrão. Até seis dígitos: o banco não aceitaria pular mais do que cabe em um inteiro. */
+/** O que não vale vira o padrão. */
 const lerPagina = (ler: LerParametro): PaginaPedida => ({
   ordem: daLista(ORDENS_DA_LISTA, ler("ordem")) ?? "CODIGO",
   sentido: ler("sentido") === "DECRESCENTE" ? "DECRESCENTE" : "CRESCENTE",
-  pagina: /^[1-9][0-9]{0,5}$/.test(ler("pagina") ?? "") ? Number(ler("pagina")) : 1,
+  pagina: lerNumeroDaPagina(ler),
   porPagina: DOCUMENTOS_POR_PAGINA,
 });
 
 function mostrarLinha(
-  { documento, exibida, versaoAtual, atualizadaEm, formatos, visiveis }: LinhaDaLista,
+  { documento, exibida, versaoAtual, atualizadaEm, formatos, visiveis, comPedidos }: LinhaDaLista,
   { acesso, disciplinas }: DocumentosAcessados,
   equipes: readonly Equipe[],
 ): LinhaDeDocumento {
   const disciplina = disciplinas.find(({ id }) => id === documento.disciplinaId)!;
   const { id, codigo, nome, equipeId } = disciplina;
   const emWip = wipMaisNovo(visiveis, exibida);
+  const veVersoesInternas = podeVerVersoesInternas(acesso, disciplina);
+  const internas = veVersoesInternas ? comPedidos : [];
   return {
     documentoId: documento.id,
     disciplina: { id, codigo, nome },
@@ -261,7 +277,7 @@ function mostrarLinha(
     numero: exibida.numero,
     rxx: codigoDaRevisao(exibida.numero),
     estado: exibida.estado,
-    versaoInterna: podeVerVersoesInternas(acesso, disciplina) ? versaoAtual : null,
+    versaoInterna: veVersoesInternas ? versaoAtual : null,
     vigencia: vigenciaDaRevisao(exibida, visiveis),
     formatos,
     atualizadaEm,
@@ -271,7 +287,9 @@ function mostrarLinha(
       const maisNova = visiveis.find((revisao) => revisao.estado === estado);
       return maisNova ? [{ numero: maisNova.numero, rxx: codigoDaRevisao(maisNova.numero), estado }] : [];
     }),
-    allowedActions: allowedActionsDoDocumento(acesso, disciplina),
+    pedido: internas.map((revisao) => situacaoDoPedido(revisao, revisao.submissoes)).find((uma) => uma !== null) ?? null,
+    comRessalvas: exibida.ressalvas !== null,
+    allowedActions: allowedActionsDoDocumento(acesso, disciplina, motivoDoCongelamento(internas, "ENVIAR")),
   };
 }
 
@@ -302,8 +320,12 @@ export const listarDocumentos = (
     const pagina = lerPagina(ler);
     const busca = lerDescricao(ler("q") ?? "");
     const lugar = lerLugar(ler, estados, arvore);
+    const comPedidos = disciplinas.filter((disciplina) => podeVerVersoesInternas(acesso, disciplina)).map(({ id }) => id);
+    // Para quem não vê nenhum, o parâmetro é como qualquer outro que não existe.
+    const pedido = comPedidos.length > 0 ? lerFiltroDePedido(ler) : null;
+    const filtroDePedido = pedido ? { situacao: pedido, disciplinas: comPedidos } : undefined;
     const { total, linhas } = lugar
-      ? await documentos.listar(escopo, filtrosDe(lugar, busca, visivel.pastas), pagina)
+      ? await documentos.listar(escopo, filtrosDe(lugar, busca, filtroDePedido, visivel.pastas), pagina)
       : { total: 0, linhas: [] };
     const equipes = await projetos.equipes(projeto.id);
     const aberta = visivel.pastas.find(({ id }) => id === lugar?.pastaId);
@@ -315,6 +337,8 @@ export const listarDocumentos = (
       arvore,
       lugar,
       busca,
+      filtraPorPedido: comPedidos.length > 0,
+      pedido,
       total,
       linhas: linhas.map((linha) => mostrarLinha(linha, acessado, equipes)),
       allowedActions: allowedActionsDosDocumentos(acesso, disciplinas),
@@ -323,10 +347,19 @@ export const listarDocumentos = (
     };
   });
 
-const filtrosDe = (lugar: LugarDosDocumentos, busca: string, pastas: readonly Pasta[]): FiltrosDaLista => ({
+const lerFiltroDePedido = (ler: LerParametro): SituacaoDoPedido | null =>
+  Object.entries(FILTROS_DE_PEDIDO).find(([valor]) => valor === ler("pedido"))?.[1] ?? null;
+
+const filtrosDe = (
+  lugar: LugarDosDocumentos,
+  busca: string,
+  pedido: FiltrosDaLista["pedido"],
+  pastas: readonly Pasta[],
+): FiltrosDaLista => ({
   estado: lugar.estado,
   disciplinaId: lugar.disciplinaId,
   fase: lugar.fase,
-  pastas: pastasDoLugar(lugar, busca, pastas),
+  pastas: pastasDoLugar(lugar, busca !== "" || pedido !== undefined, pastas),
   busca,
+  pedido,
 });

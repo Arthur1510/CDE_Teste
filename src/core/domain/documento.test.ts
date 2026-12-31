@@ -2,12 +2,15 @@ import { describe, expect, it } from "vitest";
 import {
   arquivarWip,
   arquivosDaVersao,
+  compartilharRevisao,
   conferirArquivoDiferente,
   destinoDoArquivo,
   formatosNaAnterior,
+  motivoDoCongelamento,
   motivoParaNaoRetomar,
   numerosAceitos,
   problemaDaAnotacao,
+  publicarRevisao,
   retomarRevisao,
   revisaoExibida,
   revisaoVigente,
@@ -17,6 +20,7 @@ import {
   vigenciaDaRevisao,
   wipMaisNovo,
   type EstadoDaRevisao,
+  type PedidoDaRevisao,
   type Revisao,
 } from "./documento";
 import type { Formato } from "./formato";
@@ -110,12 +114,20 @@ describe("versão interna (C02)", () => {
 
 interface Recebida extends Pick<Revisao, "numero" | "estado" | "versaoAtual"> {
   readonly arquivos: readonly ReturnType<typeof arquivo>[];
+  readonly submissoes: readonly PedidoDaRevisao[];
 }
 const recebida = (
   numero: number,
   estado: EstadoDaRevisao,
   arquivos: Recebida["arquivos"] = [arquivo("PDF", 1, `R0${numero}`)],
-): Recebida => ({ numero, estado, versaoAtual: Math.max(...arquivos.map(({ versaoInterna }) => versaoInterna)), arquivos });
+  submissoes: Recebida["submissoes"] = [],
+): Recebida => ({
+  numero,
+  estado,
+  versaoAtual: Math.max(...arquivos.map(({ versaoInterna }) => versaoInterna)),
+  arquivos,
+  submissoes,
+});
 
 describe("onde o arquivo entra (F02B, C03)", () => {
   const emWip = recebida(2, "WIP", [arquivo("PDF", 1), arquivo("DWG", 1), arquivo("PDF", 2)]);
@@ -134,6 +146,63 @@ describe("onde o arquivo entra (F02B, C03)", () => {
   });
 });
 
+describe("versão encerrada pela devolução (F03, C07)", () => {
+  const v1 = [arquivo("PDF", 1), arquivo("DWG", 1)];
+  const comPedidos = (arquivos: Recebida["arquivos"], ...submissoes: PedidoDaRevisao[]) =>
+    recebida(1, "WIP", arquivos, submissoes);
+  const versaoDo = (formato: Formato, wip: Recebida) => destinoDoArquivo([recebida(0, "PUBLICADO"), wip], 1, formato).versao;
+
+  it.each<Formato>(["PDF", "DWG", "IFC"])("o próximo %s abre outra, e ela herda os demais", (formato) => {
+    const devolvida = comPedidos(v1, { situacao: "DEVOLVIDA", versao: 1 });
+    expect(destinoDoArquivo([devolvida], 1, formato)).toEqual({ naWip: devolvida, versao: 2, aArquivar: null });
+    const naV2 = arquivosDaVersao([...v1, arquivo(formato, 2)], 2);
+    expect(naV2).toHaveLength(formato === "IFC" ? 3 : 2);
+    expect(naV2).toEqual(expect.arrayContaining([arquivo(formato, 2), ...v1.filter((um) => um.formato !== formato)]));
+  });
+
+  it("a versão aberta depois recebe os outros formatos, como na F02B", () => {
+    const corrigida = comPedidos([...v1, arquivo("PDF", 2)], { situacao: "DEVOLVIDA", versao: 1 });
+    expect(versaoDo("DWG", corrigida)).toBe(2);
+    expect(versaoDo("PDF", corrigida)).toBe(3);
+  });
+
+  it("depois de um cancelamento, só abre outra se o formato já foi enviado nela", () => {
+    const cancelada = comPedidos([arquivo("PDF", 1)], { situacao: "CANCELADA", versao: 1 });
+    expect(versaoDo("DWG", cancelada)).toBe(1);
+    expect(versaoDo("PDF", cancelada)).toBe(2);
+  });
+
+  it("cancelar um pedido feito depois da devolução não reabre a versão avaliada", () => {
+    const pedidos = [{ situacao: "CANCELADA", versao: 1 }, { situacao: "DEVOLVIDA", versao: 1 }] as const;
+    expect(versaoDo("DWG", comPedidos([arquivo("PDF", 1)], ...pedidos))).toBe(2);
+  });
+
+  it("a revisão seguinte continua começando na v1", () => {
+    const devolvida = comPedidos(v1, { situacao: "DEVOLVIDA", versao: 1 });
+    expect(destinoDoArquivo([devolvida], 2, "PDF")).toEqual({ naWip: null, versao: 1, aArquivar: devolvida });
+  });
+});
+
+describe("motivo do congelamento (F03, C06)", () => {
+  const pedido = (situacao: PedidoDaRevisao["situacao"]) => [{ situacao, versao: 1 }];
+  const anterior = { numero: 0, submissoes: pedido("APROVADA") };
+
+  it("diz qual revisão espera e como sair, conforme o que se tentou", () => {
+    const revisoes = [anterior, { numero: 1, submissoes: [...pedido("DEVOLVIDA"), ...pedido("PENDENTE")] }];
+    expect(motivoDoCongelamento(revisoes, "ENVIAR")).toBe(
+      "A R01 espera a decisão da coordenação. Cancele o pedido para enviar outro arquivo.",
+    );
+    expect(motivoDoCongelamento(revisoes, "RETOMAR")).toBe(
+      "A R01 espera a decisão da coordenação. Cancele o pedido para retomar uma revisão.",
+    );
+  });
+
+  it.each<PedidoDaRevisao["situacao"]>(["APROVADA", "DEVOLVIDA", "CANCELADA"])("pedido em %s não congela", (situacao) => {
+    expect(motivoDoCongelamento([anterior, { numero: 1, submissoes: pedido(situacao) }], "ENVIAR")).toBeNull();
+    expect(motivoDoCongelamento([], "ENVIAR")).toBeNull();
+  });
+});
+
 const JA = new Date("2027-01-10T12:00:00Z");
 const completa = (numero: number, estado: EstadoDaRevisao, compartilhadaEm: Date | null = null): Revisao => ({
   id: `r${numero}`,
@@ -147,6 +216,9 @@ const completa = (numero: number, estado: EstadoDaRevisao, compartilhadaEm: Date
   titulo: "Planta F001",
   criadaEm: JA,
   compartilhadaEm,
+  publicadaEm: null,
+  publicadaPor: null,
+  ressalvas: null,
 });
 
 describe("arquivar e retomar (F02B, C03 e C07)", () => {
@@ -195,6 +267,81 @@ describe("arquivar e retomar (F02B, C03 e C07)", () => {
       expect.objectContaining({ codigo: "CONFLITO", message: expect.stringContaining("A R01 já foi compartilhada") }),
     );
   });
+});
+
+describe("compartilhar (F03, C01)", () => {
+  const AGORA = new Date("2027-02-01T12:00:00Z");
+  const [publicada, compartilhada] = [completa(0, "PUBLICADO", JA), completa(1, "COMPARTILHADO", JA)];
+  const [antiga, wip] = [completa(2, "ARQUIVADO"), completa(3, "WIP")];
+
+  it("a WIP passa a compartilhada, com a data, e só a compartilhada anterior é arquivada", () => {
+    expect(compartilharRevisao(wip, [antiga, publicada, wip, compartilhada], AGORA)).toEqual({
+      compartilhada: { ...wip, estado: "COMPARTILHADO", compartilhadaEm: AGORA },
+      arquivada: { ...compartilhada, estado: "ARQUIVADO" },
+    });
+  });
+
+  it("sem compartilhada anterior, nada é arquivado: a publicada não muda", () => {
+    expect(compartilharRevisao(wip, [publicada, antiga, wip], AGORA).arquivada).toBeNull();
+  });
+
+  it.each<EstadoDaRevisao>(["COMPARTILHADO", "PUBLICADO", "ARQUIVADO"])("fora do WIP é CONFLITO: %s", (estado) => {
+    const outra = completa(1, estado, JA);
+    expect(() => compartilharRevisao(outra, [outra], AGORA)).toThrow(
+      expect.objectContaining({
+        codigo: "CONFLITO",
+        message: "Só uma revisão em WIP pode ser compartilhada, e a R01 não está em WIP.",
+      }),
+    );
+  });
+});
+
+describe("publicar (F03, C02)", () => {
+  const POR = { usuarioId: "rafael", agora: new Date("2027-02-01T12:00:00Z") };
+  const [publicada, compartilhada] = [completa(0, "PUBLICADO", JA), completa(1, "COMPARTILHADO", JA)];
+  const [antiga, wip] = [completa(2, "ARQUIVADO"), completa(3, "WIP")];
+  const publicar = (revisao: Revisao, revisoes: readonly Revisao[], ressalvas: string | null = null) =>
+    publicarRevisao(revisao, revisoes, { ressalvas, quemPublicou: "Rafael Nogueira" }, POR);
+  const erro = (codigo: string, mensagem: string) => expect.objectContaining({ codigo, message: mensagem });
+
+  it("a compartilhada passa a publicada, com o mesmo RXX, e só a publicada anterior é arquivada", () => {
+    expect(publicar(compartilhada, [wip, antiga, compartilhada, publicada])).toEqual({
+      publicada: {
+        ...compartilhada,
+        estado: "PUBLICADO",
+        publicadaEm: POR.agora,
+        publicadaPor: "rafael",
+        ressalvas: null,
+      },
+      arquivada: { ...publicada, estado: "ARQUIVADO" },
+    });
+    expect(publicar(compartilhada, [antiga, wip, compartilhada]).arquivada).toBeNull();
+  });
+
+  it("WIP, arquivada ou já publicada é CONFLITO; na última, com quem publicou", () => {
+    for (const revisao of [wip, antiga]) {
+      expect(() => publicar(revisao, [revisao])).toThrow(
+        erro("CONFLITO", `Só uma revisão compartilhada pode ser publicada, e a R0${revisao.numero} não está em Compartilhado.`),
+      );
+    }
+    expect(() => publicar(publicada, [publicada], "")).toThrow(erro("CONFLITO", "Já publicada por Rafael Nogueira."));
+  });
+
+  it("ressalvas são opcionais; se pedidas, não podem estar em branco (C08)", () => {
+    const comRessalvas = (texto: string) => publicar(compartilhada, [compartilhada], texto).publicada.ressalvas;
+    expect(comRessalvas(" Conferir\r\no shaft ")).toBe("Conferir\no shaft");
+    expect(comRessalvas("x".repeat(1000))).toHaveLength(1000);
+    for (const texto of ["", " \n ", "\u200b", "x".repeat(1001), "a\u000bb", "a\u0000"]) {
+      expect(() => comRessalvas(texto)).toThrow(expect.objectContaining({ codigo: "INVALIDO", campo: "ressalvas" }));
+    }
+  });
+});
+
+it("nas ressalvas, a tabulação vira espaço (F03, C08)", () => {
+  const compartilhada = completa(1, "COMPARTILHADO", JA);
+  const dados = { ressalvas: "Eixo B\tcota\n\tselo", quemPublicou: null };
+  const { publicada } = publicarRevisao(compartilhada, [compartilhada], dados, { usuarioId: "rafael", agora: JA });
+  expect(publicada.ressalvas).toBe("Eixo B cota\n selo");
 });
 
 describe("formatos que só estão em uma revisão anterior", () => {

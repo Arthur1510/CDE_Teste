@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { FILTROS_DE_PEDIDO } from "@/core/use-cases/listar-documentos";
 import { comAba, consultaDe, enderecoDasFases, enderecoDeEnviar, enderecoDoDocumento, enderecoDosDocumentos } from "./endereco";
 
 describe("o endereço da tela", () => {
@@ -11,6 +12,15 @@ describe("o endereço da tela", () => {
   it("guarda o painel aberto, da pasta ou do documento", () => {
     expect(enderecoDosDocumentos("p", { lugar: { pastaId: "s" }, painel: "acesso" })).toBe("/p/p/documentos?pasta=s&painel=acesso");
     expect(enderecoDosDocumentos("p", { documentoId: "d", painel: "mover" })).toBe("/p/p/documentos?doc=d&painel=mover");
+  });
+
+  it("guarda o filtro de pedidos, como o servidor o lê (F03)", () => {
+    const situacoes = ["PENDENTE", "DEVOLVIDO", "SEM_PEDIDO"] as const;
+    for (const pedido of situacoes) {
+      const valor = new URL(enderecoDosDocumentos("p", { pedido }), "http://x").searchParams.get("pedido")!;
+      expect(FILTROS_DE_PEDIDO[valor]).toBe(pedido);
+    }
+    expect(enderecoDosDocumentos("p", { pedido: null })).toBe("/p/p/documentos");
   });
 
   it("o de enviar leva a subpasta aberta", () => {

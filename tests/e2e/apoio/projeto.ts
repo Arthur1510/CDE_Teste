@@ -1,6 +1,8 @@
 import { randomBytes } from "node:crypto";
-import { expect, type Browser, type Page } from "@playwright/test";
-import { emailNovo, SENHA } from "./conta";
+import { expect, test, type Browser, type BrowserContext, type BrowserContextOptions, type Page, type TestInfo } from "@playwright/test";
+import { SENHA_DE_TESTE } from "@/infra/local/usuarios-de-teste";
+import { emailNovo, entrarPelaTela, SENHA } from "./conta";
+import { DECIDIDOS } from "./decididos";
 
 /** O que `npm run db:semear` cria. Os testes só o consultam; quem altera algo parte de um projeto próprio. */
 export const PROJETO_SEMEADO = "Residencial Ipê Amarelo";
@@ -34,8 +36,20 @@ export async function irParaAba(page: Page, aba: string) {
   await expect(link).toHaveAttribute("aria-current", "page");
 }
 
-/** Um navegador sem relação com os outros. Fecha com o teste. */
-export const outraPessoa = async (browser: Browser) => (await browser.newContext()).newPage();
+const sessoes: { doTeste: TestInfo | null; abertas: BrowserContext[] } = { doTeste: null, abertas: [] };
+
+/**
+ * Um navegador sem relação com os outros. O Playwright não fecha os criados à mão, e centenas deles travam o CI:
+ * os de um teste se fecham quando o seguinte abre o primeiro.
+ */
+export async function outraPessoa(browser: Browser, opcoes?: BrowserContextOptions): Promise<Page> {
+  const anteriores = sessoes.doTeste === test.info() ? [] : sessoes.abertas.splice(0);
+  sessoes.doTeste = test.info();
+  await Promise.all(anteriores.map((sessao) => sessao.close()));
+  const sessao = await browser.newContext(opcoes);
+  sessoes.abertas.push(sessao);
+  return sessao.newPage();
+}
 
 export async function preencherProjeto(page: Page, dados: { nome: string; codigo: string; email: string }) {
   await page.getByRole("button", { name: "Novo projeto" }).click();
@@ -95,6 +109,15 @@ export async function convidarPelaTela(
   const link = (await page.getByLabel("Link do convite").count()) > 0 ? await linkMostrado(page) : null;
   await page.getByRole("button", { name: "Fechar" }).click();
   return link;
+}
+
+export async function abrirDecididos(browser: Browser, quem: "projetista" | "coordenadora" | "outraEquipe") {
+  const page = await outraPessoa(browser);
+  await page.goto("/entrar");
+  await entrarPelaTela(page, DECIDIDOS[quem].email, SENHA_DE_TESTE);
+  await expect(page).toHaveURL("/projetos");
+  const id = await abrirDaLista(page, DECIDIDOS.nome);
+  return { page, em: (tela: string) => `/p/${id}/${tela}` };
 }
 
 /** Projeto próprio do teste, com um projetista da Arquitetura e da Estrutura, na sessão dele. */

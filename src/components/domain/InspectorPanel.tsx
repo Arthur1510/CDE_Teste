@@ -1,12 +1,13 @@
 "use client";
 
 import { X } from "lucide-react";
-import { useId, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useConsultaDeMidia } from "../hooks/use-consulta-de-midia";
 import { focoDeReserva, podeReceberDeVolta, useFocoEmprestado } from "../hooks/use-foco-emprestado";
+import { temTextoPorEnviar } from "../lib/texto-por-enviar";
 import { SUPERFICIE } from "./Cartao";
 
 const TELA_LARGA = "(min-width: 1024px)";
@@ -14,7 +15,7 @@ const TELA_LARGA = "(min-width: 1024px)";
 interface Propriedades {
   readonly titulo: string;
   readonly aoFechar: () => void;
-  /** Fica à vista enquanto o resto rola. */
+  /** Ao lado da lista, fica à vista enquanto o resto rola. Em telas estreitas tomaria quase tudo, e rola junto. */
   readonly topo?: ReactNode;
   readonly children: ReactNode;
 }
@@ -29,8 +30,7 @@ export function InspectorPanel(propriedades: Propriedades) {
 
 const TITULO = "min-w-0 pt-1.5 text-lg font-bold outline-none wrap-anywhere";
 const TOPO = "grid shrink-0 grid-cols-1 gap-3 px-4 pb-3 lg:px-5";
-const CORPO =
-  "grid grid-cols-1 content-start gap-4 overflow-auto px-(--lado) pt-1 pb-6 [--lado:--spacing(4)] lg:pb-5 lg:[--lado:--spacing(5)]";
+const CORPO = "grid grid-cols-1 content-start gap-4 px-(--lado) pt-1 pb-6 [--lado:--spacing(4)] lg:pb-5 lg:[--lado:--spacing(5)]";
 
 function PainelFixo({ titulo, aoFechar, topo, children }: Propriedades) {
   const id = useId();
@@ -39,8 +39,8 @@ function PainelFixo({ titulo, aoFechar, topo, children }: Propriedades) {
     <aside
       aria-labelledby={id}
       // O Esc que fecha um menu do painel também chega aqui, embora o menu esteja em outro lugar da página.
-      onKeyDown={(evento) => {
-        if (evento.key === "Escape" && evento.currentTarget.contains(evento.target as Node)) aoFechar();
+      onKeyDown={({ key, currentTarget, target }) => {
+        if (key === "Escape" && currentTarget.contains(target as Node) && !temTextoPorEnviar(currentTarget)) aoFechar();
       }}
       className={cn(SUPERFICIE, "flex max-h-full w-90 shrink-0 flex-col max-lg:hidden amplo:w-105")}
     >
@@ -53,15 +53,17 @@ function PainelFixo({ titulo, aoFechar, topo, children }: Propriedades) {
         </Button>
       </div>
       {topo && <div className={TOPO}>{topo}</div>}
-      <div className={CORPO}>{children}</div>
+      <div className={cn(CORPO, "overflow-auto")}>{children}</div>
     </aside>
   );
 }
 
 function PainelSobreposto({ titulo, aoFechar, topo, children }: Propriedades) {
   const [anterior] = useState(() => document.activeElement);
+  const corpo = useRef<HTMLDivElement>(null);
   return (
-    <Sheet open onOpenChange={(aberto) => !aberto && aoFechar()}>
+    // "Fechar" não passa por aqui: só o Esc e o toque fora do painel.
+    <Sheet open onOpenChange={(aberto) => !aberto && !temTextoPorEnviar(corpo.current) && aoFechar()}>
       <SheetContent
         showCloseButton={false}
         finalFocus={() => podeReceberDeVolta(anterior) || focoDeReserva()}
@@ -73,8 +75,10 @@ function PainelSobreposto({ titulo, aoFechar, topo, children }: Propriedades) {
             <X />
           </Button>
         </div>
-        {topo && <div className={TOPO}>{topo}</div>}
-        <div className={CORPO}>{children}</div>
+        <div ref={corpo} className="min-h-0 flex-1 overflow-auto">
+          {topo && <div className={TOPO}>{topo}</div>}
+          <div className={CORPO}>{children}</div>
+        </div>
       </SheetContent>
     </Sheet>
   );

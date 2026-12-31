@@ -6,8 +6,10 @@ import { formatarTamanho, semInverterDirecao } from "@/components/lib/texto-exib
 import type { EstadoDaRevisao, Vigencia } from "@/core/domain/documento";
 import { descreverFase } from "@/core/domain/fase";
 import type { AcaoDaPasta, AllowedActions, EstadoDaAcao } from "@/core/domain/policies";
+import type { SituacaoDoPedido } from "@/core/domain/submissao";
 import type { OrdemDaLista } from "@/core/ports/documento-repository";
 import type { ArquivoExibido, DocumentoDaPessoa, RevisaoAberta } from "@/core/use-cases/abrir-documento";
+import type { DecisaoPreparada } from "@/core/use-cases/preparar-decisao";
 import type { AcessoDaPasta } from "@/core/use-cases/acesso-a-pasta";
 import type {
   Contagem,
@@ -26,6 +28,7 @@ import {
   type Painel,
   type PainelDaPasta,
 } from "./endereco";
+import { marcarPedido, mostrarFluxo, nomearVersao, type FluxoNaTela, type PedidoAVista } from "./pedido";
 
 /*
  * Tudo o que está aqui chega ao navegador. O que a pessoa não vê não pode ir nem como campo nulo: o nome dele já diria
@@ -47,6 +50,9 @@ export interface LinhaNaTela {
   readonly data: string;
   /** O WIP mais novo que a revisão da linha ou, em uma pasta de estado, a revisão de cada um dos outros. */
   readonly outras?: readonly { readonly rxx: string; readonly estado: EstadoDaRevisao }[];
+  /** Da revisão em WIP, seja a da linha ou uma de `outras`. */
+  readonly pedido?: PedidoAVista;
+  readonly comRessalvas?: true;
 }
 
 export interface SubpastaNaTela {
@@ -63,7 +69,7 @@ export interface OrdemNaTela {
   readonly endereco: string;
 }
 
-export interface OpcaoDeOrdem {
+export interface OpcaoDaLista {
   readonly nome: string;
   readonly endereco: string;
   readonly atual: boolean;
@@ -73,6 +79,7 @@ export type Vazio =
   | { readonly motivo: "PROJETO" | "SO_SUBPASTAS" }
   | { readonly motivo: "PASTA" | "NAO_ENCONTRADO"; readonly enderecoDeTudo: string }
   | { readonly motivo: "BUSCA"; readonly busca: string; readonly limpar: string; readonly emTudo: string | null }
+  | { readonly motivo: "FILTRO"; readonly filtro: string; readonly limpar: string }
   | { readonly motivo: "PAGINA"; readonly primeira: string };
 
 export interface ArquivoNoInspetor {
@@ -82,7 +89,7 @@ export interface ArquivoNoInspetor {
   readonly tamanho: string;
 }
 
-export interface RevisaoNoInspetor {
+export interface RevisaoNoInspetor extends Pick<LinhaNaTela, "pedido"> {
   readonly rxx: string;
   /** Como em `LinhaNaTela`. */
   readonly versao?: string;
@@ -106,6 +113,7 @@ export interface DocumentoNoInspetor {
   /** Nula se está solto na fase. */
   readonly subpasta: string | null;
   readonly revisoes: readonly RevisaoNoHistorico[];
+  readonly fluxo: FluxoNaTela;
   /** Ausente para quem não o move. */
   readonly mover?: {
     readonly estado: EstadoDaAcao;
@@ -158,7 +166,13 @@ export interface TelaDeDocumentos {
   readonly vazio: Vazio | null;
   readonly busca: { readonly texto: string; readonly limpar: string; readonly emTudo: string | null } | null;
   readonly ordens: Readonly<Record<OrdemDaLista, OrdemNaTela>>;
-  readonly opcoesDeOrdem: readonly OpcaoDeOrdem[];
+  readonly opcoesDeOrdem: readonly OpcaoDaLista[];
+  /** Ausente para quem não vê pedidos em nenhuma disciplina. */
+  readonly filtroDePedido?: {
+    readonly opcoes: readonly OpcaoDaLista[];
+    /** Ausente sem filtro. */
+    readonly emVigor?: { readonly nome: string; readonly limpar: string };
+  };
   readonly paginas: { readonly resumo: string; readonly anterior: string | null; readonly proxima: string | null };
   /** Ausente para quem não envia. */
   readonly enderecoDeEnviar?: string;
@@ -180,7 +194,12 @@ interface Consulta {
   readonly projetoId: string;
   readonly listados: DocumentosListados;
   /** O da URL, com o que foi lido dele. */
-  readonly pedido: { readonly documentoId: string; readonly aberto: DocumentoDaPessoa | null } | null;
+  readonly pedido: {
+    readonly documentoId: string;
+    readonly aberto: DocumentoDaPessoa | null;
+    /** As de `prepararDecisoes`, para quem decide. */
+    readonly preparadas?: readonly DecisaoPreparada[];
+  } | null;
   /** O da URL, sem conferir. */
   readonly painel?: string;
   /** O de `lugarDoAcesso`, com esse painel aberto. */
@@ -439,11 +458,10 @@ function mostrarLinha(linha: LinhaDeDocumento, emPastaDeEstado: boolean, enderec
     equipe: linha.equipe ?? "Sem equipe",
     data: formatarDataHora(linha.atualizadaEm),
     ...(outras.length > 0 && { outras }),
+    ...marcarPedido(linha.pedido),
+    ...(linha.comRessalvas && { comRessalvas: true }),
   };
 }
-
-/** Com uma só, o número não diria nada. */
-const nomearVersao = (numero: number | null | undefined) => (numero && numero > 1 ? { versao: `v${numero}` } : {});
 
 export const mostrarArquivos = (arquivos: readonly ArquivoExibido[]): ArquivoNoInspetor[] =>
   arquivos.map(({ id, formato, nomeOriginal, tamanho }) => ({
@@ -453,10 +471,19 @@ export const mostrarArquivos = (arquivos: readonly ArquivoExibido[]): ArquivoNoI
     tamanho: formatarTamanho(tamanho),
   }));
 
-const mostrarRevisao = ({ rxx, estado, vigencia, atualizadaEm, arquivos, versoesInternas }: RevisaoAberta): RevisaoNoInspetor => ({
+const mostrarRevisao = ({
+  rxx,
+  estado,
+  vigencia,
+  atualizadaEm,
+  arquivos,
+  versoesInternas,
+  situacaoDoPedido,
+}: RevisaoAberta): RevisaoNoInspetor => ({
   rxx,
   ...nomearVersao(versoesInternas?.length),
   estado,
+  ...marcarPedido(situacaoDoPedido),
   vigencia,
   data: formatarDataHora(atualizadaEm),
   arquivos: mostrarArquivos(arquivos),
@@ -474,7 +501,9 @@ export function mostrarNoHistorico(
   naTela: { readonly rxx: string; readonly versao?: number },
 ): RevisaoNoHistorico[] {
   const abrir = (rxx: string, versao?: number) => enderecoDoDocumento(projetoId, documentoId, { rxx, versao });
-  return revisoes.map(({ id, rxx, estado, vigencia, atualizadaEm, arquivos, versoesInternas, soNaAnterior, allowedActions }) => {
+  return revisoes.map((revisao) => {
+    const { id, rxx, estado, vigencia, atualizadaEm, arquivos, versoesInternas, soNaAnterior } = revisao;
+    const { retomar } = revisao.allowedActions;
     const daRevisao = rxx === naTela.rxx;
     const versoes = versoesInternas ?? [];
     const versaoAtual = versoes.find(({ atual }) => atual);
@@ -482,6 +511,8 @@ export function mostrarNoHistorico(
       rxx,
       ...nomearVersao(versoes.length),
       estado,
+      ...marcarPedido(revisao.situacaoDoPedido),
+      ...(revisao.ressalvas !== null && { comRessalvas: true as const }),
       vigencia,
       data: formatarDataHora(atualizadaEm),
       endereco: abrir(rxx),
@@ -507,7 +538,9 @@ export function mostrarNoHistorico(
           endereco: abrir(anterior.rxx),
         })),
       }),
-      ...(allowedActions.retomar.permitida && { retomar: { revisaoId: id } }),
+      ...(retomar.permitida && {
+        retomar: { revisaoId: id, ...(retomar.motivoDoBloqueio !== null && { motivoDoBloqueio: retomar.motivoDoBloqueio }) },
+      }),
     };
   });
 }
@@ -517,12 +550,14 @@ function mostrarInspetor(
   { arvore }: DocumentosListados,
   { lugar, ...estadoDaTela }: EstadoDaTela,
   projetoId: string,
+  preparadas?: readonly DecisaoPreparada[],
 ): DocumentoNoInspetor {
   const { documentoId, disciplina, fase, equipe, pastaId, revisoes, numeroExibido, allowedActions } = documento;
   const { estado, ...semEstado } = lugar ?? {};
-  // Em uma pasta de estado, a mesma revisão que a linha mostra.
+  // Em uma pasta de estado ou com o filtro de pedidos, que é do WIP, a mesma revisão que a linha mostra.
+  const daLinha = estadoDaTela.pedido ? "WIP" : estado;
   const exibida =
-    revisoes.find((revisao) => revisao.estado === estado) ?? revisoes.find(({ numero }) => numero === numeroExibido)!;
+    revisoes.find((revisao) => revisao.estado === daLinha) ?? revisoes.find(({ numero }) => numero === numeroExibido)!;
   const vigente = exibida.vigencia === "SUBSTITUIDA" && revisoes.find(({ vigencia }) => vigencia === "VIGENTE");
   const subpastas = caminhoAte((pasta) => pastaId !== null && pasta.lugar.pastaId === pastaId, arvore).filter(
     (pasta) => pasta.lugar.pastaId,
@@ -542,7 +577,13 @@ function mostrarInspetor(
     atual: vigente
       ? {
           rxx: vigente.rxx,
-          endereco: enderecoDosDocumentos(projetoId, { ...estadoDaTela, pagina: 1, lugar: semEstado, documentoId }),
+          endereco: enderecoDosDocumentos(projetoId, {
+            ...estadoDaTela,
+            pedido: null,
+            pagina: 1,
+            lugar: semEstado,
+            documentoId,
+          }),
         }
       : null,
     disciplina: disciplina.nome,
@@ -550,6 +591,7 @@ function mostrarInspetor(
     equipe: equipe ?? "Sem equipe",
     subpasta: subpastas.map(({ nome }) => semInverterDirecao(nome)).join(" / ") || null,
     revisoes: mostrarNoHistorico(projetoId, documento, { rxx: exibida.rxx }),
+    fluxo: mostrarFluxo(projetoId, documento, { rxx: exibida.rxx, preparadas }),
     ...(mover.permitida && {
       mover: {
         estado: destinos.length > 0 ? mover : { ...mover, motivoDoBloqueio: mover.motivoDoBloqueio ?? semDestino },
@@ -575,6 +617,13 @@ const OPCOES_DE_ORDEM = [
   { nome: "Mais antigos", ordem: "DATA", sentido: "CRESCENTE" },
 ] as const;
 
+const FILTROS_DE_PEDIDO: readonly { readonly nome: string; readonly pedido: SituacaoDoPedido | null }[] = [
+  { nome: "Todos", pedido: null },
+  { nome: "Esperando decisão", pedido: "PENDENTE" },
+  { nome: "Devolvidos", pedido: "DEVOLVIDO" },
+  { nome: "Sem pedido", pedido: "SEM_PEDIDO" },
+];
+
 /** O pedido na URL, se a pessoa pode usá-lo agora. O bloqueado continua atrás do botão, que diz o motivo. */
 function abrirPainel(
   pedido: string | undefined,
@@ -590,11 +639,12 @@ function abrirPainel(
 export function montarTela({ projetoId, listados, pedido, painel, acesso }: Consulta): TelaDeDocumentos {
   const { busca, ordem, sentido, pagina, porPagina, total, linhas } = listados;
   const lugar = lerLugar(listados);
-  const atual: EstadoDaTela = { lugar: lugar ?? {}, busca, ordem, sentido, pagina };
+  const { pedido: filtro, filtraPorPedido } = listados;
+  const atual: EstadoDaTela = { lugar: lugar ?? {}, busca, pedido: filtro, ordem, sentido, pagina };
   const documentoId = pedido?.documentoId;
   const enderecoCom = (mudanca: EstadoDaTela) => enderecoDosDocumentos(projetoId, { ...atual, ...mudanca });
-  // As contagens da árvore não são as da busca: abrir uma pasta mostra tudo o que ela diz ter.
-  const enderecoDaPasta = (destino: LugarDosDocumentos) => enderecoCom({ lugar: destino, busca: "", pagina: 1 });
+  // As contagens da árvore não são as da busca nem as do filtro: abrir uma pasta mostra tudo o que ela diz ter.
+  const enderecoDaPasta = (destino: LugarDosDocumentos) => enderecoCom({ lugar: destino, busca: "", pedido: null, pagina: 1 });
   const emOrdem = (nova: OrdemDaLista): OrdemNaTela => {
     const mesma = nova === ordem;
     const invertido = mesma && sentido === "CRESCENTE" ? "DECRESCENTE" : "CRESCENTE";
@@ -605,13 +655,15 @@ export function montarTela({ projetoId, listados, pedido, painel, acesso }: Cons
   };
 
   const mostradas = lugar ? linhas : [];
-  const subpastas = lugar && !busca ? listarSubpastas(listados, lugar, enderecoDaPasta) : [];
+  const subpastas = lugar && !busca && !filtro ? listarSubpastas(listados, lugar, enderecoDaPasta) : [];
   const emTudo = lugar && ehTodoOProjeto(lugar) ? null : enderecoCom({ lugar: {}, pagina: 1 });
   const limpar = enderecoCom({ busca: "", pagina: 1 });
+  const nomeDoFiltro = FILTROS_DE_PEDIDO.find(({ pedido: situacao }) => situacao === filtro)!.nome;
   const vazio = ((): Vazio | null => {
     if (!lugar) return { motivo: "NAO_ENCONTRADO", enderecoDeTudo: enderecoDosDocumentos(projetoId) };
     if (mostradas.length > 0) return null;
     if (total > 0) return { motivo: "PAGINA", primeira: enderecoCom({ pagina: 1 }) };
+    if (filtro) return { motivo: "FILTRO", filtro: nomeDoFiltro, limpar: enderecoCom({ busca: "", pedido: null, pagina: 1 }) };
     if (busca) return { motivo: "BUSCA", busca: semInverterDirecao(busca), limpar, emTudo };
     if (subpastas.length > 0) return { motivo: "SO_SUBPASTAS" };
     return emTudo ? { motivo: "PASTA", enderecoDeTudo: emTudo } : { motivo: "PROJETO" };
@@ -622,7 +674,7 @@ export function montarTela({ projetoId, listados, pedido, painel, acesso }: Cons
     enderecoDaPasta,
   });
   const paineis = {
-    inspetor: pedido?.aberto ? mostrarInspetor(pedido.aberto, listados, atual, projetoId) : null,
+    inspetor: pedido?.aberto ? mostrarInspetor(pedido.aberto, listados, atual, projetoId, pedido.preparadas) : null,
     ...(pastaAberta && { pastaAberta }),
     ...(acesso && { acesso: mostrarAcesso(acesso) }),
   };
@@ -646,6 +698,16 @@ export function montarTela({ projetoId, listados, pedido, painel, acesso }: Cons
       endereco: enderecoCom({ ordem: opcao.ordem, sentido: opcao.sentido, pagina: 1 }),
       atual: opcao.ordem === ordem && opcao.sentido === sentido,
     })),
+    ...(filtraPorPedido && {
+      filtroDePedido: {
+        opcoes: FILTROS_DE_PEDIDO.map(({ nome, pedido: situacao }) => ({
+          nome,
+          endereco: enderecoCom({ pedido: situacao, pagina: 1 }),
+          atual: situacao === filtro,
+        })),
+        ...(filtro && lugar && { emVigor: { nome: nomeDoFiltro, limpar: enderecoCom({ pedido: null, pagina: 1 }) } }),
+      },
+    }),
     paginas: {
       resumo: lugar ? descreverPagina(listados) : contarDocumentos(0),
       anterior: lugar && pagina > 1 && mostradas.length > 0 ? enderecoCom({ pagina: pagina - 1 }) : null,

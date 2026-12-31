@@ -106,6 +106,10 @@ it("mantém documentos, versões e arquivos, e data o que já circulou (C09)", a
     antes.revisao.map((linha) => ({
       ...linha,
       compartilhada_em: (linha as { estado: string }).estado === "WIP" ? null : CRIADA_EM,
+      // Da F03, que roda na mesma migração.
+      publicada_em: (linha as { estado: string }).estado === "PUBLICADO" ? CRIADA_EM : null,
+      publicada_por: null,
+      ressalvas: null,
     })),
   );
   expect(antes.revisao).toHaveLength(5);

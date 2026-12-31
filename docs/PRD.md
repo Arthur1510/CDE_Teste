@@ -41,8 +41,8 @@ O acesso depende de **papel + equipe**, sempre dentro de um projeto.
 
 | Papel | Descrição | Pode visualizar | Pode executar |
 | :--- | :--- | :--- | :--- |
-| `COORDENADOR` | Coordenação do projeto; não projeta | Tudo, inclusive o WIP de todas as equipes, a auditoria e o painel | Configurar projeto, disciplinas, equipes, membros, nomenclatura e estrutura de pastas; liberar acesso a pastas; aprovar ou devolver; criar e encerrar apontamentos; encaminhar, responder e encerrar RFIs. **Não envia documentos** |
-| `PROJETISTA` | Membro de uma equipe (ex.: Arquitetura) | WIP da própria equipe; Compartilhado e Publicado de todas; todos os RFIs | Enviar documentos da própria equipe, organizar suas subpastas, submeter à aprovação, criar e tratar apontamentos, responder RFIs |
+| `COORDENADOR` | Coordenação do projeto; não projeta | Tudo, inclusive o WIP de todas as equipes, a auditoria e o painel | Configurar projeto, disciplinas, equipes, membros, nomenclatura e estrutura de pastas; liberar acesso a pastas; aprovar, devolver e publicar; criar e encerrar apontamentos; encaminhar, responder e encerrar RFIs. **Não envia documentos** |
+| `PROJETISTA` | Membro de uma equipe (ex.: Arquitetura) | WIP da própria equipe; Compartilhado e Publicado de todas; todos os RFIs | Enviar documentos da própria equipe, organizar suas subpastas, pedir aprovação, criar e tratar apontamentos, responder RFIs |
 | `OBRA` | Equipe que executa | **Apenas `PUBLICADO` vigente das fases que a obra recebe**; todos os RFIs | Consultar e baixar; abrir e encerrar RFIs |
 | `LEITOR` | Cliente | **Apenas `PUBLICADO` vigente**, em qualquer fase | Consultar e baixar |
 
@@ -120,7 +120,7 @@ A **fase** diz quanto o projeto amadureceu e muda poucas vezes, em uma entrega. 
 ### Pastas: a pasta organiza, o estado controla
 
 - **Pastas de estado:** WIP, Compartilhado, Publicado e Arquivado são o primeiro nível da árvore, e a mesma estrutura se repete dentro de cada uma. "Todos os documentos" reúne tudo em uma lista só.
-- **São automáticas:** ninguém move arquivo entre elas; a revisão muda de pasta quando o pedido é aprovado. Um documento pode aparecer em mais de uma, cada qual com a sua revisão. Quem só vê um estado não vê esse nível.
+- **São automáticas:** ninguém move arquivo entre elas; a revisão muda de pasta quando a coordenação a aprova ou publica. Um documento pode aparecer em mais de uma, cada qual com a sua revisão. Quem só vê um estado não vê esse nível.
 - **Estrutura geral:** os dois níveis seguintes, disciplina e fase, vêm do código do documento. A coordenação escolhe a ordem deles e quais fases cada disciplina tem. Só fases marcadas viram pasta e aceitam envios; fase com documentos não pode ser desmarcada.
 - **Subpastas:** abaixo desses níveis, o projetista cria, renomeia, move e exclui subpastas nas disciplinas da própria equipe; a coordenação, em qualquer uma. Os demais apenas navegam. A subpasta é criada uma vez e vale para todos os estados.
 - **Mover um documento** leva todas as revisões e não altera código, revisão nem estado. Se a origem ou o destino tiver acesso liberado, muda quem vê o documento, e o sistema informa quem ganha e quem perde acesso. Mudar de disciplina ou fase não é mover: exige outro código e, portanto, outro documento.
@@ -131,30 +131,30 @@ A **fase** diz quanto o projeto amadureceu e muda poucas vezes, em uma entrega. 
 
 - Só a coordenação libera. Ela escolhe uma pasta (disciplina, fase ou subpasta), uma equipe ou pessoa, o que poderá ser visto a mais (WIP, Compartilhado ou ambos) e, se quiser, até quando.
 - **Só amplia.** Não existe bloqueio que esconda de alguém o que o papel permite ver.
-- Vale para ver e baixar, também nas subpastas. Não permite enviar, submeter nem aprovar, e **não mostra apontamentos internos**.
+- Vale para ver e baixar, também nas subpastas. Não permite enviar, pedir aprovação nem decidir, e **não mostra apontamentos internos**.
 - Liberar e remover ficam na auditoria.
 
 ### Transições de estado
 
 | De | Para | Quem | Regra |
 | :--- | :--- | :--- | :--- |
-| `WIP` | `COMPARTILHADO` | Projetista submete; coordenador aprova | A revisão fica congelada até a decisão |
+| `WIP` | `COMPARTILHADO` | Projetista pede aprovação; coordenador aprova | Até a decisão, o documento não recebe arquivos nem tem revisão retomada. A equipe pode cancelar o pedido |
 | `WIP` | `ARQUIVADO` | Automática | Quando chega uma revisão mais nova do documento. A Compartilhada e a Publicada não mudam |
 | `ARQUIVADO` | `WIP` | A equipe autora retoma | Só uma revisão mais nova que todas as já compartilhadas. Volta com o mesmo número e os mesmos arquivos, e a que estava em WIP vai para Arquivado |
-| `COMPARTILHADO` | `PUBLICADO` | Projetista submete; coordenador aprova | O RXX não muda. O leitor pode ver `R00` e depois `R02` |
+| `COMPARTILHADO` | `PUBLICADO` | Coordenador publica, sem pedido | Toda revisão passa antes por Compartilhado. O RXX não muda. O leitor pode ver `R00` e depois `R02` |
 | `COMPARTILHADO` | `ARQUIVADO` | Automática | Quando uma revisão mais nova do documento é compartilhada |
 | `PUBLICADO` | `ARQUIVADO` | Automática | Somente quando uma revisão mais nova do documento é **publicada** |
 
-**Publicação com ressalvas:** ao aprovar uma publicação, o coordenador pode registrar ressalvas em texto.
+**Publicação com ressalvas:** ao publicar, o coordenador pode registrar ressalvas em texto.
 - O estado continua `PUBLICADO`; a ressalva não cria um estado novo.
 - Quem vê a revisão vê as ressalvas, inclusive a obra e o cliente, em destaque e antes de baixar.
 - O texto não pode ser alterado depois. Para retirar a ressalva, publica-se uma nova revisão.
 
 **Devolução**, sempre com motivo:
-- Pedido de compartilhamento: a revisão volta a ser editável em WIP. A correção chega como nova versão ou nova revisão, como a equipe preferir.
-- Pedido de publicação: a revisão continua Compartilhada, e a correção exige um novo RXX.
+- A revisão volta a ser editável em WIP, mas a versão devolvida não recebe mais nada. A correção chega como nova versão ou nova revisão, como a equipe preferir.
+- Só o pedido de aprovação é devolvido. Uma revisão compartilhada que não serve para publicar segue como está até chegar um novo RXX, que passa por aprovação.
 
-**Ao submeter para compartilhar**, a equipe pode escrever o que mudou na revisão, texto que todos os que a veem leem, e escolhe um destino para cada apontamento em aberto do documento:
+**Ao pedir aprovação**, a equipe pode escrever o que mudou na revisão, texto que todos os que a veem leem, e escolhe um destino para cada apontamento em aberto do documento:
 
 | Destino | Efeito |
 | :--- | :--- |
@@ -224,7 +224,7 @@ A **fase** diz quanto o projeto amadureceu e muda poucas vezes, em uma entrega. 
 - **Regras chave:**
   - Uma tabela mostra os campos lidos de cada nome e destaca os inválidos; a correção usa as listas de códigos do projeto.
   - Em WIP, um arquivo alterado entra como nova versão da mesma revisão ou como revisão nova. O número no nome já traz a escolha, e a pessoa pode trocá-la na tela.
-  - Ao enviar uma nova versão ou revisão, a pessoa pode anotar o que mudou. Só a equipe autora e a coordenação leem essa anotação.
+  - Ao enviar uma nova versão ou revisão, a pessoa pode anotar o que mudou. Só a equipe autora e a coordenação leem essa anotação. Se a aprovação é pedida no mesmo envio (F03), o texto também acompanha o pedido, e a tela avisa quem o lerá.
   - A equipe autora pode retomar uma revisão arquivada, pela aba Revisões do documento.
   - A conferência aponta também RXX diferente do esperado, nomes repetidos, disciplina de outra equipe, fase não prevista para a disciplina, formato não aceito e tamanho acima do limite.
   - Os arquivos válidos seguem sem esperar os demais.
@@ -236,8 +236,14 @@ A **fase** diz quanto o projeto amadureceu e muda poucas vezes, em uma entrega. 
   - Todo download é registrado: quem, qual revisão e quando.
 
 ### F03 — Fluxo ISO 19650 e aprovações
-- **História:** Como coordenador, quero aprovar ou devolver os documentos submetidos, para controlar o que circula entre equipes e o que chega à obra.
-- **Regras chave:** transições, ressalvas, devolução e texto do que mudou, da seção 4; fila de aprovação comum a todos os coordenadores do projeto; decisão na fila, na página do documento ou em lote; consulta à auditoria. Ao decidir, a tela diz quem passará a ver a revisão.
+- **História:** Como coordenador, quero aprovar, devolver e publicar os documentos, para controlar o que circula entre equipes e o que chega à obra.
+- **Regras chave:**
+  - Transições, ressalvas, devolução e texto do que mudou, da seção 4.
+  - O projetista pede aprovação ao enviar, com a opção já marcada, ou depois, pela página do documento.
+  - Fila de aprovação comum a todos os coordenadores do projeto; decisão na fila, na página do documento ou em lote. Ao decidir, a tela diz quem passará a ver a revisão.
+  - A coordenação publica as compartilhadas, uma a uma ou em lote. Se houver revisão mais nova a caminho, a tela avisa, sem impedir.
+  - Quem coordena pode decidir sobre o que ele mesmo enviou ou pediu quando era projetista. A tela avisa, e a auditoria registra.
+  - Consulta à auditoria, só para a coordenação.
 
 ### F04 — Apontamentos por revisão
 - **História:** Como coordenador ou projetista, quero registrar um problema em uma revisão, para acompanhar sua solução dentro da equipe ou com as outras disciplinas.
@@ -258,7 +264,7 @@ A **fase** diz quanto o projeto amadureceu e muda poucas vezes, em uma entrega. 
 ### F05 — Notificações
 - **História:** Como membro do projeto, quero ser avisado do que me afeta, para agir sem precisar conferir o CDE o tempo todo.
 - **Regras chave:**
-  - No sistema: submissão, aprovação, devolução, nova revisão compartilhada ou publicada, apontamento atribuído ou atualizado, RFI aberto, encaminhado, respondido ou devolvido com dúvida, e acesso liberado a uma pasta.
+  - No sistema: pedido de aprovação, aprovação, devolução, nova revisão compartilhada ou publicada, apontamento atribuído ou atualizado, RFI aberto, encaminhado, respondido ou devolvido com dúvida, e acesso liberado a uma pasta.
   - **Quem baixou uma revisão é avisado quando ela é substituída**, se puder ver a nova.
   - Os e-mails são agrupados em um resumo diário. Falha no e-mail não impede nem desfaz a ação de origem.
 
@@ -282,6 +288,7 @@ A **fase** diz quanto o projeto amadureceu e muda poucas vezes, em uma entrega. 
 - **Definições:**
   - *Em aberto:* apontamento ainda não `ENCERRADO`. *Vencido:* prazo passado, ainda em `ABERTO` ou `EM_ANDAMENTO`.
   - *Documento por estado:* cada documento conta uma vez, pelo estado mais avançado entre as revisões não arquivadas (`PUBLICADO`, depois `COMPARTILHADO`, depois `WIP`).
+  - *Pedido:* o de aprovação, para compartilhar. Publicar não passa por pedido.
   - *Devolvidos:* pedidos devolvidos sobre o total de decididos no período.
 
 ### F08 — RFIs da obra
@@ -333,8 +340,6 @@ O texto acima já adota a coluna do meio. Mudar qualquer uma delas altera a spec
 
 | Questão | Adotado neste documento | Confirmar até |
 | :--- | :--- | :--- |
-| O projetista precisa submeter, ou o envio já entra na fila da coordenação? | Submete, como na seção 4. Sugestão: entrar direto, porque os projetistas do piloto são externos e só enviam o que entregam à coordenação | Spec da F03 |
-| A coordenação pode aprovar da entrega direto para Publicado? | Não: primeiro Compartilhado, que as outras equipes veem, e depois Publicado, que a obra e o cliente também veem. Sugestão: ao aprovar, escolher entre os dois | Spec da F03 |
 | Como os RFIs entram no painel? | Ainda sem regra; no protótipo, somam com os apontamentos. Sugestão: indicador próprio, porque RFI atrasado pode parar a obra | Spec da F08 |
 | A obra também pode marcar o ponto na prancha ao abrir um RFI? | Ainda sem regra. Sugestão: sim, porque o RFI já nasce de uma prancha e usa a mesma base do apontamento | Spec da F08 |
 | Quem encerra o RFI? | A obra e a coordenação | Spec da F08 |

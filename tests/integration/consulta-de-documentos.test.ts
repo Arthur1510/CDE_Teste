@@ -102,6 +102,8 @@ describe("a linha da lista", () => {
       versaoInterna: null,
       wipMaisNovo: null,
       outrosEstados: [{ numero: 0, rxx: "R00", estado: "PUBLICADO" }],
+      pedido: null,
+      comRessalvas: false,
       allowedActions: { enviarRevisao: NEGADAS, mover: NEGADAS },
     };
     expect((await listar(edu)).linhas).toEqual([doProjetista]);
@@ -112,6 +114,7 @@ describe("a linha da lista", () => {
         versaoInterna: 1,
         wipMaisNovo: "R02",
         outrosEstados: [{ numero: 2, rxx: "R02", estado: "WIP" }, ...doProjetista.outrosEstados],
+        pedido: "SEM_PEDIDO",
         allowedActions: { enviarRevisao: permitida, mover: permitida },
       },
     ]);
@@ -355,7 +358,14 @@ describe("a página do documento", () => {
       return { id, formato, tamanho, nomeOriginal, criadoEm };
     };
     expect(aberto.numeroExibido).toBe(0);
-    const semRetomar = { retomar: NEGADAS };
+    const soPedir = {
+      retomar: NEGADAS,
+      pedirAprovacao: { permitida: true, motivoDoBloqueio: null },
+      cancelarPedido: NEGADAS,
+      aprovar: NEGADAS,
+      devolver: NEGADAS,
+      publicar: NEGADAS,
+    };
     const semTexto = { criadaEm: AGORA, oQueMudou: [] };
     expect(aberto.revisoes).toEqual([
       {
@@ -373,7 +383,11 @@ describe("a página do documento", () => {
           { numero: 1, atual: false, ...semTexto, arquivos: [mostrar(1), mostrar(2)] },
         ],
         soNaAnterior: [],
-        allowedActions: semRetomar,
+        ressalvas: null,
+        textoDoPedido: null,
+        situacaoDoPedido: "SEM_PEDIDO",
+        pedidos: [],
+        allowedActions: soPedir,
       },
       expect.objectContaining({ rxx: "R00", vigencia: "VIGENTE", versoesInternas: [expect.objectContaining({ numero: 1 })] }),
     ]);
@@ -449,7 +463,7 @@ describe("o histórico (C57)", () => {
     expect(await historico(ria.coordenador, documentoId)).toEqual({ ...daEquipe, acessos: { total: 0, recentes: [] } });
     expect(await historico(edu, documentoId)).toEqual(deFora);
 
-    await consultar("UPDATE cde.revisao SET estado = 'PUBLICADO', compartilhada_em = criada_em");
+    await consultar("UPDATE cde.revisao SET estado = 'PUBLICADO', compartilhada_em = criada_em, publicada_em = criada_em");
     expect(await historico(edu, documentoId)).toEqual(deFora);
     expect(await historico(leitor, documentoId)).toEqual(deFora);
     await enviar(ana, { projetoId: ria.id, nome: NOME.replace("R00", "R01"), agora: diasDepois(3) });

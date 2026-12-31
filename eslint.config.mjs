@@ -88,21 +88,26 @@ const fronteira = ({ files, importacoes, sintaxe = [], regras = {}, isola = [], 
 const CASOS_DE_USO_SEM_ESCOPO = [
   "acesso-a-pasta",
   "acessar-documentos",
+  "acessar-pedido",
   "conferir-lote",
   "confirmar-envio",
   "consultar-armazenamento",
   "consultar-configuracoes",
+  "contar-pedidos",
   "definir-estrutura-pastas",
   "definir-padrao",
   "gerenciar-disciplinas",
   "iniciar-envio",
   "mover-documento",
   "organizar-subpastas",
+  "pedir-aprovacao",
+  "preparar-decisao",
+  "publicar-revisao",
   "retomar-revisao",
 ].map((nome) => `src/core/use-cases/${nome}.ts`);
 
-// `mudarDocumentos` entrega também o que serviu para montar o escopo, e isso a pessoa não pode ver inteiro.
-const leituraSemEscopo = ["semEscopo", "mudarDocumentos", "dadosDaVisibilidade"].flatMap((nome) =>
+// `mudarDocumentos` e `acessarParaPrever` entregam também o que serviu para montar o escopo, e isso a pessoa não pode ver inteiro.
+const leituraSemEscopo = ["semEscopo", "mudarDocumentos", "acessarParaPrever", "dadosDaVisibilidade"].flatMap((nome) =>
   [`Identifier[name='${nome}']`, `Literal[value='${nome}']`].map((selector) => ({
     selector,
     message:

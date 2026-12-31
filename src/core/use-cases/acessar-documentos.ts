@@ -67,6 +67,15 @@ export const mudarDocumentos: Acessar<DocumentosAMudar> = async (...pedido) => {
   return { ...acessado, dadosDaVisibilidade };
 };
 
+/**
+ * O mesmo sem travar, para dizer a quem decide o que a decisão mudaria. O que serviu para montar o escopo só pode ir
+ * para a tela pela diferença que `informarMudancaDeAcesso` calcula.
+ */
+export const acessarParaPrever: Acessar<DocumentosAMudar> = async (...pedido) => {
+  const { acessado, dadosDaVisibilidade } = await lerComEscopo(...pedido);
+  return { ...acessado, dadosDaVisibilidade };
+};
+
 /** Por `id`: só nelas a pessoa vê as subpastas e os níveis vazios. */
 export const disciplinasQueOrganiza = ({ acesso, disciplinas }: DocumentosAcessados): string[] =>
   disciplinas.filter((disciplina) => podeOrganizarPasta(acesso, disciplina)).map(({ id }) => id);

@@ -111,6 +111,28 @@ describe("db:semear", () => {
     }
   });
 
+  it("cria pedidos nas quatro situações e uma publicada com ressalvas (F03)", async () => {
+    const coordenador = await entrar("coordenador@teste.local");
+    const { projetos } = await listarMeusProjetos(coordenador);
+    const tudo = { disciplinas: "TODAS", fases: "TODAS", pastas: "TODAS", estados: ESTADOS } as const;
+    const { lidas, rafael } = await coordenador.unitOfWork.run(async ({ documentos, usuarios }) => {
+      const pagina = { ordem: "CODIGO", sentido: "CRESCENTE", pagina: 1, porPagina: 100 } as const;
+      const { linhas } = await documentos.listar({ projetoId: projetos[0].projeto.id, regras: [tudo] }, {}, pagina);
+      const revisoes = await Promise.all(linhas.map(({ documento: { id } }) => documentos.semEscopo.revisoes(id)));
+      return { lidas: revisoes.flat(), rafael: (await usuarios.porEmail(lerEmail("coordenador@teste.local")))!.id };
+    });
+
+    for (const { revisao, submissoes } of lidas) {
+      // Só se chega a Compartilhado, Publicado e Arquivado, nos dados de teste, por um pedido aprovado.
+      if (revisao.estado !== "WIP") expect(submissoes.map(({ situacao }) => situacao), revisao.codigo).toEqual(["APROVADA"]);
+      const publicada = revisao.estado === "PUBLICADO";
+      expect([revisao.publicadaEm !== null, revisao.publicadaPor]).toEqual([publicada, publicada ? rafael : null]);
+    }
+    const doWip = lidas.filter(({ revisao }) => revisao.estado === "WIP").map(({ submissoes }) => submissoes[0]?.situacao ?? null);
+    expect(doWip.toSorted()).toEqual(["CANCELADA", "DEVOLVIDA", "PENDENTE", null].toSorted());
+    expect(lidas.filter(({ revisao }) => revisao.ressalvas !== null).map(({ revisao }) => revisao.estado)).toEqual(["PUBLICADO"]);
+  });
+
   it("grava os arquivos dos documentos, também os que faltam de quem já semeou, e não mexe nos que existem", async () => {
     const administrador = await entrar("admin@teste.local");
     const { projetos } = await listarMeusProjetos(administrador);

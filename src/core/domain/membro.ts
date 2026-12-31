@@ -36,7 +36,7 @@ const DESCRICOES: Readonly<Record<Papel, Omit<DescricaoDoPapel, "valor">>> = {
     nome: "Projetista",
     exigeEquipe: true,
     resumo:
-      "Enviar os documentos da própria equipe, submeter à aprovação e ver o que as outras equipes compartilharam.",
+      "Enviar os documentos da própria equipe, pedir aprovação e ver o que as outras equipes compartilharam.",
   },
   OBRA: {
     nome: "Obra",

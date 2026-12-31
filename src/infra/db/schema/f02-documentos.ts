@@ -15,6 +15,7 @@ import { TAMANHO_MAXIMO_DA_ANOTACAO, type EstadoDaRevisao } from "@/core/domain/
 import type { SituacaoGravadaDoEnvio } from "@/core/domain/envio";
 import type { Fase } from "@/core/domain/fase";
 import type { Formato } from "@/core/domain/formato";
+import { TAMANHO_MAXIMO_DO_TEXTO_LONGO } from "@/core/domain/nome";
 import type { EstadoLiberavel } from "@/core/domain/liberacao-pasta";
 import { CATALOGO_DE_FORMATOS, cde, disciplina, equipe, membro, projeto, usuario } from "./f00-fundacao";
 import { disciplinaFase, padraoNomenclatura } from "./f01-nomenclatura";
@@ -22,6 +23,7 @@ import { disciplinaFase, padraoNomenclatura } from "./f01-nomenclatura";
 const instante = (nome: string) => timestamp(nome, { withTimezone: true });
 
 const MAXIMO_DA_ANOTACAO = sql.raw(String(TAMANHO_MAXIMO_DA_ANOTACAO));
+const MAXIMO_DAS_RESSALVAS = sql.raw(String(TAMANHO_MAXIMO_DO_TEXTO_LONGO));
 
 /** Sai junto com a disciplina ou com a fase; se houver documentos, são eles que impedem a retirada. */
 export const pasta = cde
@@ -94,6 +96,7 @@ export const documento = cde
   )
   .enableRLS();
 
+/** Os três dados da publicação, depois de gravados, não mudam: um trigger da migração recusa. */
 export const revisao = cde
   .table(
     "revisao",
@@ -110,6 +113,9 @@ export const revisao = cde
       titulo: text().notNull(),
       criadaEm: instante("criada_em").notNull(),
       compartilhadaEm: instante("compartilhada_em"),
+      publicadaEm: instante("publicada_em"),
+      publicadaPor: uuid("publicada_por").references(() => usuario.id),
+      ressalvas: text(),
     },
     (t) => [
       unique("revisao_numero_unico").on(t.documentoId, t.numero),
@@ -123,6 +129,12 @@ export const revisao = cde
         "revisao_compartilhada_com_data",
         sql`${t.estado} not in ('COMPARTILHADO', 'PUBLICADO') or ${t.compartilhadaEm} is not null`,
       ),
+      check("revisao_publicada_com_data", sql`${t.estado} <> 'PUBLICADO' or ${t.publicadaEm} is not null`),
+      check(
+        "revisao_autor_e_ressalvas_so_publicada",
+        sql`${t.publicadaEm} is not null or num_nonnulls(${t.publicadaPor}, ${t.ressalvas}) = 0`,
+      ),
+      check("revisao_ressalvas_validas", sql`char_length(${t.ressalvas}) between 1 and ${MAXIMO_DAS_RESSALVAS}`),
       foreignKey({
         name: "revisao_documento_do_projeto",
         columns: [t.projetoId, t.documentoId],

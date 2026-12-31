@@ -60,24 +60,24 @@ Termos do domínio em português sem acento, como no PRD (`Revisao`, `COMPARTILH
 | `LiberacaoPasta` | Entidade | Disciplina, fase e subpasta (as duas últimas opcionais), equipe **ou** membro, estados a mais (`WIP`, `COMPARTILHADO`), validade opcional e quem liberou. Remover encerra a liberação, sem apagar o registro (ADR-009) |
 | `CodigoDocumento`, `CodigoRevisao` | Value objects | Leitura e montagem do nome; ordem e próximo `RXX` |
 | `Documento` | Raiz de agregado | Reconhecido por projeto, fase e chave da prancha, nunca pelo texto do código. A equipe é a da disciplina, sem cópia; subpasta opcional. Calcula os `RXX` aceitos e a chave, a mesma em todas as fases (disciplina, tipo, se houver, folha e campos extras), nunca com a descrição, a empresa ou o centro de custo |
-| `Revisao` | Entidade do agregado | Código escrito, versão do padrão, estado, versão atual, quando foi compartilhada, título, arquivos e o texto opcional do que mudou, congelado na submissão |
+| `Revisao` | Entidade do agregado | Código escrito, versão do padrão, estado, versão atual, quando foi compartilhada, título e arquivos. Se publicada, também quando, por quem e as ressalvas, que não mudam depois |
 | `Arquivo` | Entidade imutável | Formato, tamanho, SHA-256, chave no storage, versão e a anotação opcional do que mudou, só para a equipe autora e a coordenação |
 | `Envio` | Entidade | Reserva de upload: `AGUARDANDO`, `CONFIRMADO`, `RECUSADO` ou `EXPIRADO` |
-| `Submissao` | Entidade | Pedido de `COMPARTILHAMENTO` ou `PUBLICACAO`: `PENDENTE`, `APROVADA`, `DEVOLVIDA` ou `CANCELADA`. Guarda quem decidiu e, só em publicação aprovada, as ressalvas |
+| `Submissao` | Entidade | Pedido de aprovação de uma versão, para compartilhar: `PENDENTE`, `APROVADA`, `DEVOLVIDA` ou `CANCELADA`. Guarda o texto opcional do que mudou, quem pediu, quem decidiu e, só na devolvida, o motivo. Decidida, não muda |
 | `Apontamento` | Entidade, union por `tipo`: `PROJETO` ou `RFI` (ADR-010) | Comum: revisão de origem, responsável, prazo, prioridade, pavimento, local, posição opcional em um arquivo (ADR-012), status, comentários e imagens. `PROJETO`: visibilidade (`INTERNO` ou `EQUIPES`), documentos relacionados, documento da fase seguinte e revisão em que foi resolvido. `RFI`: número no projeto e serviço parado. As imagens usam o upload em 2 fases e só são vistas por quem vê o apontamento |
 | `EventoDeDominio` | Union type | Fatos que alimentam auditoria e notificações (ADR-005) |
 | `policies.ts` | Políticas puras | Permissões, transições, visibilidade e `allowedActions` |
 
 ### Regras que o PRD deixa implícitas
-1. **Congelamento:** a revisão submetida continua em `WIP`, com uma `Submissao` pendente. Enquanto ela existir, novos envios para a revisão são recusados.
-2. **Revisão ou versão (ADR-013):** com uma revisão em `WIP`, o RXX do arquivo decide. O mesmo entra nela, na versão atual se aquele formato ainda não foi enviado nessa versão, ou abrindo a próxima, que herda os demais. O seguinte cria a revisão e arquiva a anterior em `WIP`; entre revisões, nada é herdado. Toda devolução encerra a versão atual.
-3. **Pedido superado:** se a `R01` for compartilhada com a publicação da `R00` pendente, a `R00` é arquivada e o pedido passa a `CANCELADA`.
+1. **Congelamento:** a revisão com pedido continua em `WIP`, com uma `Submissao` pendente. Enquanto ela existir, o documento não recebe arquivo, nem da mesma revisão nem da seguinte, e nenhuma revisão dele é retomada. A equipe pode cancelar o pedido. Mover de pasta continua livre.
+2. **Revisão ou versão (ADR-013):** com uma revisão em `WIP`, o RXX do arquivo decide. O mesmo entra nela, na versão atual se aquele formato ainda não foi enviado nessa versão, ou abrindo a próxima, que herda os demais. O seguinte cria a revisão e arquiva a anterior em `WIP`; entre revisões, nada é herdado. Toda devolução encerra a versão atual: o próximo arquivo com o mesmo RXX abre outra, qualquer que seja o formato.
+3. **Publicação sem pedido:** só o compartilhamento passa por `Submissao`; a coordenação publica direto uma `COMPARTILHADO`. Compartilhar a `R01` não mexe na `R00` publicada, e publicar a `R01` não muda uma `R02` a caminho nem o pedido dela.
 4. **Vigente para quem olha:** é a revisão de maior `RXX` entre as `COMPARTILHADO` e `PUBLICADO` que a pessoa pode ver. WIP nunca é "vigente": se só houver WIP, a linha aparece para quem pode vê-lo, sem selo.
-5. **Visibilidade do apontamento** é gravada nele, não deduzida do estado da revisão. Criado em WIP, nasce `INTERNO`; a passagem para `EQUIPES` é explícita e sem volta. Ao submeter, a escolha "levar para as equipes" fica na `Submissao` e só é aplicada na aprovação. `LEITOR` não vê apontamentos; `OBRA` só vê os do tipo `RFI`.
+5. **Visibilidade do apontamento** é gravada nele, não deduzida do estado da revisão. Criado em WIP, nasce `INTERNO`; a passagem para `EQUIPES` é explícita e sem volta. Ao pedir aprovação, a escolha "levar para as equipes" fica na `Submissao` e só é aplicada na aprovação. `LEITOR` não vê apontamentos; `OBRA` só vê os do tipo `RFI`.
 6. **Fora do alcance = inexistente:** o que a pessoa não pode ver responde `404`, nunca `403`. `403` só vale para ação negada sobre algo visível.
 7. **Subpasta vazia** aparece, em qualquer pasta de estado, só para quem pode organizá-la: a equipe da disciplina e a coordenação.
 8. **Vários coordenadores:** a fila é comum e vale a primeira decisão. Quem chega depois recebe "já decidida por" e o nome.
-9. **Ressalva** é atributo da decisão, não estado nem apontamento: o `LEITOR` precisa vê-la, e ele não vê apontamentos. Regras de transição e vigência a ignoram.
+9. **Ressalva** é atributo da publicação, gravado na `Revisao`, e não estado nem apontamento: o `LEITOR` precisa vê-la, e ele não vê apontamentos. Regras de transição e vigência a ignoram.
 10. **Mudança de fase:** ao confirmar o primeiro envio de um documento novo, o sistema procura a mesma prancha na fase anterior mais próxima e grava o documento novo como `fase seguinte` nos apontamentos `PROJETO` não encerrados. A revisão de origem não muda.
 11. **Documento relacionado** recebe só a referência: quem não pode vê-lo não recebe nem o código.
 
@@ -88,13 +88,13 @@ Termos do domínio em português sem acento, como no PRD (`Revisao`, `COMPARTILH
 | 1. Isolamento por projeto | Todo caso de uso resolve o `Membro` antes de agir; a gestão de pessoas aceita também `adminGeral` (ADR-011) | `projeto_id` em todas as tabelas, com FKs compostas |
 | 2. Isolamento do WIP | `escopoDeVisibilidade` (ADR-004) | Filtro aplicado na própria consulta |
 | 3. Imutabilidade | Não há caso de uso de edição ou exclusão | Trigger contra `UPDATE`/`DELETE` em `arquivo`; chave definitiva sem URL de escrita (ADR-001) |
-| 4. Segregação | `podeDecidir` exige `COORDENADOR` | `CHECK`: tem equipe se, e somente se, for `PROJETISTA`; único por (`projeto`, `usuario`) entre os membros ativos. A regra do último coordenador trava a linha do `Projeto` |
+| 4. Segregação | `podeDecidir` e `podePublicar` exigem `COORDENADOR` | `CHECK`: tem equipe se, e somente se, for `PROJETISTA`; único por (`projeto`, `usuario`) entre os membros ativos. A regra do último coordenador trava a linha do `Projeto` |
 | 5. Nomenclatura | Validada ao iniciar **e** ao confirmar o envio | Único por (`projeto`, `fase`, `chave_prancha`) |
 | 6. Vigência única | Máquina de estados | Índice único parcial (`documento`, `estado`) exceto `ARQUIVADO`; único (`documento`, `rxx`) |
 | 7. Auditoria | Evento gravado na mesma transação da ação | Trigger contra `UPDATE`, `DELETE` e `TRUNCATE` |
 | 8. Obra só com o que pode executar | `escopoDeVisibilidade` recebe as fases da obra | Filtro aplicado na própria consulta |
 
-Quem muda o estado de uma revisão trava antes de lê-lo: a linha do `Projeto` em modo exclusivo (retomar), ou a do `Projeto` em modo compartilhado e depois a do `Documento` (`SELECT ... FOR UPDATE`; confirmar envio). Travar só o `Documento` não basta: uma retomada poderia correr junto.
+Quem muda o estado de uma revisão trava antes de lê-lo: a linha do `Projeto` em modo exclusivo (retomar, pedir aprovação, cancelar, decidir e publicar), ou a do `Projeto` em modo compartilhado e depois a do `Documento` (`SELECT ... FOR UPDATE`; confirmar envio). Travar só o `Documento` não basta: uma retomada poderia correr junto.
 
 ---
 
@@ -125,8 +125,8 @@ Não crie outras portas sem ADR. Data atual entra como argumento (`agora`), sem 
 | **F00** | `sincronizarConta`, `alterarPerfil`, `criarProjeto`, `alterarProjeto`, `listarMeusProjetos`, `abrirProjeto`, `gerenciarEquipes`, `convidarMembro`, `aceitarConvite`, `alterarMembro`, `registrarEventos` (interno) |
 | **F01** | `cadastrarDisciplinas`, `alterarDisciplina`, `excluirDisciplina`, `definirPadrao`, `testarNome`, `definirEstruturaPastas` |
 | **F02** | `conferirLote`, `iniciarEnvio`, `confirmarEnvio`, `listarDocumentos`, `obterHistorico`, `emitirDownload`, `organizarSubpastas`, `moverDocumento`, `abrirDocumento`, `liberarAcessoPasta`, `removerAcessoPasta` |
-| **F03** | `submeter`, `aprovar`, `devolver`, `listarFila`, `consultarAuditoria` |
-| **F04** | `criarApontamento`, `atualizarApontamento`, `anexarImagem`, `comentar`, `listarApontamentos`, `levarParaEquipes`, `reabrirApontamento`; estende `submeter` e `aprovar` (F03) e `confirmarEnvio` (F02) |
+| **F03** | `pedirAprovacao`, `cancelarPedido`, `aprovar`, `devolver`, `publicar`, `listarFila`, `consultarAuditoria` |
+| **F04** | `criarApontamento`, `atualizarApontamento`, `anexarImagem`, `comentar`, `listarApontamentos`, `levarParaEquipes`, `reabrirApontamento`; estende `pedirAprovacao` e `aprovar` (F03) e `confirmarEnvio` (F02) |
 | **F05** | `notificar` (consome eventos), `listarNotificacoes`, `enviarResumoDiario` |
 | **F06** | `resolverLinkPermanente`, `verificarArquivo` |
 | **F07** | `consultarPainel` |
@@ -279,7 +279,7 @@ Conferido na documentação oficial em 2026-12-26. Os limites usados pelo sistem
 **Worktrees**
 - Cada um usa porta e pasta `.local/` próprias. Só um processo abre o banco local por vez; os testes E2E usam uma pasta separada.
 - O schema tem um arquivo por feature. Quem integra depois refaz sua migração sobre a `main`.
-- **Onda 3:** o alerta de apontamentos na aprovação e os destinos ao submeter cruzam F03 e F04. A F03 entrega submissão e aprovação sem eles; a F04 os acrescenta como última etapa, já sobre a F03 integrada.
+- **Onda 3:** o alerta de apontamentos na aprovação e os destinos ao pedir aprovação cruzam F03 e F04. A F03 entrega pedido e aprovação sem eles; a F04 os acrescenta como última etapa, já sobre a F03 integrada.
 - **F02:** `escopoDeVisibilidade` já nasce com liberações e fases da obra. Acrescentá-las depois obrigaria a rever todas as consultas.
 
 ---
@@ -315,7 +315,7 @@ Partir de `eslint.boundaries.snippet.mjs` e acrescentar na F00:
 | 3 | Rotina de cópia do banco e dos arquivos, com teste de restauração | Antes do piloto |
 | 4 | Nome do arquivo no download (F06): a documentação do R2 não menciona `response-content-disposition`. A F02 não depende disso, porque grava o nome na cópia definitiva; a F06, que põe o estado no nome, sim. Testar; se falhar, o browser baixa o conteúdo e define o nome | Estágio 6 da F02 |
 | 5 | Para o projetista, uma `R00` publicada com `R01` compartilhada aparece como "Substituída", embora siga vigente para a obra. Confirmar o texto do selo | Spec da F06 |
-| 6 | Coordenador que antes era projetista pode decidir sobre o que ele mesmo submeteu? | Spec da F03 |
+| 6 | Coordenador que antes era projetista pode decidir sobre o que ele mesmo enviou ou pediu? | Resolvida: pode, com aviso na tela e registro na auditoria |
 | 7 | Componente para mostrar o PDF na página do documento: escolher e testar com pranchas grandes, no computador e no celular | Escolhido o PDF.js (spec da F02, decisão 6), aprovado no computador. O teste em aparelhos Android e iPhone foi adiado em 2026-12-29 e não impede a F02 |
 | 8 | Abrir a prancha na página também entrega o arquivo ao browser. Definir se conta como download na auditoria e no aviso de revisão substituída | Resolvida: evento próprio, `PRANCHA_ABERTA`; só o download gera o aviso |
 | 9 | Uma revisão pode ser vigente no pré-executivo quando o executivo já foi publicado. Definir se "Verificar arquivo" e o selo avisam que há fase mais nova, sem revelar o que a pessoa não pode ver | Spec da F06 |

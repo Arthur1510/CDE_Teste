@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lerNome, nomeValido } from "./nome";
+import { exigirTextoLongo, lerNome, lerTextoLongo, nomeValido } from "./nome";
 
 describe("nome de pessoa, projeto ou equipe", () => {
   it.each([
@@ -34,5 +34,38 @@ describe("nome de pessoa, projeto ou equipe", () => {
   ])("recusa: %s", (_, nome) => {
     expect(nomeValido(nome)).toBe(false);
     expect(() => lerNome(nome)).toThrow(expect.objectContaining({ codigo: "INVALIDO", campo: "nome" }));
+  });
+});
+
+describe("texto com quebras de linha (F03, C08)", () => {
+  it("apara as pontas e guarda as quebras, com a do Windows igual às outras", () => {
+    expect(lerTextoLongo(" \r\nUm\r\n  Dois\rTrês\n\n", "motivo")).toBe("Um\n  Dois\nTrês");
+    expect(lerTextoLongo("Jose\u0301", "motivo")).toBe("Jos\u00e9");
+  });
+
+  it("troca cada tabulação por um espaço, e só tabulações é em branco", () => {
+    expect(lerTextoLongo("\tEixo\tCota\nA\t\t3,20\t", "motivo")).toBe("Eixo Cota\nA  3,20");
+    expect(lerTextoLongo("\t\n\t", "motivo")).toBeNull();
+  });
+
+  it("em branco é nulo ou, se obrigatório, INVALIDO", () => {
+    for (const texto of ["", " \n\r\n ", "\u200b\n\u200b"]) {
+      expect(lerTextoLongo(texto, "motivo")).toBeNull();
+      expect(() => exigirTextoLongo(texto, "motivo", "Diga o motivo.")).toThrow(
+        expect.objectContaining({ codigo: "INVALIDO", campo: "motivo", message: "Diga o motivo." }),
+      );
+    }
+    expect(exigirTextoLongo(" Um ", "motivo", "Diga o motivo.")).toBe("Um");
+  });
+
+  it("aceita 1.000 caracteres, contando a quebra do Windows como um, e recusa 1.001", () => {
+    expect(lerTextoLongo(`${"x".repeat(499)}\r\n${"x".repeat(500)}`, "motivo")).toHaveLength(1000);
+    expect(() => lerTextoLongo("x".repeat(1001), "motivo")).toThrow(
+      expect.objectContaining({ codigo: "INVALIDO", campo: "motivo", message: "Texto com 1.001 caracteres. Use até 1.000." }),
+    );
+  });
+
+  it.each(["a\u000bb", "\u000ba", "a\u000b", "\u0000", "a\u001b[31m", "a\u0085b", "a\ud83d"])("recusa outro caractere de controle: %j", (texto) => {
+    expect(() => lerTextoLongo(texto, "motivo")).toThrow(expect.objectContaining({ codigo: "INVALIDO", campo: "motivo" }));
   });
 });

@@ -1,5 +1,17 @@
 import { expect, test, type Page } from "@playwright/test";
 import { chamarAction } from "../e2e/apoio/action";
+import {
+  abaDaFila,
+  abrirItem,
+  botao,
+  caixa,
+  dialogo,
+  enviarEPedir,
+  itemDaFila,
+  mesa,
+  projetoComVizinha,
+  tornarCoordenador,
+} from "../e2e/apoio/aprovacoes";
 import { emailNovo } from "../e2e/apoio/conta";
 import { pdf } from "../e2e/apoio/pagina-do-documento";
 import { linhaDoDocumento, pastas } from "../e2e/apoio/documentos";
@@ -239,6 +251,135 @@ test("revisões e versões", async ({ browser }) => {
   await expect(page.getByText("Você está vendo a v11 da R10")).toBeVisible();
   await expect(page.getByRole("group", { name: "Zoom" })).toBeVisible();
   await fotografarEmTodas(page, "documento-versao-anterior");
+});
+
+test("com um pedido esperando, a arquivada não é retomada", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const { projetista: page, codigo, em } = await projetoComProjetista(browser);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const prancha = `${codigo}-ARQ-EX-PL-F001`;
+  await mandar(page, em("enviar"), [arquivo(`${prancha}-R00.pdf`)]);
+  await page.goto(em("enviar"));
+  await escolher(page, arquivo(`${prancha}-R01.pdf`));
+  await enviarTudo(page, 1);
+  await fotografarEmTodas(page, "revisoes-retomar-bloqueada", async () => {
+    await page.goto(em("documentos"));
+    await linhaDoDocumento(page, prancha).getByRole("link").click();
+    const painel = painelDoDocumento(page, "Planta F001");
+    await painel.getByRole("tab", { name: "Revisões" }).click();
+    await painel.getByRole("button", { name: "Arquivadas (1)" }).click();
+    await painel.getByRole("button", { name: "Mais ações da R00" }).click();
+    await expect(page.getByRole("menuitem", { name: /^Retomar esta revisão/ })).toBeVisible();
+  });
+});
+
+test("aprovações sem nada a decidir", async ({ browser }) => {
+  const { coordenador: page, em } = await projetoComCoordenador(browser);
+  await page.goto(em("aprovacoes"));
+  await expect(page.getByText("Nenhum pedido espera decisão", { exact: true })).toBeVisible();
+  await fotografarEmTodas(page, "aprovacoes-vazia");
+});
+
+test("aprovações com revisão mais nova, conteúdo próprio, devolução anterior e lote", async ({ browser }) => {
+  test.setTimeout(300_000);
+  const projeto = await projetoComVizinha(browser);
+  const { projetista: pedro, coordenador: carla, prancha, em } = projeto;
+  const enviar = em("enviar");
+  let ordem = 0;
+  // Um PDF diferente a cada envio: o sistema recusa repetir o que já está na versão atual.
+  const folha = (nome: string) => ({ ...pdf(`${nome} ${(ordem += 1)}`), name: nome });
+  const [f1, f2, f3] = ["F001", "F002", "F003"].map(prancha);
+  const aprovar = async (codigo: string, titulo: string) => {
+    await carla.goto(em("aprovacoes"));
+    await abrirItem(carla, codigo);
+    await botao(mesa(carla, titulo), "Aprovar").click();
+    await expect(itemDaFila(carla, codigo)).toHaveCount(0);
+  };
+
+  await enviarEPedir(pedro, enviar, [folha(`${f1}-R00.pdf`), arquivo(`${f1}-R00.dwg`)]);
+  await aprovar(f1, "Planta F001, R00");
+  await enviarEPedir(pedro, enviar, [folha(`${f1}-R01.pdf`), arquivo(`${f1}-R01.dwg`)], "Escada deslocada para o eixo C");
+  await carla.goto(em("aprovacoes"));
+  await abrirItem(carla, f1);
+  await botao(mesa(carla, "Planta F001, R01"), "Devolver").click();
+  await carla.getByLabel("O que precisa ser corrigido").fill("Falta a cota do eixo B.\nRever o selo e o carimbo da folha.");
+  await botao(mesa(carla, "Planta F001, R01"), "Devolver").click();
+  await expect(itemDaFila(carla, f1)).toHaveCount(0);
+  await enviarEPedir(
+    pedro,
+    enviar,
+    [folha(`${f1}-R01.pdf`), arquivo(`${f1}-R01.dwg`)],
+    "Escada deslocada para o eixo C, cota do eixo B incluída e selo revisto depois da reunião com a estrutura",
+  );
+  await enviarEPedir(pedro, enviar, [folha(`${f2}-R00.pdf`)]);
+  await enviarEPedir(pedro, enviar, [folha(`${f3}-R00.pdf`)]);
+  await tornarCoordenador(projeto, "Pedro Projetista");
+
+  const naMesa = async (aba: string, codigo: string) => {
+    await pedro.goto(em(aba));
+    await abrirItem(pedro, codigo);
+    await expect(pedro.getByRole("group", { name: "Zoom" })).toBeVisible();
+  };
+  await fotografarEmTodas(pedro, "aprovacoes-mesa-completa", () => naMesa("aprovacoes", f1));
+  await fotografarEmTodas(pedro, "aprovacoes-mesa-fim", async () => {
+    await naMesa("aprovacoes", f1);
+    await mesa(pedro, "Planta F001, R01").getByRole("region", { name: "Arquivos" }).getByRole("button").last().scrollIntoViewIfNeeded();
+    await mesa(pedro, "Planta F001, R01").getByRole("region", { name: "Arquivos" }).hover();
+    await pedro.mouse.wheel(0, 2_000);
+    await expect(pedro.locator("[data-slot=ha-mais-abaixo]")).toHaveCount(0);
+  });
+  await fotografarEmTodas(pedro, "aprovacoes-mais-nova", () => naMesa("aprovacoes?aba=publicar", f1));
+  await fotografarEmTodas(pedro, "aprovacoes-mais-nova-confirmacao", async () => {
+    await naMesa("aprovacoes?aba=publicar", f1);
+    await botao(pedro, "Publicar").click();
+    await expect(dialogo(pedro, "Publicar a R00?")).toBeVisible();
+  });
+  const abrirPagina = async (codigo: string, rev: string) => {
+    await pedro.goto(em("documentos"));
+    await linhaDoDocumento(pedro, codigo).getByRole("link").click();
+    await pedro.getByRole("link", { name: "Abrir", exact: true }).click();
+    await expect(pedro).toHaveURL(/\/documentos\/[\w-]+$/);
+    await pedro.goto(`${new URL(pedro.url()).pathname}?rev=${rev}`);
+    await expect(pedro.getByRole("group", { name: "Zoom" })).toBeVisible();
+  };
+  await fotografarEmTodas(pedro, "documento-decidir", () => abrirPagina(f1, "R01"));
+  await fotografarEmTodas(pedro, "documento-publicar", () => abrirPagina(f1, "R00"));
+  await fotografarEmTodas(pedro, "documentos-inspetor-decidir", async () => {
+    await pedro.goto(em("documentos"));
+    await linhaDoDocumento(pedro, f2).getByRole("link").click();
+    await expect(botao(painelDoDocumento(pedro, "Planta F002"), "Aprovar")).toBeVisible();
+  });
+
+  const emLote = async () => {
+    await pedro.goto(em("aprovacoes"));
+    for (const codigo of [f1, f2, f3]) await caixa(pedro, codigo).check();
+    if (await botao(pedro, "Ver resumo").isVisible()) await botao(pedro, "Ver resumo").click();
+    await expect(mesa(pedro, "3 pedidos no lote")).toBeVisible();
+  };
+  await fotografarEmTodas(pedro, "aprovacoes-lote-proprio", emLote);
+  await fotografarEmTodas(pedro, "aprovacoes-lote-devolver", async () => {
+    await emLote();
+    await botao(pedro, "Devolver 3").click();
+    await expect(pedro.getByLabel("O que precisa ser corrigido")).toBeVisible();
+  });
+
+  await fotografarEmTodas(pedro, "aprovacoes-lote-devolver-confirmacao", async () => {
+    await emLote();
+    await botao(pedro, "Devolver 3").click();
+    await pedro.getByLabel("O que precisa ser corrigido").fill("Selo antigo nas três folhas. Use o carimbo novo da obra.");
+    await botao(pedro, "Devolver 3").click();
+    await expect(dialogo(pedro, "Devolver 3 pedidos?")).toBeVisible();
+  });
+
+  // Com a confirmação aberta, outra pessoa decide um deles.
+  await pedro.setViewportSize({ width: 1440, height: 900 });
+  await emLote();
+  await botao(pedro, "Aprovar 3").click();
+  await aprovar(f2, "Planta F002, R00");
+  await botao(dialogo(pedro, "Aprovar 3 pedidos?"), "Aprovar 3").click();
+  await expect(mesa(pedro, "2 aprovados, 1 não")).toBeVisible();
+  await fotografarEmTodas(pedro, "aprovacoes-lote-resultado");
+  await expect(abaDaFila(pedro, /^Pedidos/)).toHaveText("Pedidos (0)");
 });
 
 test("espaço usado acima de 80%", async ({ browser }) => {

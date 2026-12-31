@@ -2,6 +2,7 @@ import type { Disciplina } from "@/core/domain/disciplina";
 import {
   arquivosDaVersao,
   formatosNaAnterior,
+  motivoDoCongelamento,
   motivoParaNaoRetomar,
   revisaoExibida,
   ultimaAtualizacao,
@@ -19,15 +20,19 @@ import { codigoDaRevisao } from "@/core/domain/padrao-nomenclatura";
 import {
   allowedActionsDaRevisao,
   allowedActionsDoDocumento,
+  allowedActionsDoFluxo,
   podeVerVersoesInternas,
   type AcaoDaRevisao,
   type AcaoDoDocumento,
+  type AcaoDoFluxo,
   type AllowedActions,
 } from "@/core/domain/policies";
+import { situacaoDoPedido, type SituacaoDoPedido } from "@/core/domain/submissao";
 import { estadosAlcancados } from "@/core/domain/visibilidade";
 import type { DocumentoVisivel, RevisaoComVersoes } from "@/core/ports/documento-repository";
 import { acessarDocumentos, type DocumentosAcessados } from "./acessar-documentos";
 import type { Contexto } from "./contexto";
+import { lerNomes, mostrarPedido, type PedidoExibido } from "./mostrar-decisao";
 
 /** `nomeOriginal`: para quem não pode ver as versões, o oficial. O outro pode citar a revisão de que o arquivo saiu. */
 export type ArquivoExibido = Pick<Arquivo, "id" | "formato" | "tamanho" | "nomeOriginal" | "criadoEm">;
@@ -43,7 +48,7 @@ export interface VersaoInterna {
   readonly arquivos: readonly ArquivoExibido[];
 }
 
-export interface RevisaoAberta extends Pick<Revisao, "id" | "numero" | "estado" | "codigo" | "titulo"> {
+export interface RevisaoAberta extends Pick<Revisao, "id" | "numero" | "estado" | "codigo" | "titulo" | "ressalvas"> {
   readonly atualizadaEm: Date;
   /** Como `R02`. */
   readonly rxx: string;
@@ -54,7 +59,13 @@ export interface RevisaoAberta extends Pick<Revisao, "id" | "numero" | "estado" 
   readonly versoesInternas: readonly VersaoInterna[] | null;
   /** Para "DWG: na R00": cada formato que falta nesta e a anterior mais próxima, entre as visíveis, que o tem. */
   readonly soNaAnterior: readonly (FormatoNaAnterior & { readonly rxx: string })[];
-  readonly allowedActions: AllowedActions<AcaoDaRevisao>;
+  /** O que mudou, do pedido aprovado: todos os que veem a revisão o leem. O de um pendente está só em `pedidos`. */
+  readonly textoDoPedido: string | null;
+  /** Nula fora do `WIP` e para quem não pode saber de pedidos. */
+  readonly situacaoDoPedido: SituacaoDoPedido | null;
+  /** Do mais novo ao mais antigo. Nulos para quem não pode saber que existem. */
+  readonly pedidos: readonly PedidoExibido[] | null;
+  readonly allowedActions: AllowedActions<AcaoDaRevisao | AcaoDoFluxo>;
 }
 
 export interface FaseDaPrancha {
@@ -89,7 +100,7 @@ export interface DocumentoDaPessoa {
   readonly allowedActions: AllowedActions<AcaoDoDocumento>;
 }
 
-const mostrarArquivo = ({ id, formato, tamanho, nomeOriginal, criadoEm }: ArquivoExibido): ArquivoExibido => ({
+export const mostrarArquivo = ({ id, formato, tamanho, nomeOriginal, criadoEm }: ArquivoExibido): ArquivoExibido => ({
   id,
   formato,
   tamanho,
@@ -173,6 +184,8 @@ export const abrirDocumento = (
       : null;
     // Quem pode retomar vê todas as revisões. Aos demais a política já nega, sem depender destas.
     const circuladas = comVersoes?.map(({ revisao }) => revisao) ?? [];
+    const comPedidos = comVersoes?.map(({ revisao: { numero }, submissoes }) => ({ numero, submissoes })) ?? [];
+    const nomes = await lerNomes(repositorios, comVersoes ?? []);
     const equipes = await projetos.equipes(projeto.id);
     return {
       documentoId: documento.id,
@@ -183,6 +196,8 @@ export const abrirDocumento = (
       estados: estadosAlcancados(escopo),
       revisoes: revisoes.map((revisao) => {
         const versoes = comVersoes?.find((lida) => lida.revisao.id === revisao.id);
+        const pedido = versoes ? situacaoDoPedido(versoes.revisao, versoes.submissoes) : null;
+        const motivo = motivoParaNaoRetomar(revisao, circuladas);
         return {
           id: revisao.id,
           numero: revisao.numero,
@@ -201,12 +216,19 @@ export const abrirDocumento = (
             numero,
             rxx: codigoDaRevisao(numero),
           })),
-          allowedActions: allowedActionsDaRevisao(acesso, disciplina, motivoParaNaoRetomar(revisao, circuladas)),
+          ressalvas: revisao.ressalvas,
+          textoDoPedido: revisao.textoDoPedido,
+          situacaoDoPedido: pedido,
+          pedidos: versoes?.submissoes.map((submissao) => mostrarPedido(submissao, revisao, nomes)) ?? null,
+          allowedActions: {
+            ...allowedActionsDaRevisao(acesso, disciplina, motivo, motivoDoCongelamento(comPedidos, "RETOMAR")),
+            ...allowedActionsDoFluxo(acesso, disciplina, { estado: revisao.estado, pedido }),
+          },
         };
       }),
       // Só com arquivadas visíveis, nenhuma representa o documento na lista, mas ele ainda pode ser aberto.
       numeroExibido: (revisaoExibida(revisoes) ?? revisoes[0]).numero,
       fases: mostrarFases(acessado, documento, await documentos.fasesDaPrancha(escopo, documento.chavePrancha)),
-      allowedActions: allowedActionsDoDocumento(acesso, disciplina),
+      allowedActions: allowedActionsDoDocumento(acesso, disciplina, motivoDoCongelamento(comPedidos, "ENVIAR")),
     };
   });

@@ -8,6 +8,7 @@ import {
   gt,
   ilike,
   inArray,
+  isNotNull,
   isNull,
   ne,
   or,
@@ -32,6 +33,7 @@ import type { DocumentoNoLugar } from "@/core/domain/mudanca-de-acesso";
 import { falhaDoTexto, formaComparavel } from "@/core/domain/nome";
 import { lerDescricao } from "@/core/domain/padrao-nomenclatura";
 import type { Pasta } from "@/core/domain/pasta";
+import type { SituacaoDoPedido, Submissao } from "@/core/domain/submissao";
 import type { EscopoDeVisibilidade } from "@/core/domain/visibilidade";
 import type {
   ArquivoAlcancado,
@@ -40,14 +42,19 @@ import type {
   ContagemDoLugar,
   DocumentoAberto,
   DocumentoVisivel,
+  FilaPedida,
   FiltrosDaLista,
   IDocumentoRepository,
   LeiturasSemEscopo,
   OrdemDaLista,
+  PaginaDaFila,
   PaginaDaLista,
   PaginaPedida,
+  RevisaoComSubmissoes,
   RevisaoComVersoes,
   RevisaoVisivel,
+  SubmissaoAlcancada,
+  TipoDeDecisao,
 } from "@/core/ports/documento-repository";
 import type { Banco } from "../banco";
 import { escopoEmSql } from "../escopo-em-sql";
@@ -59,6 +66,7 @@ import {
   pasta as tabelaDePastas,
   revisao as tabelaDeRevisoes,
 } from "../schema/f02-documentos";
+import { submissao as tabelaDeSubmissoes } from "../schema/f03-fluxo";
 
 const COLUNAS_DA_REVISAO = {
   id: tabelaDeRevisoes.id,
@@ -72,7 +80,16 @@ const COLUNAS_DA_REVISAO = {
   titulo: tabelaDeRevisoes.titulo,
   criadaEm: tabelaDeRevisoes.criadaEm,
   compartilhadaEm: tabelaDeRevisoes.compartilhadaEm,
+  publicadaEm: tabelaDeRevisoes.publicadaEm,
+  publicadaPor: tabelaDeRevisoes.publicadaPor,
+  ressalvas: tabelaDeRevisoes.ressalvas,
 };
+
+/** Só o do aprovado sai do banco: assim, nenhum erro na tela mostra o de um pedido que ainda não foi decidido. */
+const TEXTO_DO_PEDIDO = sql<string | null>`(
+  select ${tabelaDeSubmissoes.oQueMudou} from ${tabelaDeSubmissoes}
+  where ${tabelaDeSubmissoes.revisaoId} = ${tabelaDeRevisoes.id} and ${tabelaDeSubmissoes.situacao} = 'APROVADA'
+)`;
 
 const COLUNAS_DO_ARQUIVO = {
   id: tabelaDeArquivos.id,
@@ -100,7 +117,7 @@ const COLUNAS_DA_PASTA = {
 };
 
 // Campo a campo: com o resto da linha, a versão interna, o que mudou e a chave no storage iriam junto.
-const mostrarRevisao = (revisao: Revisao): RevisaoVisivel => ({
+const mostrarRevisao = (revisao: Revisao, textoDoPedido: string | null): RevisaoVisivel => ({
   id: revisao.id,
   documentoId: revisao.documentoId,
   numero: revisao.numero,
@@ -110,6 +127,8 @@ const mostrarRevisao = (revisao: Revisao): RevisaoVisivel => ({
   descricao: revisao.descricao,
   titulo: revisao.titulo,
   criadaEm: revisao.criadaEm,
+  ressalvas: revisao.ressalvas,
+  textoDoPedido,
 });
 
 const mostrarArquivo = (arquivo: Arquivo): ArquivoVisivel => ({
@@ -161,6 +180,40 @@ function doLugar({ disciplinaId, fase, pastas }: FiltrosDaLista): SQL | undefine
   );
 }
 
+/** Escrito na consulta, e não passado como parâmetro: só assim o banco sempre reconhece o índice parcial da fila. */
+const ESTA_PENDENTE = sql`${tabelaDeSubmissoes.situacao} = 'PENDENTE'`;
+
+/** O equivalente de `situacaoDoPedido`, para uma revisão em `WIP`. */
+const SITUACAO_DO_PEDIDO = sql<SituacaoDoPedido>`coalesce((
+  select case
+    when ${tabelaDeSubmissoes.situacao} = 'PENDENTE' then 'PENDENTE'
+    when ${tabelaDeSubmissoes.situacao} = 'DEVOLVIDA' and ${tabelaDeSubmissoes.versao} = ${tabelaDeRevisoes.versaoAtual} then 'DEVOLVIDO'
+  end
+  from ${tabelaDeSubmissoes} where ${tabelaDeSubmissoes.revisaoId} = ${tabelaDeRevisoes.id}
+  order by ${tabelaDeSubmissoes.situacao} = 'PENDENTE' desc, ${tabelaDeSubmissoes.pedidaEm} desc, ${tabelaDeSubmissoes.id} desc
+  limit 1
+), 'SEM_PEDIDO')`;
+
+const doPedido = ({ pedido }: FiltrosDaLista): SQL | undefined =>
+  pedido &&
+  and(
+    eq(tabelaDeRevisoes.estado, "WIP"),
+    inArray(tabelaDeDocumentos.disciplinaId, [...pedido.disciplinas]),
+    sql`${SITUACAO_DO_PEDIDO} = ${pedido.situacao}`,
+  );
+
+/** Para uma consulta que junte à revisão o pedido pendente dela. */
+const A_DECIDIR: Readonly<Record<TipoDeDecisao, { readonly condicao: SQL; readonly ordem: readonly SQL[] }>> = {
+  PEDIDO: {
+    condicao: isNotNull(tabelaDeSubmissoes.id),
+    ordem: [asc(tabelaDeSubmissoes.pedidaEm), asc(tabelaDeSubmissoes.id)],
+  },
+  PUBLICACAO: {
+    condicao: eq(tabelaDeRevisoes.estado, "COMPARTILHADO"),
+    ordem: [desc(tabelaDeRevisoes.compartilhadaEm), asc(tabelaDeRevisoes.id)],
+  },
+};
+
 function daBusca(busca = ""): SQL | undefined {
   const texto = lerDescricao(busca);
   if (texto === "") return undefined;
@@ -195,6 +248,7 @@ class LeiturasSemEscopoNoBanco implements LeiturasSemEscopo {
     const linhas = await this.banco
       .select({
         id: tabelaDeDocumentos.id,
+        revisaoId: tabelaDeRevisoes.id,
         fase: tabelaDeDocumentos.fase,
         chavePrancha: tabelaDeDocumentos.chavePrancha,
         numero: tabelaDeRevisoes.numero,
@@ -214,24 +268,26 @@ class LeiturasSemEscopoNoBanco implements LeiturasSemEscopo {
       )
       .where(and(eq(tabelaDeDocumentos.projetoId, projetoId), or(...porFase)))
       .orderBy(desc(tabelaDeRevisoes.numero), asc(tabelaDeArquivos.formato));
+    const submissoes = await lerSubmissoes(this.banco, [...new Set(linhas.map(({ revisaoId }) => revisaoId))]);
     return [...Map.groupBy(linhas, ({ id }) => id).values()].map((doDocumento) => ({
       fase: doDocumento[0].fase,
       chavePrancha: doDocumento[0].chavePrancha,
       revisoes: [...Map.groupBy(doDocumento, ({ numero }) => numero).values()].map((daRevisao) => {
-        const { numero, estado, descricao, versaoAtual } = daRevisao[0];
+        const { revisaoId, numero, estado, descricao, versaoAtual } = daRevisao[0];
         const arquivos = daRevisao.flatMap(({ formato }) => (formato ? [{ formato, versaoInterna: versaoAtual }] : []));
-        return { numero, estado, descricao, versaoAtual, arquivos };
+        const pedidos = (submissoes.get(revisaoId) ?? []).map(({ situacao, versao }) => ({ situacao, versao }));
+        return { numero, estado, descricao, versaoAtual, arquivos, submissoes: pedidos };
       }),
     }));
   }
 
-  async revisoes(documentoId: string): Promise<RevisaoComVersoes[]> {
+  async revisoes(documentoId: string): Promise<RevisaoComSubmissoes[]> {
     const revisoes = await this.banco
       .select(COLUNAS_DA_REVISAO)
       .from(tabelaDeRevisoes)
       .where(eq(tabelaDeRevisoes.documentoId, documentoId))
       .orderBy(desc(tabelaDeRevisoes.numero));
-    return juntarArquivos(this.banco, revisoes);
+    return juntarSubmissoes(this.banco, revisoes);
   }
 
   async documentosDasPastas(pastas: readonly string[]): Promise<DocumentoNoLugar[]> {
@@ -271,6 +327,14 @@ class LeiturasSemEscopoNoBanco implements LeiturasSemEscopo {
     return linha ?? null;
   }
 
+  async pedidosPendentes(projetoId: string): Promise<number> {
+    const [{ total }] = await this.banco
+      .select({ total: count() })
+      .from(tabelaDeSubmissoes)
+      .where(and(eq(tabelaDeSubmissoes.projetoId, projetoId), ESTA_PENDENTE));
+    return total;
+  }
+
   async espacoEmUso(agora: Date): Promise<number> {
     const gravados = this.banco.select({ tamanho: tabelaDeArquivos.tamanho }).from(tabelaDeArquivos);
     const reservados = this.banco
@@ -303,6 +367,29 @@ async function juntarArquivos(banco: Banco, revisoes: readonly Revisao[]): Promi
   return revisoes.map((revisao) => ({ revisao, arquivos: porRevisao.get(revisao.id) ?? [] }));
 }
 
+/** Por revisão, da mais nova à mais antiga. Não filtra: revelam o pedido, e quem chama decide o que fazer com elas. */
+async function lerSubmissoes(banco: Banco, revisoes: readonly string[]): Promise<ReadonlyMap<string, Submissao[]>> {
+  if (revisoes.length === 0) return new Map();
+  const submissoes = await banco
+    .select()
+    .from(tabelaDeSubmissoes)
+    .where(inArray(tabelaDeSubmissoes.revisaoId, [...revisoes]))
+    .orderBy(desc(tabelaDeSubmissoes.pedidaEm), desc(tabelaDeSubmissoes.id));
+  return Map.groupBy(submissoes, ({ revisaoId }) => revisaoId);
+}
+
+/** Também não filtra. Com os arquivos de todas as versões. */
+async function juntarSubmissoes(banco: Banco, revisoes: readonly Revisao[]): Promise<RevisaoComSubmissoes[]> {
+  const submissoes = await lerSubmissoes(
+    banco,
+    revisoes.map(({ id }) => id),
+  );
+  return (await juntarArquivos(banco, revisoes)).map((comVersoes) => ({
+    ...comVersoes,
+    submissoes: submissoes.get(comVersoes.revisao.id) ?? [],
+  }));
+}
+
 const arquivosAtuais = ({ revisao, arquivos }: RevisaoComVersoes) => arquivosDaVersao(arquivos, revisao.versaoAtual);
 
 /** As que têm documentos e as que as contêm. */
@@ -331,7 +418,7 @@ export class DocumentoRepository implements IDocumentoRepository {
       .selectDistinctOn([tabelaDeDocumentos.id], { id: sql<string>`${tabelaDeRevisoes.id}`.as("revisao_exibida") })
       .from(tabelaDeDocumentos)
       .innerJoin(tabelaDeRevisoes, eq(tabelaDeRevisoes.documentoId, tabelaDeDocumentos.id))
-      .where(and(escopoEmSql(escopo), candidataEm(filtros.estado), doLugar(filtros)))
+      .where(and(escopoEmSql(escopo), candidataEm(filtros.estado), doLugar(filtros), doPedido(filtros)))
       .orderBy(asc(tabelaDeDocumentos.id), ...PREFERENCIA)
       .as("exibida");
     // Só depois de escolhida a exibida: antes, a busca acharia o documento por outra revisão dele.
@@ -343,7 +430,7 @@ export class DocumentoRepository implements IDocumentoRepository {
       .innerJoin(tabelaDeRevisoes, eq(tabelaDeRevisoes.id, exibida.id))
       .where(encontrada);
     const linhas = await this.banco
-      .select({ documento: tabelaDeDocumentos, revisao: COLUNAS_DA_REVISAO })
+      .select({ documento: tabelaDeDocumentos, revisao: COLUNAS_DA_REVISAO, textoDoPedido: TEXTO_DO_PEDIDO })
       .from(exibida)
       .innerJoin(tabelaDeRevisoes, eq(tabelaDeRevisoes.id, exibida.id))
       .innerJoin(tabelaDeDocumentos, eq(tabelaDeDocumentos.id, tabelaDeRevisoes.documentoId))
@@ -358,24 +445,35 @@ export class DocumentoRepository implements IDocumentoRepository {
     if (linhas.length === 0) return { total, linhas: [] };
 
     const daPagina = linhas.map(({ documento }) => documento.id);
-    const visiveis = Map.groupBy(
-      await this.visiveis(escopo, inArray(tabelaDeDocumentos.id, daPagina)),
-      ({ documento }) => documento.id,
+    const visiveis = await this.visiveis(escopo, inArray(tabelaDeDocumentos.id, daPagina));
+    const submissoes = await lerSubmissoes(
+      this.banco,
+      visiveis.map(({ revisao }) => revisao.id),
     );
+    const porDocumento = Map.groupBy(visiveis, ({ documento }) => documento.id);
     const comArquivos = await juntarArquivos(
       this.banco,
       linhas.map(({ revisao }) => revisao),
     );
     return {
       total,
-      linhas: linhas.map(({ documento, revisao }, indice) => ({
-        documento,
-        exibida: mostrarRevisao(revisao),
-        versaoAtual: revisao.versaoAtual,
-        atualizadaEm: ultimaAtualizacao(revisao, comArquivos[indice].arquivos),
-        formatos: arquivosAtuais(comArquivos[indice]).map(({ formato }) => formato),
-        visiveis: (visiveis.get(documento.id) ?? []).map(({ revisao: { numero, estado } }) => ({ numero, estado })),
-      })),
+      linhas: linhas.map(({ documento, revisao, textoDoPedido }, indice) => {
+        const doDocumento = (porDocumento.get(documento.id) ?? []).map((visivel) => visivel.revisao);
+        return {
+          documento,
+          exibida: mostrarRevisao(revisao, textoDoPedido),
+          versaoAtual: revisao.versaoAtual,
+          atualizadaEm: ultimaAtualizacao(revisao, comArquivos[indice].arquivos),
+          formatos: arquivosAtuais(comArquivos[indice]).map(({ formato }) => formato),
+          visiveis: doDocumento.map(({ numero, estado }) => ({ numero, estado })),
+          comPedidos: doDocumento.map(({ id, numero, estado, versaoAtual }) => ({
+            numero,
+            estado,
+            versaoAtual,
+            submissoes: submissoes.get(id) ?? [],
+          })),
+        };
+      }),
     };
   }
 
@@ -415,8 +513,8 @@ export class DocumentoRepository implements IDocumentoRepository {
     );
     return {
       documento: visiveis[0].documento,
-      revisoes: comArquivos.map((comVersoes) => ({
-        ...mostrarRevisao(comVersoes.revisao),
+      revisoes: comArquivos.map((comVersoes, indice) => ({
+        ...mostrarRevisao(comVersoes.revisao, visiveis[indice].textoDoPedido),
         arquivos: arquivosAtuais(comVersoes).map(mostrarArquivo),
       })),
     };
@@ -428,16 +526,55 @@ export class DocumentoRepository implements IDocumentoRepository {
     return FASES.flatMap((fase) => {
       const daFase = porFase.get(fase);
       if (!daFase) return [];
-      return [{ documento: daFase[0].documento, revisoes: daFase.map(({ revisao }) => mostrarRevisao(revisao)) }];
+      return [{ documento: daFase[0].documento, revisoes: daFase.map(({ revisao, textoDoPedido }) => mostrarRevisao(revisao, textoDoPedido)) }];
     });
   }
 
-  async versoesInternas(escopo: EscopoDeVisibilidade, documentoId: string): Promise<RevisaoComVersoes[]> {
+  async versoesInternas(escopo: EscopoDeVisibilidade, documentoId: string): Promise<RevisaoComSubmissoes[]> {
     const visiveis = await this.doDocumento(escopo, documentoId);
-    return juntarArquivos(
+    return juntarSubmissoes(
       this.banco,
       visiveis.map(({ revisao }) => revisao),
     );
+  }
+
+  async fila(escopo: EscopoDeVisibilidade, pedida: FilaPedida): Promise<PaginaDaFila> {
+    const { tipo, disciplinaId, pagina, porPagina } = pedida;
+    const pendenteDela = and(eq(tabelaDeSubmissoes.revisaoId, tabelaDeRevisoes.id), ESTA_PENDENTE);
+    const alcance = and(escopoEmSql(escopo), doLugar({ disciplinaId }));
+    const contar = ({ condicao }: { readonly condicao: SQL }) =>
+      sql`count(*) filter (where ${condicao})`.mapWith(Number);
+    const [totais] = await this.banco
+      .select({ PEDIDO: contar(A_DECIDIR.PEDIDO), PUBLICACAO: contar(A_DECIDIR.PUBLICACAO) })
+      .from(tabelaDeDocumentos)
+      .innerJoin(tabelaDeRevisoes, eq(tabelaDeRevisoes.documentoId, tabelaDeDocumentos.id))
+      .leftJoin(tabelaDeSubmissoes, pendenteDela)
+      .where(alcance);
+    const linhas = await this.banco
+      .select({ documento: tabelaDeDocumentos, revisaoId: tabelaDeRevisoes.id })
+      .from(tabelaDeDocumentos)
+      .innerJoin(tabelaDeRevisoes, eq(tabelaDeRevisoes.documentoId, tabelaDeDocumentos.id))
+      .leftJoin(tabelaDeSubmissoes, pendenteDela)
+      .where(and(alcance, A_DECIDIR[tipo].condicao))
+      .orderBy(...A_DECIDIR[tipo].ordem)
+      .limit(porPagina)
+      .offset((pagina - 1) * porPagina);
+    if (linhas.length === 0) return { totais, linhas: [] };
+
+    const daPagina = linhas.map(({ documento }) => documento.id);
+    const visiveis = await this.visiveis(escopo, inArray(tabelaDeDocumentos.id, daPagina));
+    const revisoes = await juntarSubmissoes(
+      this.banco,
+      visiveis.map(({ revisao }) => revisao),
+    );
+    const porDocumento = Map.groupBy(revisoes, ({ revisao }) => revisao.documentoId);
+    return { totais, linhas: linhas.map((linha) => ({ ...linha, revisoes: porDocumento.get(linha.documento.id)! })) };
+  }
+
+  async documentoDaRevisao(escopo: EscopoDeVisibilidade, revisaoId: string): Promise<Documento | null> {
+    if (!idValido(revisaoId)) return null;
+    const [visivel] = await this.visiveis(escopo, eq(tabelaDeRevisoes.id, revisaoId));
+    return visivel?.documento ?? null;
   }
 
   async arquivo(escopo: EscopoDeVisibilidade, arquivoId: string): Promise<ArquivoAlcancado | null> {
@@ -448,12 +585,25 @@ export class DocumentoRepository implements IDocumentoRepository {
       .where(eq(tabelaDeArquivos.id, arquivoId));
     const [visivel] = await this.visiveis(escopo, inArray(tabelaDeRevisoes.id, revisaoDele));
     if (!visivel) return null;
-    const [comVersoes] = await juntarArquivos(this.banco, [visivel.revisao]);
+    const { documento, revisao } = visivel;
+    const [comVersoes] = await juntarArquivos(this.banco, [revisao]);
     return {
-      ...visivel,
+      documento,
+      revisao,
       arquivo: comVersoes.arquivos.find(({ id }) => id === arquivoId)!,
       daVersaoAtual: arquivosAtuais(comVersoes).some(({ id }) => id === arquivoId),
     };
+  }
+
+  async submissao(escopo: EscopoDeVisibilidade, submissaoId: string): Promise<SubmissaoAlcancada | null> {
+    if (!idValido(submissaoId)) return null;
+    const [submissao] = await this.banco
+      .select()
+      .from(tabelaDeSubmissoes)
+      .where(eq(tabelaDeSubmissoes.id, submissaoId));
+    if (!submissao) return null;
+    const [visivel] = await this.visiveis(escopo, eq(tabelaDeRevisoes.id, submissao.revisaoId));
+    return visivel ? { documento: visivel.documento, submissao } : null;
   }
 
   async criarOuBloquear(documento: Documento): Promise<Documento> {
@@ -482,13 +632,33 @@ export class DocumentoRepository implements IDocumentoRepository {
 
   async salvarRevisao({ projetoId }: Documento, revisao: Revisao): Promise<void> {
     const { estado, versaoAtual, versaoDoPadrao, codigo, descricao, titulo, compartilhadaEm } = revisao;
+    const { publicadaEm, publicadaPor, ressalvas } = revisao;
     await this.banco
       .insert(tabelaDeRevisoes)
       .values({ ...revisao, projetoId })
       .onConflictDoUpdate({
         target: tabelaDeRevisoes.id,
-        set: { estado, versaoAtual, versaoDoPadrao, codigo, descricao, titulo, compartilhadaEm },
+        set: {
+          estado,
+          versaoAtual,
+          versaoDoPadrao,
+          codigo,
+          descricao,
+          titulo,
+          compartilhadaEm,
+          publicadaEm,
+          publicadaPor,
+          ressalvas,
+        },
       });
+  }
+
+  async salvarSubmissao(submissao: Submissao): Promise<void> {
+    const { situacao, decididaPor, decididaEm, motivo } = submissao;
+    await this.banco
+      .insert(tabelaDeSubmissoes)
+      .values(submissao)
+      .onConflictDoUpdate({ target: tabelaDeSubmissoes.id, set: { situacao, decididaPor, decididaEm, motivo } });
   }
 
   async acrescentarArquivo({ projetoId }: Documento, arquivo: Arquivo): Promise<void> {
@@ -536,7 +706,7 @@ export class DocumentoRepository implements IDocumentoRepository {
   /** Cada revisão que a pessoa vê, da mais nova à mais antiga em cada documento. */
   private readonly visiveis = (escopo: EscopoDeVisibilidade, condicao: SQL) =>
     this.banco
-      .select({ documento: tabelaDeDocumentos, revisao: COLUNAS_DA_REVISAO })
+      .select({ documento: tabelaDeDocumentos, revisao: COLUNAS_DA_REVISAO, textoDoPedido: TEXTO_DO_PEDIDO })
       .from(tabelaDeDocumentos)
       .innerJoin(tabelaDeRevisoes, eq(tabelaDeRevisoes.documentoId, tabelaDeDocumentos.id))
       .where(and(escopoEmSql(escopo), condicao))

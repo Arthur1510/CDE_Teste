@@ -1,6 +1,6 @@
 import type { Convite, SituacaoGravada } from "./convite";
 import type { Disciplina } from "./disciplina";
-import type { Arquivo, Documento, Revisao, TrocaDaRetomada } from "./documento";
+import type { Arquivo, Documento, Revisao, RevisaoPublicada, TrocaDaRetomada } from "./documento";
 import type { Equipe } from "./equipe";
 import type { EstruturaPastas } from "./estrutura-pastas";
 import type { Fase } from "./fase";
@@ -10,6 +10,7 @@ import type { Funcao, Membro } from "./membro";
 import type { PadraoNomenclatura } from "./padrao-nomenclatura";
 import type { Pasta } from "./pasta";
 import type { Projeto } from "./projeto";
+import type { Submissao } from "./submissao";
 import type { Usuario } from "./usuario";
 
 type AtorUsuario = { readonly tipo: "USUARIO"; readonly usuarioId: string };
@@ -114,9 +115,15 @@ export type EventoDeDocumento =
 
 type DadosDaRevisao = Pick<Revisao, "codigo" | "numero"> & { readonly revisaoId: string };
 
+type DadosDoArquivamento = DadosDaRevisao & {
+  readonly substituidaPor: DadosDaRevisao;
+  /** Se deu lugar a outra compartilhada ou publicada. Ausente: saiu do `WIP`, por um envio. */
+  readonly saiuDe?: "COMPARTILHADO" | "PUBLICADO";
+};
+
 /** Os da F02B. Só para quem `podeVerVersoesInternas`. */
 export type EventoDeRevisao =
-  | Fato<"REVISAO_ARQUIVADA", "DOCUMENTO", null, DadosDaRevisao & { readonly substituidaPor: DadosDaRevisao }>
+  | Fato<"REVISAO_ARQUIVADA", "DOCUMENTO", null, DadosDoArquivamento>
   | Fato<
       "REVISAO_RETOMADA",
       "DOCUMENTO",
@@ -128,8 +135,35 @@ export type EventoDeRevisao =
       }
     >;
 
+type DadosDoPedido = DadosDaRevisao & Pick<Submissao, "versao"> & { readonly submissaoId: string };
+type DadosDaDecisao = {
+  /** Quem decidiu tinha pedido a aprovação ou enviado algum dos arquivos. */
+  readonly conteudoProprio: boolean;
+};
+
+/**
+ * Os da F03. Os três do pedido são só para quem `podeVerVersoesInternas`. Os outros dois chegam a mais gente, sem a
+ * versão, o pedido e o conteúdo próprio.
+ */
+export type EventoDeFluxo =
+  | Fato<"APROVACAO_PEDIDA", "DOCUMENTO", null, DadosDoPedido & Pick<Submissao, "oQueMudou">>
+  | Fato<"PEDIDO_CANCELADO", "DOCUMENTO", null, DadosDoPedido>
+  | Fato<"PEDIDO_DEVOLVIDO", "DOCUMENTO", null, DadosDoPedido & DadosDaDecisao & Pick<Submissao, "motivo">>
+  | Fato<"REVISAO_COMPARTILHADA", "DOCUMENTO", null, DadosDoPedido & DadosDaDecisao>
+  | Fato<
+      "REVISAO_PUBLICADA",
+      "DOCUMENTO",
+      null,
+      DadosDaRevisao & DadosDaDecisao & Pick<RevisaoPublicada, "ressalvas">
+    >;
+
 /** Tudo o que a auditoria recebe. */
-export type EventoAuditavel = EventoDeDominio | EventoDeConfiguracao | EventoDeDocumento | EventoDeRevisao;
+export type EventoAuditavel =
+  | EventoDeDominio
+  | EventoDeConfiguracao
+  | EventoDeDocumento
+  | EventoDeRevisao
+  | EventoDeFluxo;
 
 export interface Autoria {
   readonly usuarioId: string;
@@ -372,16 +406,20 @@ export const arquivoEnviado = (enviado: ArquivoDoDocumento, por: Autoria): Event
 
 const dadosDaRevisao = ({ id, codigo, numero }: Revisao): DadosDaRevisao => ({ revisaoId: id, codigo, numero });
 
-/** À parte do envio que a causou, para que o histórico possa omitir uma coisa sem a outra. */
+/** À parte do envio ou da decisão que a causou, para que o histórico possa omitir uma coisa sem a outra. */
 export const revisaoArquivada = (
   documento: Documento,
-  { arquivada, nova }: { readonly arquivada: Revisao; readonly nova: Revisao },
+  {
+    arquivada,
+    nova,
+    saiuDe,
+  }: { readonly arquivada: Revisao; readonly nova: Revisao } & Pick<DadosDoArquivamento, "saiuDe">,
   por: Autoria,
 ): EventoDeRevisao => ({
   tipo: "REVISAO_ARQUIVADA",
   ...noProjeto("DOCUMENTO", documento, por),
   antes: null,
-  depois: { ...dadosDaRevisao(arquivada), substituidaPor: dadosDaRevisao(nova) },
+  depois: { ...dadosDaRevisao(arquivada), substituidaPor: dadosDaRevisao(nova), ...(saiuDe && { saiuDe }) },
 });
 
 export const revisaoRetomada = (
@@ -393,6 +431,64 @@ export const revisaoRetomada = (
   ...noProjeto("DOCUMENTO", documento, por),
   antes: null,
   depois: { ...dadosDaRevisao(retomada), arquivada: arquivada && dadosDaRevisao(arquivada), motivo },
+});
+
+export interface PedidoDoDocumento {
+  readonly revisao: Revisao;
+  readonly submissao: Submissao;
+}
+
+const dadosDoPedido = ({ revisao, submissao }: PedidoDoDocumento): DadosDoPedido => ({
+  ...dadosDaRevisao(revisao),
+  submissaoId: submissao.id,
+  versao: submissao.versao,
+});
+
+export const aprovacaoPedida = (documento: Documento, pedido: PedidoDoDocumento, por: Autoria): EventoDeFluxo => ({
+  tipo: "APROVACAO_PEDIDA",
+  ...noProjeto("DOCUMENTO", documento, por),
+  antes: null,
+  depois: { ...dadosDoPedido(pedido), oQueMudou: pedido.submissao.oQueMudou },
+});
+
+export const pedidoCancelado = (documento: Documento, pedido: PedidoDoDocumento, por: Autoria): EventoDeFluxo => ({
+  tipo: "PEDIDO_CANCELADO",
+  ...noProjeto("DOCUMENTO", documento, por),
+  antes: null,
+  depois: dadosDoPedido(pedido),
+});
+
+export const pedidoDevolvido = (
+  documento: Documento,
+  { conteudoProprio, ...pedido }: PedidoDoDocumento & DadosDaDecisao,
+  por: Autoria,
+): EventoDeFluxo => ({
+  tipo: "PEDIDO_DEVOLVIDO",
+  ...noProjeto("DOCUMENTO", documento, por),
+  antes: null,
+  depois: { ...dadosDoPedido(pedido), motivo: pedido.submissao.motivo, conteudoProprio },
+});
+
+export const revisaoCompartilhada = (
+  documento: Documento,
+  { conteudoProprio, ...pedido }: PedidoDoDocumento & DadosDaDecisao,
+  por: Autoria,
+): EventoDeFluxo => ({
+  tipo: "REVISAO_COMPARTILHADA",
+  ...noProjeto("DOCUMENTO", documento, por),
+  antes: null,
+  depois: { ...dadosDoPedido(pedido), conteudoProprio },
+});
+
+export const revisaoPublicada = (
+  documento: Documento,
+  { publicada, conteudoProprio }: { readonly publicada: RevisaoPublicada } & DadosDaDecisao,
+  por: Autoria,
+): EventoDeFluxo => ({
+  tipo: "REVISAO_PUBLICADA",
+  ...noProjeto("DOCUMENTO", documento, por),
+  antes: null,
+  depois: { ...dadosDaRevisao(publicada), ressalvas: publicada.ressalvas, conteudoProprio },
 });
 
 export const arquivoBaixado = (baixado: ArquivoDoDocumento, por: Autoria): EventoDeDocumento => ({

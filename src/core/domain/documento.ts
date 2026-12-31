@@ -1,8 +1,10 @@
-import { conflito } from "./erros";
+import { conflito, conflitoComDecisaoAnterior } from "./erros";
+import type { Autoria } from "./eventos";
 import type { Fase } from "./fase";
 import { FORMATOS, type Formato } from "./formato";
-import { falhaDoTexto } from "./nome";
+import { exigirTextoLongo, problemaDoTexto } from "./nome";
 import { codigoDaRevisao } from "./padrao-nomenclatura";
+import type { Submissao } from "./submissao";
 
 /** Na ordem em que uma revisão os percorre. */
 export const ESTADOS = ["WIP", "COMPARTILHADO", "PUBLICADO", "ARQUIVADO"] as const;
@@ -36,6 +38,12 @@ export interface Revisao {
   readonly criadaEm: Date;
   /** A primeira vez que saiu do `WIP`. Nula se nunca circulou: só a equipe e a coordenação podem saber a diferença. */
   readonly compartilhadaEm: Date | null;
+  /** Os três da publicação não mudam depois, nem quando a revisão é arquivada. Nulos se nunca foi publicada. */
+  readonly publicadaEm: Date | null;
+  /** Nulo também nas que já estavam publicadas antes da F03. */
+  readonly publicadaPor: string | null;
+  /** Todos os que veem a revisão as leem. */
+  readonly ressalvas: string | null;
 }
 
 /** Nunca muda depois de gravado. */
@@ -97,10 +105,36 @@ export function versaoDoProximoArquivo(
   return enviado ? versaoAtual + 1 : versaoAtual;
 }
 
+export type PedidoDaRevisao = Pick<Submissao, "situacao" | "versao">;
+
+export interface RevisaoComPedidos extends Pick<Revisao, "numero"> {
+  readonly submissoes: readonly PedidoDaRevisao[];
+}
+
+const SAIDA_DO_CONGELAMENTO = { ENVIAR: "enviar outro arquivo", RETOMAR: "retomar uma revisão" } as const;
+
+/**
+ * `revisoes`: todas as do documento. Com um pedido pendente, nenhuma recebe arquivo nem é retomada: a coordenação
+ * aprova exatamente o que viu. Só para quem `podeEnviar`: o motivo revela o pedido.
+ */
+export function motivoDoCongelamento(
+  revisoes: readonly RevisaoComPedidos[],
+  tentativa: keyof typeof SAIDA_DO_CONGELAMENTO,
+): string | null {
+  const congelada = revisoes.find(({ submissoes }) => submissoes.some(({ situacao }) => situacao === "PENDENTE"));
+  if (!congelada) return null;
+  const saida = SAIDA_DO_CONGELAMENTO[tentativa];
+  return `A ${codigoDaRevisao(congelada.numero)} espera a decisão da coordenação. Cancele o pedido para ${saida}.`;
+}
+
 /** `arquivos`: ao menos os enviados na versão atual. */
-export interface RevisaoQueRecebe extends NumeroEEstado, Pick<Revisao, "versaoAtual"> {
+export interface RevisaoQueRecebe extends NumeroEEstado, RevisaoComPedidos, Pick<Revisao, "versaoAtual"> {
   readonly arquivos: readonly Pick<Arquivo, "formato" | "versaoInterna">[];
 }
+
+/** Também se outro pedido veio depois da devolução: o que a coordenação avaliou continua registrado como estava. */
+const encerradaPorDevolucao = ({ versaoAtual, submissoes }: Pick<RevisaoQueRecebe, "versaoAtual" | "submissoes">) =>
+  submissoes.some(({ situacao, versao }) => situacao === "DEVOLVIDA" && versao === versaoAtual);
 
 export interface DestinoDoArquivo<T> {
   /** Nula se o arquivo cria uma revisão. */
@@ -118,7 +152,10 @@ export function destinoDoArquivo<T extends RevisaoQueRecebe>(
 ): DestinoDoArquivo<T> {
   const emWip = emWipDe(revisoes);
   if (emWip?.numero !== numero) return { naWip: null, versao: 1, aArquivar: emWip };
-  return { naWip: emWip, versao: versaoDoProximoArquivo(emWip.versaoAtual, emWip.arquivos, formato), aArquivar: null };
+  const versao = encerradaPorDevolucao(emWip)
+    ? emWip.versaoAtual + 1
+    : versaoDoProximoArquivo(emWip.versaoAtual, emWip.arquivos, formato);
+  return { naWip: emWip, versao, aArquivar: null };
 }
 
 export function conferirArquivoDiferente(
@@ -132,7 +169,79 @@ export function conferirArquivoDiferente(
   }
 }
 
-export const arquivarWip = (revisao: Revisao): Revisao => ({ ...revisao, estado: "ARQUIVADO" });
+const arquivar = (revisao: Revisao): Revisao => ({ ...revisao, estado: "ARQUIVADO" });
+
+export const arquivarWip = arquivar;
+
+/** `revisoes`: todas as do documento. */
+function arquivarAnterior(revisoes: readonly Revisao[], estado: "COMPARTILHADO" | "PUBLICADO"): Revisao | null {
+  const anterior = revisoes.find((revisao) => revisao.estado === estado);
+  return anterior ? arquivar(anterior) : null;
+}
+
+export interface TrocaDoCompartilhamento {
+  readonly compartilhada: Revisao;
+  /** A que estava em `COMPARTILHADO`. A publicada segue valendo. */
+  readonly arquivada: Revisao | null;
+}
+
+/** `revisoes`: todas as do documento. */
+export function compartilharRevisao(
+  revisao: Revisao,
+  revisoes: readonly Revisao[],
+  agora: Date,
+): TrocaDoCompartilhamento {
+  if (revisao.estado !== "WIP") {
+    const rxx = codigoDaRevisao(revisao.numero);
+    throw conflito(`Só uma revisão em WIP pode ser compartilhada, e a ${rxx} não está em WIP.`);
+  }
+  return {
+    compartilhada: { ...revisao, estado: "COMPARTILHADO", compartilhadaEm: agora },
+    arquivada: arquivarAnterior(revisoes, "COMPARTILHADO"),
+  };
+}
+
+export interface RevisaoPublicada extends Revisao {
+  readonly estado: "PUBLICADO";
+  readonly publicadaEm: Date;
+  readonly publicadaPor: string;
+}
+
+export interface TrocaDaPublicacao {
+  readonly publicada: RevisaoPublicada;
+  /** A que estava em `PUBLICADO`. */
+  readonly arquivada: Revisao | null;
+}
+
+export const lerRessalvas = (ressalvas: string): string =>
+  exigirTextoLongo(ressalvas, "ressalvas", "Escreva as ressalvas.");
+
+/**
+ * `revisoes`: todas as do documento. `ressalvas`: nulas em "Publicar"; em "Publicar com ressalvas", em branco são
+ * recusadas. `quemPublicou`: o nome, se já está publicada e se sabe quem foi.
+ */
+export function publicarRevisao(
+  revisao: Revisao,
+  revisoes: readonly Revisao[],
+  { ressalvas, quemPublicou }: { readonly ressalvas: string | null; readonly quemPublicou: string | null },
+  { usuarioId, agora }: Autoria,
+): TrocaDaPublicacao {
+  if (revisao.estado === "PUBLICADO") throw conflitoComDecisaoAnterior("Já publicada", quemPublicou);
+  if (revisao.estado !== "COMPARTILHADO") {
+    const rxx = codigoDaRevisao(revisao.numero);
+    throw conflito(`Só uma revisão compartilhada pode ser publicada, e a ${rxx} não está em Compartilhado.`);
+  }
+  return {
+    publicada: {
+      ...revisao,
+      estado: "PUBLICADO",
+      publicadaEm: agora,
+      publicadaPor: usuarioId,
+      ressalvas: ressalvas === null ? null : lerRessalvas(ressalvas),
+    },
+    arquivada: arquivarAnterior(revisoes, "PUBLICADO"),
+  };
+}
 
 /** `revisoes`: todas as do documento. Quem tem uma compartilhada confia no número maior, e uma anterior não volta. */
 export function motivoParaNaoRetomar(
@@ -183,16 +292,7 @@ export function formatosNaAnterior<
 export const TAMANHO_MAXIMO_DA_ANOTACAO = 200;
 
 /** `texto` já limpo por `lerDescricao`. */
-export function problemaDaAnotacao(texto: string): string | null {
-  switch (falhaDoTexto(texto, TAMANHO_MAXIMO_DA_ANOTACAO)) {
-    case "PROIBIDO":
-      return "Texto com caracteres invisíveis que não podem ser usados. Digite-o de novo.";
-    case "LONGO":
-      return `Texto com ${texto.length} caracteres. Use até ${TAMANHO_MAXIMO_DA_ANOTACAO}.`;
-    default:
-      return null;
-  }
-}
+export const problemaDaAnotacao = (texto: string): string | null => problemaDoTexto(texto, TAMANHO_MAXIMO_DA_ANOTACAO);
 
 /** A do último arquivo recebido, que está sempre na versão atual. */
 export const ultimaAtualizacao = (

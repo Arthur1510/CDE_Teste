@@ -5,8 +5,11 @@ import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { criarContaDoConvite } from "@/app/(conta)/actions";
 import PaginaDeFases, { generateMetadata as metadadosDasFases } from "@/app/(sessao)/p/[projetoId]/documentos/[documentoId]/fases/page";
 import PaginaDoDocumento, { generateMetadata } from "@/app/(sessao)/p/[projetoId]/documentos/[documentoId]/page";
+import PaginaDeDocumentos from "@/app/(sessao)/p/[projetoId]/documentos/page";
 import { ESTADOS } from "@/core/domain/documento";
 import { abrirDocumento } from "@/core/use-cases/abrir-documento";
+import { devolverPedido } from "@/core/use-cases/decidir-pedido";
+import { cancelarPedido, pedirAprovacao } from "@/core/use-cases/pedir-aprovacao";
 import { encerrarContainer } from "@/infra/container";
 import { abrirBancoLocal } from "@/infra/db/conexao-local";
 import { criarUnitOfWork } from "@/infra/db/unit-of-work";
@@ -104,6 +107,25 @@ async function abrirFases(quem: Navegador, documentoId: string) {
   await metadadosDasFases(dados);
   return desenhar(PaginaDeFases(dados));
 }
+/** De Arquitetura, junto com o Compartilhado. */
+async function liberarWip(nome: string): Promise<void> {
+  await criarUnitOfWork(drizzle(banco)).run(async ({ projetos }) => {
+    const { membro } = (await projetos.membrosAtivos(projeto.id)).find(({ pessoa }) => pessoa.nome === nome)!;
+    await projetos.salvarLiberacao({
+      id: crypto.randomUUID(),
+      projetoId: projeto.id,
+      disciplinaId: projeto.disciplinas.ARQ,
+      fase: null,
+      pastaId: null,
+      para: { tipo: "MEMBRO", id: membro.id },
+      estados: ["WIP", "COMPARTILHADO"],
+      validoAte: null,
+      liberadaPor: projeto.coordenador.usuario.id,
+      criadaEm: new Date(),
+      encerradaEm: null,
+    });
+  });
+}
 const eventos = async () => (await banco.query("SELECT * FROM cde.evento ORDER BY id")).rows;
 
 it("desenhar a página e as fases não registra que a prancha foi aberta: isso é do visualizador", async () => {
@@ -162,22 +184,7 @@ it("a outra equipe e quem tem a liberação de WIP não recebem nada da arquivad
   const { id: hidraulica } = await cenario.equipe(projeto, "Hidráulica", ["HID"]);
   const outraEquipe = await entrar("PROJETISTA", hidraulica, "Hugo");
   const comLiberacao = await entrar("PROJETISTA", hidraulica, "Lia");
-  const { membro } = (await unitOfWork.run(({ projetos }) => projetos.membrosAtivos(projeto.id))).find(({ pessoa }) => pessoa.nome === "Lia")!;
-  await unitOfWork.run(({ projetos }) =>
-    projetos.salvarLiberacao({
-      id: crypto.randomUUID(),
-      projetoId: projeto.id,
-      disciplinaId: projeto.disciplinas.ARQ,
-      fase: null,
-      pastaId: null,
-      para: { tipo: "MEMBRO", id: membro.id },
-      estados: ["WIP", "COMPARTILHADO"],
-      validoAte: null,
-      liberadaPor: projeto.coordenador.usuario.id,
-      criadaEm: new Date(),
-      encerradaEm: null,
-    }),
-  );
+  await liberarWip("Lia");
   const tudoPara = async (quem: Navegador) =>
     (await abrir(quem, documento.id)).html +
     (await abrir(quem, documento.id, { aba: "historico" })).html +
@@ -205,6 +212,72 @@ it("a outra equipe e quem tem a liberação de WIP não recebem nada da arquivad
     expect(await falha(abrir(comLiberacao, documento.id, { rev: "R02", versao })), versao).toEqual(inexistente);
   }
   expect((await abrir(coordenador, documento.id, { rev: "R02", versao: "1" })).title).toBe("RIA-F003 R02 v1 · CDE");
+});
+
+it("com o pedido pendente, cancelado ou devolvido, o código das páginas de quem é de fora não muda em nada (F03, C26)", async () => {
+  const projetoId = projeto.id;
+  const { documento } = await gravarDocumento(criarUnitOfWork(drizzle(banco)), {
+    projetoId,
+    disciplinaId: projeto.disciplinas.ARQ,
+    autorId: projeto.coordenador.usuario.id,
+    chavePrancha: "F004",
+    revisoes: [
+      { estado: "PUBLICADO", codigo: "RIA-F004", titulo: "Muro" },
+      { estado: "WIP", codigo: "RIA-F004", titulo: "Muro em estudo" },
+    ],
+  });
+  const documentoId = documento.id;
+  const arquitetura = await cenario.equipe(projeto, "Arquitetura", ["ARQ"]);
+  const ana = await cenario.membro(projeto, "ana", "PROJETISTA", arquitetura.id);
+  const daEquipe = await entrar("PROJETISTA", arquitetura.id, "Bia");
+  const eletrica = await cenario.equipe(projeto, "Elétrica", ["ELE"]);
+  const deFora = {
+    "outra equipe": await entrar("PROJETISTA", eletrica.id, "Edu"),
+    obra: await entrar("OBRA"),
+    leitor,
+    "com a liberação de WIP": await entrar("PROJETISTA", eletrica.id, "Nina"),
+  };
+  await liberarWip("Nina");
+
+  const lista = async (quem: Navegador, consulta: Record<string, string>) => {
+    usarNavegador(quem);
+    return desenhar(PaginaDeDocumentos({ params: Promise.resolve({ projetoId }), searchParams: Promise.resolve(consulta) }));
+  };
+  /** Além do que aparece: as propriedades vão inteiras no código da página, com o histórico que ainda não foi aberto. */
+  const entregueAoNavegador = async (quem: Navegador) => {
+    usarNavegador(quem);
+    return JSON.stringify(
+      await PaginaDoDocumento({ params: Promise.resolve({ projetoId, documentoId }), searchParams: Promise.resolve({}) }),
+    );
+  };
+  const paginasDe = async (quem: Navegador) => [
+    (await abrir(quem, documentoId)).html,
+    await entregueAoNavegador(quem),
+    await abrirFases(quem, documentoId),
+    await lista(quem, {}),
+    await lista(quem, { estado: "WIP" }),
+    await lista(quem, { pedido: "pendente" }),
+    await lista(quem, { pedido: "devolvido", doc: documentoId }),
+  ];
+  const paginas: Record<string, string[]> = {};
+  for (const [quem, navegador] of Object.entries(deFora)) paginas[quem] = await paginasDe(navegador);
+  expect(paginas["com a liberação de WIP"].join()).toContain("Muro em estudo");
+  const semPedido = await paginasDe(daEquipe);
+
+  const pedir = () => pedirAprovacao(ana.em(), { projetoId, documentoId, numero: 1, versao: 1, oQueMudou: "Texto do pedido" });
+  const conferir = async (situacao: string) => {
+    for (const [quem, navegador] of Object.entries(deFora)) {
+      expect(await paginasDe(navegador), `${quem}, ${situacao}`).toEqual(paginas[quem]);
+    }
+    // Sem isto, as páginas acima poderiam nem ler o pedido.
+    expect(await paginasDe(daEquipe), situacao).not.toEqual(semPedido);
+  };
+  const primeiro = await pedir();
+  await conferir("pendente");
+  await cancelarPedido(ana.em(), { projetoId, ...primeiro });
+  await conferir("cancelado");
+  await devolverPedido(projeto.coordenador.em(), { projetoId, ...(await pedir()), motivo: "Falta a cota" });
+  await conferir("devolvido");
 });
 
 it("cada papel recebe os estados que pode ver, e quem não é do projeto não recebe nada", async () => {

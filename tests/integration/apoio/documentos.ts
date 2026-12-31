@@ -86,6 +86,9 @@ export const gravarDocumento = (unitOfWork: IUnitOfWork, dados: DocumentoAGravar
         titulo: informada.titulo ?? `Planta ${chavePrancha}`,
         criadaEm: informada.criadaEm ?? AGORA,
         compartilhadaEm: informada.compartilhadaEm,
+        publicadaEm: informada.estado === "PUBLICADO" ? AGORA : null,
+        publicadaPor: informada.estado === "PUBLICADO" ? autorId : null,
+        ressalvas: null,
       };
       await documentos.salvarRevisao(documento, revisao);
       revisoes.push(revisao);

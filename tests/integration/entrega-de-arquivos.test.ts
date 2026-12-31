@@ -22,7 +22,7 @@ beforeEach(async () => {
   ana = await cenario.membro(ria, "ana", "PROJETISTA", id);
   leitor = await cenario.membro(ria, "leitor", "LEITOR");
   pdf = await enviar(ana, { projetoId: ria.id, nome: "ria-arq-ex-pl-f001-r00.PDF", conteudo: CONTEUDO });
-  await consultar("UPDATE cde.revisao SET estado = 'PUBLICADO', compartilhada_em = criada_em");
+  await consultar("UPDATE cde.revisao SET estado = 'PUBLICADO', compartilhada_em = criada_em, publicada_em = criada_em");
 });
 
 type Opcoes = Parameters<typeof contextoDe>[1];

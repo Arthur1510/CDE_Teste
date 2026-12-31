@@ -1,7 +1,9 @@
 "use client";
 
+import { cn } from "cn";
 import Link from "next/link";
 import { useEffect, useRef } from "react";
+import { Skeleton } from "@/components/ui/skeleton";
 
 export interface Aba {
   readonly nome: string;
@@ -9,11 +11,22 @@ export interface Aba {
   readonly atual: boolean;
 }
 
+/** Enquanto os nomes, que trazem contagens, não chegam. Com a mesma altura. */
+export const AbasCarregando = ({ quantas }: { quantas: number }) => (
+  <div aria-hidden className="shrink-0 border-b px-4">
+    <div className="flex h-11 items-center gap-6 md:h-10">
+      {Array.from({ length: quantas }, (_, indice) => (
+        <Skeleton key={indice} className="h-4 w-20" />
+      ))}
+    </div>
+  </div>
+);
+
 /**
  * Em telas estreitas as abas rolam, e a atual poderia ficar fora da vista, também ao estreitar a janela. O respiro no fim compensa a
  * rolagem, que só para em pixels inteiros e cortaria uma fração da última.
  */
-export function Abas({ rotulo, abas }: { rotulo: string; abas: readonly Aba[] }) {
+export function Abas({ rotulo, abas, className }: { rotulo: string; abas: readonly Aba[]; className?: string }) {
   const navegacao = useRef<HTMLElement>(null);
   const atual = abas.find((aba) => aba.atual)?.endereco;
   useEffect(() => {
@@ -28,7 +41,7 @@ export function Abas({ rotulo, abas }: { rotulo: string; abas: readonly Aba[] })
     <nav
       ref={navegacao}
       aria-label={rotulo}
-      className="mx-4 flex shrink-0 overflow-x-auto border-b pr-px md:mx-6"
+      className={cn("mx-4 flex shrink-0 overflow-x-auto border-b pr-px md:mx-6", className)}
     >
       {abas.map(({ nome, endereco, atual }) => (
         <Link

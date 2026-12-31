@@ -194,6 +194,7 @@ export const evento = cde
     },
     (t) => [
       index("evento_do_alvo").on(t.alvoId, t.ocorridoEm),
+      index("evento_do_projeto").on(t.projetoId, t.ocorridoEm, t.id),
       // Só no banco: entre duas requisições simultâneas, nenhuma veria o evento da outra. O dia é o do Brasil.
       uniqueIndex("evento_prancha_aberta_uma_vez_por_dia")
         .on(

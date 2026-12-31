@@ -1,14 +1,30 @@
 import { createHash, randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 import type { Disciplina } from "@/core/domain/disciplina";
-import { ESTADOS, tituloExibido, type Arquivo, type Documento, type Revisao } from "@/core/domain/documento";
+import {
+  ESTADOS,
+  tituloExibido,
+  type Arquivo,
+  type Documento,
+  type Revisao,
+  type RevisaoPublicada,
+} from "@/core/domain/documento";
 import { nomeParaDownload } from "@/core/domain/envio";
 import { invalido } from "@/core/domain/erros";
-import { arquivoEnviado, pastaCriada } from "@/core/domain/eventos";
+import {
+  aprovacaoPedida,
+  arquivoEnviado,
+  pastaCriada,
+  pedidoCancelado,
+  pedidoDevolvido,
+  revisaoCompartilhada,
+  revisaoPublicada,
+} from "@/core/domain/eventos";
 import { descreverFormato } from "@/core/domain/formato";
 import { formaComparavel } from "@/core/domain/nome";
 import { chaveDaPrancha, codigoDaRevisao, conferirCampos, montarNome } from "@/core/domain/padrao-nomenclatura";
 import { novaPasta, type Pasta } from "@/core/domain/pasta";
+import { aprovarPedido, cancelarPedido, devolverPedido, pedirAprovacao } from "@/core/domain/submissao";
 import { lerEmail } from "@/core/domain/usuario";
 import type { EscopoDeVisibilidade } from "@/core/domain/visibilidade";
 import type { Repositorios } from "@/core/ports/unit-of-work";
@@ -38,6 +54,8 @@ import { executarScript, requisicaoDeScript } from "./executar";
 
 const agora = new Date();
 
+const COORDENADOR_DE_TESTE = PARTICIPANTES_DE_TESTE.find(({ papel }) => papel === "COORDENADOR")!;
+
 /** Pelo mesmo caminho de quem se cadastra. Repetir só redefine a senha. */
 async function prepararConta({ nome, email }: UsuarioDeTeste, pastaLocal: string): Promise<Contexto> {
   const { auth, unitOfWork } = await criarContainer(requisicaoDeScript());
@@ -52,10 +70,9 @@ async function prepararProjeto(administrador: Contexto): Promise<string> {
   const existente = projetos.find(({ projeto }) => projeto.codigo === PROJETO_DE_TESTE.codigo);
   if (existente) return existente.projeto.id;
 
-  const coordenador = PARTICIPANTES_DE_TESTE.find(({ papel }) => papel === "COORDENADOR")!;
   const { projeto } = await criarProjeto(administrador, {
     ...PROJETO_DE_TESTE,
-    emailDoCoordenador: coordenador.email,
+    emailDoCoordenador: COORDENADOR_DE_TESTE.email,
     validadeDoConviteEmDias: 1,
   });
   return projeto.id;
@@ -154,8 +171,44 @@ async function gravarRevisao(
   }
 }
 
+/** O pedido com que a revisão chegou ao estado em que está, e a publicação, com os eventos. */
+async function gravarFluxo(
+  repositorios: Repositorios,
+  documento: Documento,
+  revisao: Revisao,
+  { pedido, autorId, coordenadorId }: Pick<RevisaoDeTeste, "pedido"> & { autorId: string; coordenadorId: string },
+): Promise<void> {
+  const aprovada = revisao.estado !== "WIP";
+  if (!aprovada && !pedido) return;
+  const em = revisao.criadaEm;
+  const [autor, coordenador] = [autorId, coordenadorId].map((usuarioId) => ({ usuarioId, agora: em }));
+  const dados = { projetoId: documento.projetoId, versao: revisao.versaoAtual, oQueMudou: pedido?.oQueMudou };
+  const feito = pedirAprovacao({ ...revisao, estado: "WIP" }, [], dados, autor);
+  await repositorios.documentos.salvarSubmissao(feito);
+  await registrarEventos(repositorios, aprovacaoPedida(documento, { revisao, submissao: feito }, autor));
+
+  const decidir = async (submissao: typeof feito, evento: Parameters<typeof registrarEventos>[1]) => {
+    await repositorios.documentos.salvarSubmissao(submissao);
+    await registrarEventos(repositorios, evento);
+  };
+  if (aprovada) {
+    const submissao = aprovarPedido(feito, coordenador, null);
+    await decidir(submissao, revisaoCompartilhada(documento, { revisao, submissao, conteudoProprio: false }, coordenador));
+  } else if (pedido?.situacao === "DEVOLVIDA") {
+    const submissao = devolverPedido(feito, pedido.motivo ?? "", coordenador, null);
+    await decidir(submissao, pedidoDevolvido(documento, { revisao, submissao, conteudoProprio: false }, coordenador));
+  } else if (pedido?.situacao === "CANCELADA") {
+    const submissao = cancelarPedido(feito, autor, null);
+    await decidir(submissao, pedidoCancelado(documento, { revisao, submissao }, autor));
+  }
+  if (revisao.estado === "PUBLICADO") {
+    const publicada = revisao as RevisaoPublicada;
+    await registrarEventos(repositorios, revisaoPublicada(documento, { publicada, conteudoProprio: false }, coordenador));
+  }
+}
+
 /**
- * Pelo repositório, porque nada sai de WIP pela interface antes da F03. O documento que já existe fica como está, e o
+ * Pelo repositório, para datar cada revisão no passado sem repetir o envio de cada arquivo. O documento que já existe fica como está, e o
  * que não cabe mais na configuração do projeto é pulado.
  */
 const prepararDocumentos = ({ unitOfWork }: Contexto, projetoId: string): Promise<void> =>
@@ -165,6 +218,7 @@ const prepararDocumentos = ({ unitOfWork }: Contexto, projetoId: string): Promis
     const disciplinas = await projetos.disciplinas(projetoId);
     const { fasesPorDisciplina } = await projetos.estrutura(projetoId);
     const { definicao, versao: versaoDoPadrao } = await projetos.padrao(projetoId);
+    const coordenadorId = (await repositorios.usuarios.porEmail(lerEmail(COORDENADOR_DE_TESTE.email)))!.id;
 
     for (const deTeste of DOCUMENTOS_DE_TESTE) {
       const { fase, tipo, folha, titulo: digitado } = deTeste;
@@ -195,7 +249,7 @@ const prepararDocumentos = ({ unitOfWork }: Contexto, projetoId: string): Promis
         criadoEm: diasAntes(deTeste.revisoes[0].diasAtras),
       });
       const nomeDoTipo = campos.find((campo) => campo.tipo === "TIPO")?.significado ?? null;
-      for (const [numero, { estado, versoes, diasAtras }] of deTeste.revisoes.entries()) {
+      for (const [numero, { estado, versoes, diasAtras, pedido, ressalvas = null }] of deTeste.revisoes.entries()) {
         const revisao: Revisao = {
           id: randomUUID(),
           documentoId: documento.id,
@@ -208,9 +262,13 @@ const prepararDocumentos = ({ unitOfWork }: Contexto, projetoId: string): Promis
           titulo: tituloExibido({ descricao: null, digitado, anterior: null, tipo: nomeDoTipo, folha }),
           criadaEm: diasAntes(diasAtras),
           compartilhadaEm: estado === "WIP" ? null : diasAntes(diasAtras),
+          publicadaEm: estado === "PUBLICADO" ? diasAntes(diasAtras) : null,
+          publicadaPor: estado === "PUBLICADO" ? coordenadorId : null,
+          ressalvas,
         };
         const nomeCom = (extensao: string) => montarNome(definicao, valores(numero), extensao);
         await gravarRevisao(repositorios, documento, revisao, { versoes, autorId, nomeCom });
+        await gravarFluxo(repositorios, documento, revisao, { pedido, autorId, coordenadorId });
       }
     }
   });

@@ -39,3 +39,7 @@ export const invalido = (mensagem: string, campo?: string) =>
 
 export const conflito = (mensagem: string, campo?: string) =>
   new ErroDeDominio({ codigo: "CONFLITO", mensagem, ...(campo && { campo }) });
+
+/** Para quem chega depois: diz o que houve e, se sabido, quem foi. */
+export const conflitoComDecisaoAnterior = (oQueHouve: string, quem: string | null) =>
+  conflito(quem ? `${oQueHouve} por ${quem}.` : `${oQueHouve}.`);

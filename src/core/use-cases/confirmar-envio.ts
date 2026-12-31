@@ -199,7 +199,7 @@ async function conferirDeNovo(
   });
   // De novo, com o documento travado: outro envio pode ter mudado as revisões durante a espera.
   const lidas = await documentos.semEscopo.revisoes(documento.id);
-  const revisoes = lidas.map(({ revisao, arquivos }) => ({ ...revisao, arquivos }));
+  const revisoes = lidas.map(({ revisao, arquivos, submissoes }) => ({ ...revisao, arquivos, submissoes }));
   const { titulo } = conferirEnvio(envio, { ...conferencia, documentos: [{ fase, chavePrancha, revisoes }] });
   const { naWip, versao, aArquivar } = destinoDoArquivo(revisoes, envio.numero, envio.formato);
   // Só dentro da revisão: em uma nova, o formato que não mudou precisa ir junto, porque ela não herda nada.
@@ -230,6 +230,9 @@ async function gravarArquivo(
     estado: "WIP",
     criadaEm: agora,
     compartilhadaEm: null,
+    publicadaEm: null,
+    publicadaPor: null,
+    ressalvas: null,
   } as const;
   const revisao: Revisao = {
     ...(naWip ?? nova),

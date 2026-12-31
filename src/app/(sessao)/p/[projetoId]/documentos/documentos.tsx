@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "cn";
-import { ArrowUpDown, Check, Folder, FolderTree, Upload, X } from "lucide-react";
+import { ArrowUpDown, Folder, FolderTree, ListFilter, Upload, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useOptimistic, useState, useTransition, type ReactNode } from "react";
@@ -14,23 +14,19 @@ import { CodigoDocumento } from "@/components/domain/CodigoDocumento";
 import { ACIONA_A_LINHA, DataTable, PaginasDaTabela, type Coluna } from "@/components/domain/DataTable";
 import { EstadoVazio } from "@/components/domain/EstadoVazio";
 import { ListaComPainel } from "@/components/domain/ListaComPainel";
-import { nomeDoEstado, RevisionStatusBadge } from "@/components/domain/RevisionStatusBadge";
+import { MenuDaLista } from "@/components/domain/MenuDaLista";
+import { RessalvaAviso } from "@/components/domain/RessalvaAviso";
+import { EtiquetaDeDevolvida, nomeDoEstado, RevisionStatusBadge } from "@/components/domain/RevisionStatusBadge";
 import { TituloDaPagina } from "@/components/domain/TituloDaPagina";
 import { VigenciaBadge } from "@/components/domain/VigenciaBadge";
 import { Button, buttonVariants } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { liberarAcesso, removerAcesso } from "./actions";
 import type { Painel } from "./endereco";
 import { Inspetor } from "./inspetor";
 import { EditarSubpasta, explicar, NovaSubpasta, type MudancaExibida } from "./paineis";
 import type { AcessoNaTela } from "./acesso";
-import type { LinhaNaTela, OpcaoDeOrdem, PastaAberta, SubpastaNaTela, TelaDeDocumentos, Vazio } from "./tela";
+import type { LinhaNaTela, OpcaoDaLista, PastaAberta, SubpastaNaTela, TelaDeDocumentos, Vazio } from "./tela";
 
 // Pela largura da área de trabalho, e não da tela: o menu lateral aberto também tira espaço da tabela.
 const CARTAO_DAS_PASTAS = `${SUPERFICIE} hidden max-h-full w-60 shrink-0 overflow-auto p-2`;
@@ -42,12 +38,12 @@ const LINK_DE_TEXTO =
   "inline-flex items-center gap-1 rounded-sm font-semibold text-primary outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring max-md:min-h-11";
 
 // Onde uma coluna não cabe, o que ela diz vai para a do estado. O inspetor tem tudo.
-const COM_REVISAO = "max-md:hidden @max-[37.5rem]/lista:hidden";
-const SEM_REVISAO = "md:@min-[37.5rem]/lista:hidden";
-const COM_VIGENCIA = "max-md:hidden @max-[44rem]/lista:hidden";
-const SEM_VIGENCIA = "md:@min-[44rem]/lista:hidden";
+const COM_REVISAO = "max-md:hidden @max-[40rem]/lista:hidden";
+const SEM_REVISAO = "md:@min-[40rem]/lista:hidden";
+const COM_VIGENCIA = "max-md:hidden @max-[47rem]/lista:hidden";
+const SEM_VIGENCIA = "md:@min-[47rem]/lista:hidden";
 /** Com o inspetor aberto e sem a coluna Vigência, a do estado é a última, e a margem do cartão é dela. */
-const ULTIMA_SEM_VIGENCIA = "md:@max-[44rem]/lista:pr-4";
+const ULTIMA_SEM_VIGENCIA = "md:@max-[47rem]/lista:pr-4";
 
 const contar = (total: number) => `${total} ${total === 1 ? "documento" : "documentos"}`;
 
@@ -58,6 +54,11 @@ const Versao = ({ nome }: { nome?: string }) =>
       <span className="text-xs font-normal text-muted-foreground">{nome}</span>
     </>
   );
+
+const OutrasRevisoes = ({ outras, pedido }: Pick<LinhaNaTela, "outras" | "pedido">) =>
+  outras?.map((outra) => (
+    <RevisionStatusBadge key={outra.estado} {...outra} pendente={outra.estado === "WIP" && pedido === "PENDENTE"} />
+  ));
 
 function colunasDe(
   { emPastaDeEstado, ordens }: TelaDeDocumentos,
@@ -79,7 +80,7 @@ function colunasDe(
           }}
           className={cn(ACIONA_A_LINHA, "block w-fit max-w-full text-primary")}
         >
-          <CodigoDocumento codigo={linha.codigo} className={comInspetor ? "md:max-w-[clamp(9.5rem,35cqw,14rem)]" : "md:max-w-56"} />
+          <CodigoDocumento codigo={linha.codigo} className={comInspetor ? "md:max-w-[clamp(10.5rem,28cqw,14rem)]" : "md:max-w-56"} />
         </Link>
       ),
     },
@@ -88,10 +89,14 @@ function colunasDe(
       ordemNoServidor: ordens.TITULO,
       semRotuloNaLista: true,
       className: "max-md:order-first",
-      celula: ({ titulo, outras }) => (
+      celula: ({ titulo, estado, outras, pedido, comRessalvas }) => (
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <bdi className="font-semibold wrap-anywhere">{titulo}</bdi>
-          {!emPastaDeEstado && outras?.map((outra) => <RevisionStatusBadge key={outra.estado} {...outra} />)}
+          {!emPastaDeEstado && <OutrasRevisoes outras={outras} pedido={pedido} />}
+          {/* Na pasta de WIP, a coluna do estado mostra os outros. */}
+          {emPastaDeEstado && estado === "WIP" && pedido === "PENDENTE" && <RevisionStatusBadge estado="WIP" pendente />}
+          {pedido === "DEVOLVIDO" && <EtiquetaDeDevolvida />}
+          {comRessalvas && <RessalvaAviso />}
         </span>
       ),
     },
@@ -110,14 +115,15 @@ function colunasDe(
       titulo: emPastaDeEstado ? "Em outros estados" : "Estado",
       semRotuloNaLista: true,
       className: comInspetor ? ULTIMA_SEM_VIGENCIA : undefined,
-      celula: ({ rxx, versao, estado, vigencia, outras }) => (
+      celula: ({ rxx, versao, estado, vigencia, outras, pedido }) => (
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className={cn("flex items-center gap-2", emPastaDeEstado && SEM_REVISAO)}>
-            <span className={cn("font-mono font-semibold whitespace-nowrap", SEM_REVISAO)}>
+          {/* Em texto corrido, para o selo passar à linha de baixo quando a coluna estreita. */}
+          <span className={cn("leading-6", emPastaDeEstado && SEM_REVISAO)}>
+            <span className={cn("mr-1 font-mono font-semibold whitespace-nowrap", SEM_REVISAO)}>
               {rxx}
               <Versao nome={versao} />
-            </span>
-            {!emPastaDeEstado && <RevisionStatusBadge estado={estado} />}
+            </span>{" "}
+            {!emPastaDeEstado && <RevisionStatusBadge estado={estado} pendente={estado === "WIP" && pedido === "PENDENTE"} />}
           </span>
           {vigencia && (
             <span className={SEM_VIGENCIA}>
@@ -125,7 +131,9 @@ function colunasDe(
             </span>
           )}
           {emPastaDeEstado &&
-            (outras?.map((outra) => <RevisionStatusBadge key={outra.estado} {...outra} />) ?? (
+            (outras ? (
+              <OutrasRevisoes outras={outras} pedido={pedido} />
+            ) : (
               <span aria-hidden className="max-md:hidden">
                 —
               </span>
@@ -235,6 +243,12 @@ function SemLinhas({ vazio, enderecoDasEquipes }: { vazio: Vazio; enderecoDasEqu
           A busca procura no código e no título. Confira o que foi digitado.
         </EstadoVazio>
       );
+    case "FILTRO":
+      return (
+        <EstadoVazio titulo="Nenhum documento com este filtro" acao={acao("Limpar filtros", vazio.limpar)}>
+          O filtro de pedidos está em “{vazio.filtro}”.
+        </EstadoVazio>
+      );
     case "PAGINA":
       return (
         <EstadoVazio titulo="Não há mais documentos" acao={acao("Ir para a primeira página", vazio.primeira)}>
@@ -268,27 +282,36 @@ function PastasPorCima({ pastas, className }: { pastas: readonly PastaNavegavel[
 }
 
 /** Só onde a tabela vira lista e perde o cabeçalho. */
-const Ordenar = ({ opcoes }: { opcoes: readonly OpcaoDeOrdem[] }) => (
-  <DropdownMenu>
-    <DropdownMenuTrigger render={<Button variant="outline" aria-label="Ordenar" className="size-11 px-0 md:hidden" />}>
-      <ArrowUpDown aria-hidden />
-    </DropdownMenuTrigger>
-    <DropdownMenuContent className="w-56">
-      {opcoes.map(({ nome, endereco, atual }) => (
-        <DropdownMenuItem
-          key={nome}
-          className="min-h-11"
-          render={<Link href={endereco} prefetch={false} aria-current={atual ? "true" : undefined} />}
-        >
-          {nome}
-          {atual && <Check aria-hidden className="ml-auto text-primary" />}
-        </DropdownMenuItem>
-      ))}
-    </DropdownMenuContent>
-  </DropdownMenu>
+const Ordenar = ({ opcoes }: { opcoes: readonly OpcaoDaLista[] }) => (
+  <MenuDaLista
+    opcoes={opcoes}
+    botao={<Button variant="outline" aria-label="Ordenar" className="size-11 px-0 md:hidden" />}
+  >
+    <ArrowUpDown aria-hidden />
+  </MenuDaLista>
 );
 
-const Cabecalho = ({ caminho, busca }: Pick<TelaDeDocumentos, "caminho" | "busca">) => (
+const FiltrarPorPedido = ({ filtro: { opcoes, emVigor } }: { filtro: NonNullable<TelaDeDocumentos["filtroDePedido"]> }) => (
+  <MenuDaLista
+    opcoes={opcoes}
+    botao={
+      <Button
+        variant="outline"
+        aria-label={`Filtrar por pedido${emVigor ? `: ${emVigor.nome}` : ""}`}
+        className="max-md:size-11 max-md:px-0"
+      />
+    }
+  >
+    <ListFilter aria-hidden />
+    <span className="max-md:hidden">Pedidos</span>
+  </MenuDaLista>
+);
+
+const Cabecalho = ({
+  caminho,
+  busca,
+  filtro,
+}: Pick<TelaDeDocumentos, "caminho" | "busca"> & { filtro?: NonNullable<TelaDeDocumentos["filtroDePedido"]>["emVigor"] }) => (
   <>
     <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 max-md:flex-1 max-md:basis-38">
       <TituloDaPagina>Documentos</TituloDaPagina>
@@ -306,6 +329,15 @@ const Cabecalho = ({ caminho, busca }: Pick<TelaDeDocumentos, "caminho" | "busca
             Buscar em tudo
           </Link>
         )}
+      </p>
+    )}
+    {filtro && (
+      <p className="order-last flex basis-full flex-wrap items-center gap-x-4 text-xs">
+        <span>Pedidos: {filtro.nome}</span>
+        <Link href={filtro.limpar} prefetch={false} className={LINK_DE_TEXTO}>
+          <X aria-hidden className="size-3.5" />
+          Limpar filtro
+        </Link>
       </p>
     )}
   </>
@@ -424,7 +456,13 @@ export function Documentos({
   return (
     <div className="@container/tela flex min-h-0 flex-1 flex-col">
       <ListaComPainel
-        titulo={<Cabecalho caminho={tela.caminho} busca={vazio?.motivo === "BUSCA" ? null : tela.busca} />}
+        titulo={
+          <Cabecalho
+            caminho={tela.caminho}
+            busca={vazio?.motivo === "BUSCA" ? null : tela.busca}
+            filtro={tela.filtroDePedido?.emVigor}
+          />
+        }
         acoes={
           <>
             <div className="flex gap-2">
@@ -433,6 +471,7 @@ export function Documentos({
                 className={comInspetor ? "@min-[85rem]/tela:hidden" : "@min-[72rem]/tela:hidden"}
               />
               <Ordenar opcoes={tela.opcoesDeOrdem} />
+              {tela.filtroDePedido && <FiltrarPorPedido filtro={tela.filtroDePedido} />}
             </div>
             {pastaAberta && (
               <ActionBar

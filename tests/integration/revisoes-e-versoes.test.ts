@@ -95,7 +95,9 @@ const eventos = (tipo: string) =>
 async function mudarEstado(documentoId: string, numero: number, estado: "COMPARTILHADO" | "PUBLICADO") {
   await consultar("UPDATE cde.revisao SET estado = 'ARQUIVADO' WHERE documento_id = $1 AND estado = $2", [documentoId, estado]);
   await consultar(
-    "UPDATE cde.revisao SET estado = $3, compartilhada_em = coalesce(compartilhada_em, $4) WHERE documento_id = $1 AND numero = $2",
+    `UPDATE cde.revisao SET estado = $3, compartilhada_em = coalesce(compartilhada_em, $4),
+       publicada_em = coalesce(publicada_em, CASE WHEN $3 = 'PUBLICADO' THEN $4 END)
+     WHERE documento_id = $1 AND numero = $2`,
     [documentoId, numero, estado, AGORA],
   );
 }
@@ -140,7 +142,13 @@ describe("nova versão ou nova revisão (C11)", () => {
     expect(await estados(documentoId)).toEqual(["R00 ARQUIVADO v2", "R01 WIP v1"]);
     expect(await arquivos(documentoId)).toEqual(["R00 v1 DWG", "R00 v1 PDF", "R00 v2 PDF", "R01 v1 PDF"]);
     const [r01, r00] = (await abrir(ana, documentoId)).revisoes;
-    const mudou = { estado: "ARQUIVADO", vigencia: "SUBSTITUIDA", allowedActions: { retomar: { permitida: true, motivoDoBloqueio: null } } };
+    const permitida = { permitida: true, motivoDoBloqueio: null };
+    const mudou = {
+      estado: "ARQUIVADO",
+      vigencia: "SUBSTITUIDA",
+      situacaoDoPedido: null,
+      allowedActions: { ...antes.allowedActions, retomar: permitida, pedirAprovacao: { ...permitida, permitida: false } },
+    };
     expect(r00).toEqual({ ...antes, ...mudou });
     // Nada é herdado: o DWG continua só na R00.
     expect(r01.arquivos.map(({ formato }) => formato)).toEqual(["PDF"]);
@@ -431,7 +439,7 @@ describe("quem retoma (C17, C20)", () => {
         const antes = await consultar("SELECT id, estado FROM cde.revisao");
         const codigo = await codigoDoErro(retomarRevisao(pessoa.em(), { projetoId: ria.id, documentoId, revisaoId }));
         const quem = `${pessoa.usuario.nome} ${rxx}`;
-        expect(allowedActions, quem).toEqual({ retomar: { permitida: codigo === null, motivoDoBloqueio: null } });
+        expect(allowedActions.retomar, quem).toEqual({ permitida: codigo === null, motivoDoBloqueio: null });
         if (codigo !== null) continue;
         aceitas += 1;
         expect([pessoa, ["R02", "R03"].includes(rxx)], quem).toEqual([ana, true]);

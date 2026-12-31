@@ -2,12 +2,14 @@ import type { Disciplina } from "./disciplina";
 import {
   descricaoAnterior,
   destinoDoArquivo,
+  motivoDoCongelamento,
   numerosAceitos,
   problemaDaAnotacao,
   tituloExibido,
   type Arquivo,
   type Documento,
   type Revisao,
+  type RevisaoComPedidos,
 } from "./documento";
 import { conflito, invalido } from "./erros";
 import type { EstruturaPastas } from "./estrutura-pastas";
@@ -138,7 +140,9 @@ export interface LinhaInformada {
 
 export type PranchaNaFase = Pick<Documento, "fase" | "chavePrancha">;
 
-export interface RevisaoNaConferencia extends Pick<Revisao, "numero" | "estado" | "descricao" | "versaoAtual"> {
+export interface RevisaoNaConferencia
+  extends RevisaoComPedidos,
+    Pick<Revisao, "numero" | "estado" | "descricao" | "versaoAtual"> {
   /** Ao menos os enviados na versão atual. */
   readonly arquivos: readonly Pick<Arquivo, "formato" | "versaoInterna">[];
 }
@@ -156,7 +160,7 @@ export interface ContextoDaConferencia extends ContextoDaLeitura {
 }
 
 export interface ProblemaDaLinha {
-  /** `NOME` é o do arquivo inteiro. */
+  /** `NOME` é o do arquivo inteiro, como o do documento que espera uma decisão. */
   readonly campo: ChaveDoCampo | "TITULO" | "O_QUE_MUDOU" | "FORMATO" | "TAMANHO" | "NOME";
   readonly mensagem: string;
 }
@@ -189,11 +193,12 @@ export interface LinhaConferida {
   readonly formato: Formato | null;
   readonly nomeFinal: string | null;
   readonly titulo: string | null;
-  /** A sugerida se o nome não traz uma das opções: a primeira delas. Nula nos mesmos casos. */
+  /** A sugerida se o nome não traz uma das opções: a primeira delas. Nula se não há nenhuma. */
   readonly revisaoEsperada: string | null;
   /**
-   * As aceitas, qualquer que seja a do nome: a da `WIP`, se há uma, e a próxima. Nulas se não se sabe qual é a prancha e
-   * quando a disciplina é de outra equipe, porque revelariam um WIP alheio.
+   * As aceitas, qualquer que seja a do nome: a da `WIP`, se há uma, e a próxima, ou nenhuma se o documento espera uma
+   * decisão. Nulas se não se sabe qual é a prancha e quando a disciplina é de outra equipe, porque revelariam um WIP
+   * alheio.
    */
   readonly opcoesDeRevisao: readonly OpcaoDeRevisao[] | null;
   /** Vazio: a linha está pronta. */
@@ -353,7 +358,8 @@ function conferir(linha: LinhaInformada, contexto: ContextoDaConferencia): Linha
   const { extensao } = separarExtensao(linha.nome);
   const formato = formatoDaExtensao(extensao ?? "");
   const revisoes = revisoesDaPrancha(lida, contexto);
-  const numeros = revisoes && numerosAceitos(revisoes);
+  const congelamento = revisoes && motivoDoCongelamento(revisoes, "ENVIAR");
+  const numeros = revisoes && (congelamento ? [] : numerosAceitos(revisoes));
   const revisoesAceitas = numeros && numeros.map(codigoDaRevisao);
   // Um formato que o sistema não reconhece já impede a linha: qualquer um serve para dizer o efeito de cada opção.
   const opcoesDeRevisao =
@@ -392,10 +398,11 @@ function conferir(linha: LinhaInformada, contexto: ContextoDaConferencia): Linha
           tipo: doTipo,
           folha: documento.folha,
         }),
-      revisaoEsperada: revisoesAceitas && revisoesAceitas[0],
+      revisaoEsperada: revisoesAceitas?.[0] ?? null,
       opcoesDeRevisao,
       problemas: [
-        ...problemasDosCampos(lida, contexto, revisoesAceitas),
+        ...doArquivo("NOME", congelamento),
+        ...problemasDosCampos(lida, contexto, congelamento ? null : revisoesAceitas),
         ...doArquivo("TITULO", problemaDoTitulo(digitado)),
         ...doArquivo("O_QUE_MUDOU", problemaDaAnotacao(lerDescricao(linha.oQueMudou ?? ""))),
         ...doArquivo("FORMATO", problemaDoFormato(extensao, formato, contexto.formatosAceitos)),

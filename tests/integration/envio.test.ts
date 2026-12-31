@@ -58,7 +58,12 @@ const arquivosGravados = () =>
     FROM cde.arquivo a JOIN cde.revisao r ON r.id = a.revisao_id ORDER BY r.numero, a.versao_interna, a.formato`);
 const eventosDeEnvio = () => consultar(`SELECT * FROM cde.evento WHERE tipo = 'ARQUIVO_ENVIADO'`);
 const mudarEstado = (de: string, para: string) =>
-  consultar(`UPDATE cde.revisao SET estado = $2, compartilhada_em = criada_em WHERE estado = $1`, [de, para]);
+  consultar(
+    `UPDATE cde.revisao SET estado = $2, compartilhada_em = criada_em,
+       publicada_em = CASE WHEN $2 = 'PUBLICADO' THEN criada_em END
+     WHERE estado = $1`,
+    [de, para],
+  );
 
 async function mudarPadrao(mudancas: Partial<DefinicaoInformada>) {
   const { padrao } = await consultarConfiguracoes(ria.coordenador.em(), ria.id);

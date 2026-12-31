@@ -2,15 +2,18 @@
 
 import { useEffect, useReducer, useRef } from "react";
 import type { ResultadoDaAction } from "@/core/domain/erros";
+import { pedirAprovacao } from "../documentos/actions";
 import { confirmarEnvio, conferirLote, iniciarEnvio } from "./actions";
 import {
   arquivosAConferir,
   informar,
   LOTE_VAZIO,
+  pedidosProntos,
   proximasDaFila,
   reduzir,
   type EventoDoLote,
   type LinhaDoLote,
+  type PedidoDeAprovacao,
 } from "./lote";
 import { calcularHashes, FalhaNoEnvio, transferir } from "./transferencia";
 
@@ -71,11 +74,14 @@ async function enviar(
   }
 }
 
+const pedir = (projetoId: string, { documentoId, numero, versao, oQueMudou }: PedidoDeAprovacao) =>
+  exigir(pedirAprovacao({ projetoId, documentoId, numero, versao, oQueMudou: oQueMudou || undefined }));
+
 const emCurso = ({ etapa: { nome } }: LinhaDoLote) =>
   nome === "CALCULANDO_HASH" || nome === "ENVIANDO" || nome === "CONFIRMANDO";
 
 /**
- * Executa o que o estado do lote pede: conferências, uma por vez, e envios, até três. As actions de uma aba correm uma
+ * Executa o que o estado do lote pede: conferências, uma por vez, envios, até três, e os pedidos de aprovação. As actions de uma aba correm uma
  * por vez, e com poucas pendentes uma correção não espera pelo lote inteiro.
  */
 export function useLote(projetoId: string, pastaId?: string) {
@@ -84,6 +90,7 @@ export function useLote(projetoId: string, pastaId?: string) {
   const ultimoId = useRef(0);
   const ultimoPedido = useRef<number | null>(null);
   const envios = useRef(new Map<number, { tentativa: number; controle: AbortController }>());
+  const pedidosFeitos = useRef(new Map<number, number>());
 
   useEffect(() => {
     const { emConferencia: pedido, linhas } = lote;
@@ -116,6 +123,19 @@ export function useLote(projetoId: string, pastaId?: string) {
     }
     for (const id of proximasDaFila(lote)) despachar({ tipo: "INICIADA", id });
   }, [lote, projetoId, pastaId]);
+
+  useEffect(() => {
+    for (const pedido of lote.pedidosDeAprovacao) {
+      const { id, tentativa, etapa } = pedido;
+      if (etapa.nome !== "PEDINDO" || pedidosFeitos.current.get(id) === tentativa) continue;
+      pedidosFeitos.current.set(id, tentativa);
+      void pedir(projetoId, pedido).then(
+        () => despachar({ tipo: "PEDIDO_FEITO", id, tentativa }),
+        (erro: unknown) => despachar({ tipo: "PEDIDO_FALHOU", id, tentativa, mensagem: mensagemDe(erro) }),
+      );
+    }
+    for (const id of pedidosProntos(lote)) despachar({ tipo: "PEDIDO_INICIADO", id });
+  }, [lote, projetoId]);
 
   useEffect(() => {
     const abertos = envios.current;

@@ -1,6 +1,9 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
-import { abrirEnvio, arquivo, enviarProntos, escolher, resumo, tabela } from "./apoio/envio";
-import { abrirDaLista, entrarComo, itensDoMenu, PROJETO_SEMEADO } from "./apoio/projeto";
+import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
+import { abrirItem, botao, conferirPedidos, enviarEPedir, mesa } from "./apoio/aprovacoes";
+import { linhaDoDocumento, lista } from "./apoio/documentos";
+import { abrirEnvio, arquivo, enviarProntos, escolher, PENDENTES, resumo, situacao, tabela } from "./apoio/envio";
+import { abrirDaLista, entrarComo, itensDoMenu, PROJETO_SEMEADO, projetoComProjetista } from "./apoio/projeto";
+import { mandar } from "./apoio/revisoes";
 import { sobraNaLargura } from "./apoio/tela";
 
 const ABERTO = 240;
@@ -252,6 +255,41 @@ test("em Enviar, a situação não cobre nenhum campo a corrigir e diz quais sã
   expect(await caixa.evaluate(({ scrollWidth, clientWidth }) => scrollWidth - clientWidth)).toBe(0);
 });
 
+/** As sombras à vista das colunas fixas: onde começam e quanto passam do respiro da própria célula. */
+const sombrasDasFixas = (page: Page) =>
+  tabela(page).evaluate((elemento) =>
+    [...elemento.querySelectorAll("th, td")].flatMap((celula) => {
+      const { right, paddingLeft } = getComputedStyle(celula);
+      if (right === "auto") return [];
+      return ["::before", "::after"].flatMap((parte) => {
+        const { content, opacity, left, width } = getComputedStyle(celula, parte);
+        if (content === "none" || Number(opacity) === 0) return [];
+        return [{ inicio: parseFloat(left), sobreOTexto: Math.max(0, parseFloat(left) + parseFloat(width) - parseFloat(paddingLeft)) }];
+      });
+    }),
+  );
+
+test("em Enviar, a sombra da situação só existe com coluna escondida, e nunca sobre o que está à vista", async ({ browser }) => {
+  const { projetista: page, codigo, em } = await projetoComProjetista(browser);
+  await mandar(page, em("enviar"), [arquivo(`${codigo}-ARQ-EX-PL-F001-R00.pdf`)]);
+  await page.goto(em("enviar"));
+  await escolher(page, arquivo(`${codigo}-ARQ-EX-PL-F001-R01.pdf`));
+  await expect(page.getByText(/lerá este texto/)).toBeVisible();
+  const caixa = tabela(page).locator("..");
+  const escondido = () => caixa.evaluate(({ scrollWidth, clientWidth, scrollLeft }) => Math.round(scrollWidth - clientWidth - scrollLeft));
+  // Com o seletor de revisão, a tabela só passa da tela em 1024 px.
+  for (const largura of [1024, 1280, 1440, 1920]) {
+    await page.setViewportSize({ width: largura, height: 900 });
+    await caixa.evaluate((elemento) => elemento.scrollTo({ left: 0 }));
+    await (largura === 1024 ? expect.poll(escondido).toBeGreaterThan(0) : expect.poll(escondido, `${largura} px`).toBe(0));
+    // Uma no cabeçalho e uma na linha, dentro da própria coluna.
+    const esperadas = largura === 1024 ? Array(2).fill({ inicio: 0, sobreOTexto: 0 }) : [];
+    await expect.soft.poll(() => sombrasDasFixas(page), `${largura} px`).toEqual(esperadas);
+    await caixa.evaluate((elemento) => elemento.scrollTo({ left: elemento.scrollWidth }));
+    await expect.soft.poll(() => sombrasDasFixas(page), `${largura} px, no fim da rolagem`).toEqual([]);
+  }
+});
+
 test("em Documentos, a data fica em uma linha e a última coluna guarda a margem do cartão", async ({ page }) => {
   await abrirProjetoSemeado(page, 1280);
   const documentos = page.getByRole("table", { name: "Documentos" });
@@ -336,6 +374,28 @@ test("em 360 px, as ações de Documentos começam junto do título, também com
   expect(await fimDeEnviar()).toBe(360 - margem);
 });
 
+test("em 360 px, abrir a ordem ou um filtro não tira os botões do lugar", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await entrarComo(page, "Coordenador");
+  const id = await abrirDaLista(page, PROJETO_SEMEADO);
+  for (const [tela, nomes] of [
+    ["aprovacoes", ["Disciplina: Todas as disciplinas"]],
+    ["documentos", [/^Filtrar por pedido/, /^Ordenar/]],
+  ] as const) {
+    await page.goto(`/p/${id}/${tela}`);
+    for (const nome of nomes) {
+      // Com o menu aberto, o resto da página sai da árvore de acessibilidade.
+      const gatilho = page.getByRole("button", { name: nome, includeHidden: true });
+      const fechado = await gatilho.boundingBox();
+      await gatilho.click();
+      await expect(page.getByRole("menu")).toBeVisible();
+      expect.soft(await gatilho.boundingBox(), `${tela}, ${nome}`).toEqual(fechado);
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("menu")).toHaveCount(0);
+    }
+  }
+});
+
 test("o resultado do teste de nome cabe na tela, com rolagem própria, sem rolar o formulário", async ({ page }) => {
   const id = await abrirProjetoSemeado(page, 1280);
   await page.goto(`/p/${id}/configuracoes/nomenclatura`);
@@ -354,4 +414,122 @@ test("o resultado do teste de nome cabe na tela, com rolagem própria, sem rolar
   await page.mouse.wheel(0, 2000);
   await expect(ultimo).toBeInViewport({ ratio: 1 });
   expect((await lateral.boundingBox())!.y).toBe(caixa.y);
+});
+
+/** A F001 com a R01 pendente sobre a R00 compartilhada, e a F002 com a R00 pendente. */
+async function projetoComPendentes(browser: Browser) {
+  const projeto = await projetoComProjetista(browser);
+  const { projetista, coordenador, codigo, em } = projeto;
+  const f = (folha: string) => `${codigo}-ARQ-EX-PL-${folha}`;
+  await enviarEPedir(projetista, em("enviar"), [`${f("F001")}-R00.pdf`]);
+  await coordenador.setViewportSize({ width: 1440, height: 900 });
+  await coordenador.goto(em("aprovacoes"));
+  await abrirItem(coordenador, f("F001"));
+  await botao(mesa(coordenador, "Planta F001, R00"), "Aprovar").click();
+  await conferirPedidos(coordenador, 0);
+  // Uma arquivada, para o histórico oferecer retomá-la.
+  await mandar(projetista, em("enviar"), [arquivo(`${f("F002")}-R00.pdf`)]);
+  await enviarEPedir(projetista, em("enviar"), [`${f("F001")}-R01.pdf`]);
+  await enviarEPedir(projetista, em("enviar"), [`${f("F002")}-R01.pdf`]);
+  return { ...projeto, f };
+}
+
+const UMA_LINHA = 26;
+const altura = async (alvo: Locator) => (await alvo.boundingBox())!.height;
+const sobraNaTabela = (page: Page) =>
+  lista(page).locator("..").evaluate(({ scrollWidth, clientWidth }) => scrollWidth - clientWidth);
+
+test("com pedido pendente, a tabela de Documentos cabe com o inspetor aberto, o selo tem uma linha só, e o relógio fica junto do que diz", async ({ browser }) => {
+  test.slow();
+  const { projetista: page, em, f } = await projetoComPendentes(browser);
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.goto(em("documentos"));
+  await linhaDoDocumento(page, f("F002")).getByRole("link").click();
+  const painel = page.getByRole("complementary", { name: "Planta F002" });
+  await expect(painel.getByRole("tab", { name: "Detalhes" })).toBeVisible();
+  const doProprio = linhaDoDocumento(page, f("F002")).locator("span[dir=rtl]");
+  expect(await doProprio.evaluate(({ scrollWidth, clientWidth }) => scrollWidth - clientWidth)).toBe(0);
+  // O tamanho dos códigos muda com a nomenclatura do projeto.
+  await lista(page).locator("bdi[dir=ltr]").evaluateAll((codigos) => {
+    for (const [indice, codigo] of codigos.entries()) codigo.textContent = `RESIDENCIAL-ARQ-EX-PL-F00${indice + 1}`;
+  });
+  for (const largura of [1024, 1100, 1280, 1440, 1920]) {
+    await page.setViewportSize({ width: largura, height: 768 });
+    expect(await sobraNaTabela(page), `${largura} px`).toBe(0);
+    const esperas = page.getByText("esperando decisão", { exact: true }).filter({ visible: true });
+    expect(await esperas.count(), `${largura} px`).toBeGreaterThanOrEqual(3);
+    for (const espera of await esperas.all()) {
+      expect(await altura(espera), `${largura} px`).toBeLessThanOrEqual(UMA_LINHA);
+      expect(await altura(espera.locator("xpath=preceding-sibling::span")), `${largura} px`).toBeLessThanOrEqual(UMA_LINHA);
+      await expect(espera.locator("svg"), `${largura} px`).toHaveCount(1);
+    }
+  }
+});
+
+test("em 360 px, as ações do inspetor rolam com o conteúdo e não tomam a tela", async ({ browser }) => {
+  test.slow();
+  const { projetista: page, em, f } = await projetoComPendentes(browser);
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.goto(em("documentos"));
+  await linhaDoDocumento(page, f("F002")).getByRole("link").click();
+  const painel = page.getByRole("dialog", { name: "Planta F002" });
+  const abrir = painel.getByRole("link", { name: "Abrir", exact: true });
+  await expect(abrir).toBeInViewport({ ratio: 1 });
+  const arquivos = painel.getByRole("heading", { name: "Arquivos" });
+  await arquivos.scrollIntoViewIfNeeded();
+  await painel.getByText("Esperando decisão", { exact: true }).hover();
+  await page.mouse.wheel(0, 2_000);
+  await expect(painel.getByRole("button", { name: "Copiar código" })).not.toBeInViewport();
+  await expect(arquivos).toBeInViewport({ ratio: 1 });
+  await expect(painel.getByRole("button", { name: "Fechar" })).toBeInViewport({ ratio: 1 });
+  expect(await sobraNaLargura(page)).toBe(0);
+});
+
+test("na página do documento, o motivo de um bloqueio não tira o seletor de revisão da linha dos botões", async ({ browser }) => {
+  test.slow();
+  const { projetista: page, em, f } = await projetoComPendentes(browser);
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto(em("documentos"));
+  await linhaDoDocumento(page, f("F002")).getByRole("link").click();
+  await page.getByRole("complementary", { name: "Planta F002" }).getByRole("link", { name: "Abrir", exact: true }).click();
+  const seletor = page.getByRole("button", { name: /^Revisão R01/ });
+  await expect(page.getByText(/espera a decisão da coordenação/).first()).toBeVisible();
+  expect(await seletor.boundingBox()).toMatchObject({ y: (await botao(page, "Cancelar pedido").boundingBox())!.y });
+
+  // Nem começa sob um botão ativo: fica abaixo do que ele explica.
+  await expect(botao(page, "Enviar arquivo")).toHaveAccessibleDescription(/^A R01 espera a decisão da coordenação/);
+  for (const largura of [360, 1024, 1440, 1920]) {
+    await page.setViewportSize({ width: largura, height: 900 });
+    // Os dois no mesmo instante: os botões mudam de altura aos poucos, e o motivo desce com eles.
+    const { aoLado, abaixo } = await botao(page, "Enviar arquivo").evaluate((bloqueado) => {
+      const doBotao = bloqueado.getBoundingClientRect();
+      const doMotivo = document.getElementById(bloqueado.getAttribute("aria-describedby")!)!.getBoundingClientRect();
+      return { aoLado: Math.abs(doMotivo.left - doBotao.left), abaixo: doMotivo.top - doBotao.bottom };
+    });
+    expect(aoLado, `${largura} px`).toBeLessThanOrEqual(1);
+    expect(abaixo, `${largura} px`).toBeGreaterThanOrEqual(0);
+  }
+});
+
+test("em Enviar, o nome do arquivo fica em uma linha, e a mensagem da situação usa a largura que sobra", async ({ browser }) => {
+  const { projetista: page, codigo, em } = await projetoComProjetista(browser);
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.goto(em("enviar"));
+  await page.route(PENDENTES, (rota) => rota.abort());
+  const nome = `${codigo}-ARQ-EX-PL-F001-R00.pdf`;
+  await escolher(page, arquivo(nome));
+  await enviarProntos(page).click();
+  const mensagem = situacao(page, 1).getByText(/^O envio foi interrompido/);
+  await expect(mensagem).toBeVisible();
+  for (const largura of [768, 1024, 1280, 1440, 1920]) {
+    await page.setViewportSize({ width: largura, height: 768 });
+    const doArquivo = (await tabela(page).getByText(nome, { exact: true }).boundingBox())!;
+    expect(doArquivo.height, `${largura} px`).toBeLessThanOrEqual(UMA_LINHA);
+    const obra = (await tabela(page).getByRole("columnheader", { name: "Obra" }).boundingBox())!;
+    expect(doArquivo.x + doArquivo.width, `${largura} px`).toBeLessThanOrEqual(obra.x);
+    if (largura >= 1024) {
+      expect(await tabela(page).locator("..").evaluate(({ scrollWidth, clientWidth }) => scrollWidth - clientWidth), `${largura} px`).toBe(0);
+    }
+    if (largura >= 1280) expect(await altura(mensagem), `${largura} px`).toBeLessThanOrEqual(2 * 20 + 1);
+  }
 });

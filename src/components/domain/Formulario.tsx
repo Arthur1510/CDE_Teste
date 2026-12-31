@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
+import { Textarea } from "@/components/ui/textarea";
 import type { ResultadoDaAction } from "@/core/domain/erros";
 import { Cartao } from "./Cartao";
 
@@ -34,6 +35,7 @@ export function Formulario<T>({
   destrutivo,
   secundario,
   acaoSempreVisivel,
+  aoDesistir,
   children,
 }: {
   enviar: (valores: Valores) => Promise<ResultadoDaAction<T>>;
@@ -44,6 +46,8 @@ export function Formulario<T>({
   secundario?: boolean;
   /** Em formulários longos, dentro de `ColunaCentral`: o botão acompanha a rolagem. */
   acaoSempreVisivel?: boolean;
+  /** Acrescenta "Voltar" ao lado do botão de enviar. */
+  aoDesistir?: () => void;
   children?: ReactNode;
 }) {
   const formulario = useRef<HTMLFormElement>(null);
@@ -100,7 +104,7 @@ export function Formulario<T>({
       )}
       <ContextoDoErro value={erro}>{children}</ContextoDoErro>
       {/* 4 px para cada lado: a sombra dos cartões que passam por baixo também fica encoberta. */}
-      <div className={cn("grid", acaoSempreVisivel && "md:sticky md:-bottom-6 md:z-10 md:-mx-1 md:border-t md:px-1 md:bg-background md:py-3")}>
+      <div className={cn(aoDesistir ? "flex flex-wrap gap-2 *:first:max-md:w-auto *:first:max-md:grow" : "grid", acaoSempreVisivel && "md:sticky md:-bottom-6 md:z-10 md:-mx-1 md:border-t md:px-1 md:bg-background md:py-3")}>
         <Button
           type="submit"
           variant={destrutivo ? "destructive" : secundario ? "outline" : "default"}
@@ -110,6 +114,11 @@ export function Formulario<T>({
         >
           {rotulo}
         </Button>
+        {aoDesistir && (
+          <Button variant="outline" onClick={aoDesistir} className="h-11 md:h-10">
+            Voltar
+          </Button>
+        )}
       </div>
     </form>
   );
@@ -170,6 +179,23 @@ export function Campo({
         {rotulo}
       </Label>
       <Input name={nome} className={cn("h-11 read-only:bg-background md:h-10", className)} {...atributos} {...entrada} />
+      {textos}
+    </div>
+  );
+}
+
+/** Várias linhas. Enter quebra a linha, e não envia. */
+export function CampoDeTexto({
+  nome,
+  rotulo,
+  ajuda,
+  ...entrada
+}: PropriedadesDoCampo & Omit<React.ComponentProps<typeof Textarea>, "id" | "name">) {
+  const { atributos, textos } = useAjudaDoCampo(nome, ajuda);
+  return (
+    <div className="grid gap-1.5">
+      <Label htmlFor={atributos.id}>{rotulo}</Label>
+      <Textarea name={nome} {...atributos} {...entrada} />
       {textos}
     </div>
   );

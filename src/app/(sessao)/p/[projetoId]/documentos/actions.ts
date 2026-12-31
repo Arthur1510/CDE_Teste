@@ -5,6 +5,7 @@ import * as acesso from "@/core/use-cases/acesso-a-pasta";
 import * as entrega from "@/core/use-cases/emitir-download";
 import * as lugar from "@/core/use-cases/mover-documento";
 import * as subpastas from "@/core/use-cases/organizar-subpastas";
+import * as pedidos from "@/core/use-cases/pedir-aprovacao";
 import * as revisoes from "@/core/use-cases/retomar-revisao";
 import { actionAutenticada } from "../../../../_servidor/criar-action";
 
@@ -45,6 +46,22 @@ export const moverDocumento = actionAutenticada(
 export const retomarRevisao = actionAutenticada(
   z.object({ projetoId: id, documentoId: id, revisaoId: id, motivo: z.string().max(1_000).optional() }),
   (dados, sessao) => revisoes.retomarRevisao(sessao, dados),
+);
+
+/** `versao`: a que a pessoa tinha à vista. */
+export const pedirAprovacao = actionAutenticada(
+  z.object({
+    projetoId: id,
+    documentoId: id,
+    numero: z.number().int().min(0),
+    versao: z.number().int().min(1),
+    oQueMudou: z.string().max(5_000).optional(),
+  }),
+  (dados, sessao) => pedidos.pedirAprovacao(sessao, dados),
+);
+
+export const cancelarPedido = actionAutenticada(z.object({ projetoId: id, submissaoId: id }), (dados, sessao) =>
+  pedidos.cancelarPedido(sessao, dados),
 );
 
 export const liberarAcesso = actionAutenticada(

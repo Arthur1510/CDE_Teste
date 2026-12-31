@@ -39,7 +39,7 @@ export default async function PaginaDeProjetos() {
   const { nome, email } = await carregarPagina(CAMINHO, consultarPerfil);
   return (
     <MolduraDaConta nome={nome}>
-      <DataTableComFalha>
+      <DataTableComFalha titulo={titulo}>
         <Suspense
           fallback={
             <ListaComPainel titulo={titulo} emCartoes>

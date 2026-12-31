@@ -73,6 +73,9 @@ function documentosEm(
         titulo: `Planta ${indice % 3} ${estado}`,
         criadaEm: AGORA,
         compartilhadaEm: estado === "WIP" ? null : AGORA,
+        publicadaEm: estado === "PUBLICADO" ? AGORA : null,
+        publicadaPor: null,
+        ressalvas: null,
       })),
     };
   });
@@ -107,6 +110,7 @@ const gravarMassa = async (): Promise<void> => {
         titulo: r.titulo,
         criada_em: r.criadaEm,
         compartilhada_em: r.compartilhadaEm,
+        publicada_em: r.publicadaEm,
       })),
     ),
   );

@@ -1,5 +1,5 @@
-import { problemaDaAnotacao, retomarRevisao as trocar } from "@/core/domain/documento";
-import { invalido, naoEncontrado } from "@/core/domain/erros";
+import { motivoDoCongelamento, problemaDaAnotacao, retomarRevisao as trocar } from "@/core/domain/documento";
+import { conflito, invalido, naoEncontrado } from "@/core/domain/erros";
 import { revisaoRetomada } from "@/core/domain/eventos";
 import { lerDescricao } from "@/core/domain/padrao-nomenclatura";
 import { exigirRetomarRevisao } from "@/core/domain/policies";
@@ -24,8 +24,13 @@ export const retomarRevisao = (
     const problema = problemaDaAnotacao(motivo);
     if (problema) throw invalido(problema, "motivo");
 
-    const revisoes = (await documentos.semEscopo.revisoes(documento.id)).map(({ revisao }) => revisao);
+    const lidas = await documentos.semEscopo.revisoes(documento.id);
+    const revisoes = lidas.map(({ revisao }) => revisao);
     const troca = trocar(revisoes.find(({ id }) => id === dados.revisaoId)!, revisoes);
+    // Depois da troca: cancelar o pedido não ajudaria se a revisão não pudesse voltar de qualquer modo.
+    const comPedidos = lidas.map(({ revisao: { numero }, submissoes }) => ({ numero, submissoes }));
+    const congelamento = motivoDoCongelamento(comPedidos, "RETOMAR");
+    if (congelamento) throw conflito(congelamento);
     // Antes da retomada: o banco só aceita uma em WIP por documento.
     if (troca.arquivada) await documentos.salvarRevisao(documento, troca.arquivada);
     await documentos.salvarRevisao(documento, troca.retomada);

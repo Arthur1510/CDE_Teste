@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { Disciplina } from "./disciplina";
-import type { Arquivo, Documento, Revisao } from "./documento";
+import type { Arquivo, Documento, EstadoDaRevisao, Revisao, RevisaoPublicada } from "./documento";
 import {
   acessoLiberado,
   acessoRemovido,
+  aprovacaoPedida,
   arquivoBaixado,
   arquivoEnviado,
   documentoMovido,
@@ -12,10 +13,15 @@ import {
   pastaExcluida,
   pastaMovida,
   pastaRenomeada,
+  pedidoCancelado,
+  pedidoDevolvido,
   pranchaAberta,
   revisaoArquivada,
+  revisaoCompartilhada,
+  revisaoPublicada,
   revisaoRetomada,
   type EventoDeDocumento,
+  type EventoDeFluxo,
   type EventoDeRevisao,
 } from "./eventos";
 import type { LiberacaoPasta } from "./liberacao-pasta";
@@ -28,20 +34,33 @@ import {
   allowedActionsDaPasta,
   allowedActionsDaRevisao,
   allowedActionsDoDocumento,
+  allowedActionsDaFila,
+  allowedActionsDoFluxo,
   allowedActionsDoNivelGeral,
   allowedActionsDosDocumentos,
   disciplinasQueEnvia,
+  exigirDecidir,
   exigirEnviar,
   exigirLiberarAcesso,
   exigirOrganizarPasta,
+  exigirPedirAprovacao,
+  exigirPublicar,
   exigirRetomarRevisao,
+  exigirVerAprovacoes,
+  exigirVerAuditoria,
+  podeDecidir,
   podeEnviar,
   podeLiberarAcesso,
   podeOrganizarPasta,
+  podePedirAprovacao,
+  podePublicar,
   podeRetomarRevisao,
+  podeVerAprovacoes,
+  podeVerAuditoria,
   type AcessoAoProjeto,
   type EstadoDaAcao,
 } from "./policies";
+import type { SituacaoDoPedido, Submissao } from "./submissao";
 
 const AGORA = new Date("2027-01-10T12:00:00Z");
 const disciplina = (id: string, equipeId: string | null, projetoId = "p1"): Disciplina => ({
@@ -179,6 +198,93 @@ describe("retomar uma revisão (F02B, C08)", () => {
   });
 });
 
+/** `pedir`: na disciplina da própria equipe, de outra e sem equipe. */
+const DO_FLUXO: readonly {
+  quem: string;
+  papel: Papel | null;
+  pedir: readonly Resultado[];
+  decidir: Resultado;
+  auditoria: Resultado;
+}[] = [
+  { quem: "COORDENADOR", papel: "COORDENADOR", pedir: ["NEGADO", "NEGADO", "NEGADO"], decidir: "OK", auditoria: "OK" },
+  { quem: "PROJETISTA", papel: "PROJETISTA", pedir: ["OK", "NEGADO", "NEGADO"], decidir: "NEGADO", auditoria: "NAO_ENCONTRADO" },
+  { quem: "OBRA", papel: "OBRA", pedir: ["NEGADO", "NEGADO", "NEGADO"], decidir: "NEGADO", auditoria: "NAO_ENCONTRADO" },
+  { quem: "LEITOR", papel: "LEITOR", pedir: ["NEGADO", "NEGADO", "NEGADO"], decidir: "NEGADO", auditoria: "NAO_ENCONTRADO" },
+  { quem: "não membro", papel: null, pedir: ["NAO_ENCONTRADO", "NAO_ENCONTRADO", "NAO_ENCONTRADO"], decidir: "NAO_ENCONTRADO", auditoria: "NAO_ENCONTRADO" },
+];
+
+describe.each(DO_FLUXO.flatMap((linha) => [false, true].map((admin) => ({ ...linha, admin }))))(
+  "pedir, decidir, publicar e ver a auditoria (F03, C09): $quem, administrador: $admin",
+  ({ papel, admin, pedir, decidir, auditoria }) => {
+    const acesso = acessoDe(papel, admin);
+    const alvos = [PROPRIA, ALHEIA, SEM_EQUIPE];
+
+    it("as exigências e as perguntas concordam com a tabela", () => {
+      expect(alvos.map((alvo) => codigoDe(() => exigirPedirAprovacao(acesso, alvo)))).toEqual(pedir);
+      expect(alvos.map((alvo) => podePedirAprovacao(acesso, alvo))).toEqual(pedir.map((resultado) => resultado === "OK"));
+      expect([exigirDecidir, exigirPublicar].map((exigir) => codigoDe(() => exigir(acesso)))).toEqual([decidir, decidir]);
+      expect([podeDecidir(acesso), podePublicar(acesso)]).toEqual([decidir === "OK", decidir === "OK"]);
+      expect(codigoDe(() => exigirVerAuditoria(acesso))).toBe(auditoria);
+      expect(podeVerAuditoria(acesso)).toBe(auditoria === "OK");
+      // As duas telas são da mesma gente, e para os demais não existem.
+      expect(codigoDe(() => exigirVerAprovacoes(acesso))).toBe(auditoria);
+      expect(podeVerAprovacoes(acesso)).toBe(auditoria === "OK");
+      const emLote = estado(decidir === "OK");
+      expect(allowedActionsDaFila(acesso)).toEqual({ aprovar: emLote, devolver: emLote, publicar: emLote });
+    });
+
+    it("cada ação só chega à tela no momento em que o servidor a aceitaria", () => {
+      const MOMENTOS: readonly [EstadoDaRevisao, SituacaoDoPedido | null, readonly string[]][] = [
+        ["WIP", "SEM_PEDIDO", ["pedirAprovacao"]],
+        ["WIP", "DEVOLVIDO", ["pedirAprovacao"]],
+        ["WIP", "PENDENTE", ["cancelarPedido", "aprovar", "devolver"]],
+        ["COMPARTILHADO", null, ["publicar"]],
+        ["PUBLICADO", null, []],
+        ["ARQUIVADO", null, []],
+      ];
+      alvos.forEach((alvo, indice) => {
+        const pede = pedir[indice] === "OK";
+        const decide = decidir === "OK";
+        for (const [estadoAtual, pedido, noMomento] of MOMENTOS) {
+          const oferece = (nome: string, pode: boolean) => estado(pode && noMomento.includes(nome));
+          expect(allowedActionsDoFluxo(acesso, alvo, { estado: estadoAtual, pedido }), `${estadoAtual} ${pedido}`).toEqual({
+            pedirAprovacao: oferece("pedirAprovacao", pede),
+            cancelarPedido: oferece("cancelarPedido", pede),
+            aprovar: oferece("aprovar", decide),
+            devolver: oferece("devolver", decide),
+            publicar: oferece("publicar", decide),
+          });
+        }
+      });
+    });
+  },
+);
+
+describe("limites do fluxo (F03)", () => {
+  it("vínculo encerrado e disciplina de outro projeto não permitem nada (C09)", () => {
+    for (const admin of [false, true]) {
+      const [projetista, coordenador] = [acessoDe("PROJETISTA", admin, AGORA), acessoDe("COORDENADOR", admin, AGORA)];
+      expect(podePedirAprovacao(projetista, PROPRIA)).toBe(false);
+      expect(podeDecidir(coordenador) || podePublicar(coordenador) || podeVerAuditoria(coordenador)).toBe(false);
+    }
+    expect(podePedirAprovacao(acessoDe("PROJETISTA"), DE_OUTRO_PROJETO)).toBe(false);
+  });
+
+  it("com pedido pendente, enviar e retomar aparecem bloqueados com o motivo, só para a equipe", () => {
+    const motivo = "A R01 espera a decisão da coordenação.";
+    const congelada = { permitida: true, motivoDoBloqueio: motivo };
+    const projetista = acessoDe("PROJETISTA");
+    expect(allowedActionsDoDocumento(projetista, PROPRIA, motivo)).toEqual({ enviarRevisao: congelada, mover: SIM });
+    expect(allowedActionsDaRevisao(projetista, PROPRIA, null, motivo)).toEqual({ retomar: congelada });
+    expect(allowedActionsDaRevisao(projetista, PROPRIA, "A R02 já foi compartilhada", motivo)).toEqual({ retomar: NAO });
+    const demais = [[projetista, ALHEIA], [acessoDe("COORDENADOR"), PROPRIA], [acessoDe("LEITOR"), PROPRIA]] as const;
+    for (const [acesso, alvo] of demais) {
+      expect(allowedActionsDoDocumento(acesso, alvo, motivo).enviarRevisao).toEqual(NAO);
+      expect(allowedActionsDaRevisao(acesso, alvo, null, motivo)).toEqual({ retomar: NAO });
+    }
+  });
+});
+
 describe("limites do vínculo e bloqueios do momento (C18)", () => {
   it("a conferência do lote recebe só as disciplinas da equipe, deste projeto", () => {
     const todas = [PROPRIA, ALHEIA, SEM_EQUIPE, DE_OUTRO_PROJETO];
@@ -238,6 +344,9 @@ describe("eventos de documento", () => {
     titulo: "Planta F001",
     criadaEm: AGORA,
     compartilhadaEm: null,
+    publicadaEm: null,
+    publicadaPor: null,
+    ressalvas: null,
   };
   const arquivo: Arquivo = {
     id: "arq",
@@ -298,6 +407,56 @@ describe("eventos de documento", () => {
       depois: { ...r01, arquivada: r02, motivo: "Cliente preferiu" },
     });
     expect(retomada({ retomada: revisao, arquivada: null, motivo: null }).depois).toMatchObject({ arquivada: null, motivo: null });
+  });
+
+  it("compartilhada ou publicada que deu lugar a outra: o evento diz de onde ela saiu (F03, C01 e C02)", () => {
+    const outra = { ...revisao, id: "rev2", numero: 2 };
+    for (const saiuDe of ["COMPARTILHADO", "PUBLICADO"] as const) {
+      const evento = revisaoArquivada(documento, { arquivada: revisao, nova: outra, saiuDe }, POR);
+      expect(evento).toMatchObject({ tipo: "REVISAO_ARQUIVADA", depois: { numero: 1, substituidaPor: { numero: 2 }, saiuDe } });
+    }
+    expect(revisaoArquivada(documento, { arquivada: revisao, nova: outra }, POR).depois).not.toHaveProperty("saiuDe");
+  });
+
+  it("aprovação pedida, pedido cancelado e devolvido, revisão compartilhada e publicada (F03)", () => {
+    const submissao: Submissao = {
+      id: "sub",
+      projetoId: "p1",
+      revisaoId: "rev",
+      versao: 2,
+      situacao: "PENDENTE",
+      oQueMudou: "Cota da escada",
+      pedidaPor: "ana",
+      pedidaEm: AGORA,
+      decididaPor: null,
+      decididaEm: null,
+      motivo: null,
+    };
+    const publicada: RevisaoPublicada = {
+      ...revisao,
+      estado: "PUBLICADO",
+      publicadaEm: AGORA,
+      publicadaPor: "ana",
+      ressalvas: "Conferir o shaft",
+    };
+    const daRevisao = { revisaoId: "rev", codigo: "RIA-EST-EX-PL-F001", numero: 1 };
+    const doPedido = { ...daRevisao, submissaoId: "sub", versao: 2 };
+    const comum = { ...COMUM, alvo, antes: null };
+    const pedido = { revisao, submissao };
+    const devolvido = { revisao, submissao: { ...submissao, situacao: "DEVOLVIDA", motivo: "Falta a cota" } } as const;
+    expect([
+      aprovacaoPedida(documento, pedido, POR),
+      pedidoCancelado(documento, pedido, POR),
+      pedidoDevolvido(documento, { ...devolvido, conteudoProprio: false }, POR),
+      revisaoCompartilhada(documento, { ...pedido, conteudoProprio: true }, POR),
+      revisaoPublicada(documento, { publicada, conteudoProprio: true }, POR),
+    ]).toEqual([
+      { ...comum, tipo: "APROVACAO_PEDIDA", depois: { ...doPedido, oQueMudou: "Cota da escada" } },
+      { ...comum, tipo: "PEDIDO_CANCELADO", depois: doPedido },
+      { ...comum, tipo: "PEDIDO_DEVOLVIDO", depois: { ...doPedido, motivo: "Falta a cota", conteudoProprio: false } },
+      { ...comum, tipo: "REVISAO_COMPARTILHADA", depois: { ...doPedido, conteudoProprio: true } },
+      { ...comum, tipo: "REVISAO_PUBLICADA", depois: { ...daRevisao, ressalvas: "Conferir o shaft", conteudoProprio: true } },
+    ]);
   });
 
   it("documento movido", () => {
@@ -377,6 +536,14 @@ describe("eventos de documento", () => {
     expect(Object.keys(TIPOS)).toHaveLength(11);
     const DA_F02B: Record<EventoDeRevisao["tipo"], true> = { REVISAO_ARQUIVADA: true, REVISAO_RETOMADA: true };
     expect(Object.keys(DA_F02B)).toHaveLength(2);
+    const DA_F03: Record<EventoDeFluxo["tipo"], true> = {
+      APROVACAO_PEDIDA: true,
+      PEDIDO_CANCELADO: true,
+      PEDIDO_DEVOLVIDO: true,
+      REVISAO_COMPARTILHADA: true,
+      REVISAO_PUBLICADA: true,
+    };
+    expect(Object.keys(DA_F03)).toHaveLength(5);
   });
 });
 

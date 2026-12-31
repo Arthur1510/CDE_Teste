@@ -33,4 +33,5 @@
 ## 4. Workflow Obrigatório
 - Nunca implemente uma feature sem `spec.md`, `plan.md` e `contract.md` aprovados.
 - Trabalhe em sessões curtas focadas em uma etapa do `plan.md`.
+- **Produção só com autorização do Arthur:** migração na nuvem, merge na `main` (que publica o site) e publicação. `npm run db:migrar` com o `.env.local` atua no banco de produção; agentes usam só o banco local ou de teste e repassam esta regra aos subagentes.
 - Ao encerrar qualquer alteração, garanta que `typecheck`, `lint` e os testes afetados estejam verdes.

@@ -2,6 +2,7 @@ import type { Convite, HashDoToken } from "@/core/domain/convite";
 import type { Disciplina } from "@/core/domain/disciplina";
 import type { Equipe } from "@/core/domain/equipe";
 import type { EstruturaPastas } from "@/core/domain/estrutura-pastas";
+import type { LiberacaoPasta } from "@/core/domain/liberacao-pasta";
 import type { Membro } from "@/core/domain/membro";
 import type { PadraoNomenclatura } from "@/core/domain/padrao-nomenclatura";
 import type { Projeto } from "@/core/domain/projeto";
@@ -24,20 +25,25 @@ export interface MembroComPessoa {
  *   `nome` (equipe) ou `email` (membro ativo e convite pendente).
  * - `id` malformado, vindo de uma URL, é tratado como inexistente.
  * - Métodos `bloquear*` usam `SELECT ... FOR UPDATE` e devolvem a linha como está depois da espera.
- * - Trave sempre o projeto antes dos seus convites. Gravar um membro ou um evento também espera pelo
+ * - Trave sempre o projeto antes dos seus convites e envios. Gravar um membro ou um evento também espera pelo
  *   projeto travado, e a ordem inversa causaria deadlock.
  */
 export interface IProjetoRepository {
   porId(projetoId: string): Promise<Projeto | null>;
   /** Use antes de alterar disciplinas, padrão, estrutura, equipes, membros ou convites do projeto e antes de contar coordenadores. */
   bloquear(projetoId: string): Promise<Projeto | null>;
+  /**
+   * `SELECT ... FOR SHARE`, para enviar arquivos: os envios correm juntos, mas esperam `bloquear`, e ele espera por eles.
+   * Na mesma transação, não chame `bloquear` depois: dois envios assim se travariam.
+   */
+  bloquearParaEnvio(projetoId: string): Promise<Projeto | null>;
   /** `VINCULADOS`: só onde a pessoa é membro ativo. `TODOS`: também os demais, com `membro` nulo. */
   listar(usuarioId: string, alcance: "VINCULADOS" | "TODOS"): Promise<ProjetoComVinculo[]>;
   salvar(projeto: Projeto): Promise<void>;
 
   disciplinas(projetoId: string): Promise<Disciplina[]>;
   salvarDisciplinas(disciplinas: readonly Disciplina[]): Promise<void>;
-  /** As fases dela saem junto. */
+  /** As fases, subpastas e liberações dela saem junto. Com documentos, é `CONFLITO`. */
   excluirDisciplina(disciplina: Disciplina): Promise<void>;
 
   /** A versão atual. Todo projeto tem um padrão e uma estrutura desde que nasce. */
@@ -61,6 +67,11 @@ export interface IProjetoRepository {
   membroAtivo(projetoId: string, usuarioId: string): Promise<Membro | null>;
   membrosAtivos(projetoId: string): Promise<MembroComPessoa[]>;
   salvarMembro(membro: Membro): Promise<void>;
+
+  /** Sem as encerradas. Inclui as vencidas, que ainda podem ser removidas. */
+  liberacoes(projetoId: string): Promise<LiberacaoPasta[]>;
+  /** Depois de gravada, só o encerramento muda. */
+  salvarLiberacao(liberacao: LiberacaoPasta): Promise<void>;
 
   /** Inclui os vencidos, que continuam gravados como pendentes. */
   convitesPendentes(projetoId: string): Promise<Convite[]>;

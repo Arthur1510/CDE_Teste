@@ -29,6 +29,34 @@
       "when": 1798476849946,
       "tag": "0003_f01_trigger_e_projetos_existentes",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798572242613,
+      "tag": "0004_f02_documentos",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798572245251,
+      "tag": "0005_f02_trigger_de_arquivo",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798580710921,
+      "tag": "0006_f02_consulta",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798594136350,
+      "tag": "0007_f02_word_e_excel",
+      "breakpoints": true
     }
   ]
 }

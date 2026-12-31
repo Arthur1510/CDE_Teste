@@ -24,7 +24,7 @@ const AGORA = new Date("2027-01-10T12:00:00Z");
 const DEPOIS = new Date("2027-01-12T12:00:00Z");
 const POR = { usuarioId: "rafael", agora: AGORA };
 const COMUM = { projetoId: "p1", ator: { tipo: "USUARIO", usuarioId: "rafael" }, ocorridoEm: AGORA };
-const PROJETO = { id: "p1", codigo: "RIA", nome: "Ipê", criadoEm: AGORA };
+const PROJETO = { id: "p1", codigo: "RIA", nome: "Ipê", criadoEm: AGORA, formatosAceitos: ["PDF"] as const };
 const EQUIPE: Equipe = { id: "eq", projetoId: "p1", nome: "Estrutura" };
 
 const disciplinas = (codigosDaEquipe: string[]): Disciplina[] =>

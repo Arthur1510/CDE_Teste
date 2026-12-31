@@ -1,6 +1,7 @@
 import type { Disciplina } from "./disciplina";
 import { conflito, invalido } from "./erros";
 import { descreverFase, FASES, type Fase } from "./fase";
+import { separarExtensao } from "./formato";
 import { falhaDoTexto, formaComparavel, lerNome, limparNome, TAMANHO_MAXIMO_DO_NOME } from "./nome";
 
 /** As regras do CDE dependem destes: podem mudar de ordem, mas não sair do padrão. */
@@ -310,15 +311,109 @@ const conteudo = ({ campos, separador, fases, tipos, folha }: DefinicaoDoPadrao)
 export const mesmaDefinicao = (uma: DefinicaoDoPadrao, outra: DefinicaoDoPadrao): boolean =>
   conteudo(uma) === conteudo(outra);
 
+interface TravaDeCodigo {
+  readonly codigo: string;
+  readonly motivo: string;
+}
+
+/** O que os documentos já enviados impedem, com o motivo que a tela mostra junto de cada controle. */
+export interface TravasDoPadrao {
+  /** Incluir ou tirar o Tipo ou um campo extra. */
+  readonly campos: string | null;
+  readonly folha: string | null;
+  /** Não podem sair da lista. */
+  readonly tipos: readonly TravaDeCodigo[];
+  /** Não podem sair da lista do campo extra com esse `id`. */
+  readonly extras: readonly (TravaDeCodigo & { readonly id: string })[];
+  /** Não podem ser dados a essa fase. */
+  readonly fases: readonly (TravaDeCodigo & { readonly fase: Fase })[];
+}
+
+const SEM_TRAVAS: TravasDoPadrao = { campos: null, folha: null, tipos: [], extras: [], fases: [] };
+
+/** O código que uma fase já usa fica de fora, ainda que tenha sido de outra: uma troca antiga não pode travar o resto. */
+function travasDasFases(atual: DefinicaoDoPadrao, historico: readonly DefinicaoDoPadrao[]): TravasDoPadrao["fases"] {
+  return FASES.flatMap((fase) => {
+    const donas = new Map(
+      historico.flatMap(({ fases }) =>
+        FASES.filter((outra) => outra !== fase && fases[outra] !== atual.fases[fase]).map(
+          (outra) => [fases[outra], outra] as const,
+        ),
+      ),
+    );
+    return [...donas].map(([codigo, dona]) => ({
+      fase,
+      codigo,
+      motivo: `O código ${codigo} já foi da fase ${descreverFase(dona).nome}: um arquivo antigo iria para a fase errada.`,
+    }));
+  });
+}
+
 /**
- * Nulo se nada mudou. `atual` precisa ter sido lido depois de `IProjetoRepository.bloquear`. `anteriores` são todas as
- * versões antes dela, em ordem: sem elas, um campo recriado perderia a ligação com as suas pranchas.
+ * `chavesEmUso`: a `chaveDaPrancha` de cada documento do projeto, com ou sem repetição. `anteriores` são todas as versões
+ * antes de `atual`: um código abandonado ainda está nos arquivos antigos.
+ */
+export function travasDoPadrao(
+  { definicao }: PadraoNomenclatura,
+  anteriores: readonly PadraoNomenclatura[],
+  chavesEmUso: readonly string[],
+): TravasDoPadrao {
+  if (chavesEmUso.length === 0) return SEM_TRAVAS;
+  const emUso = chavesEmUso.map(lerChaveDaPrancha);
+  const tipos = new Set(emUso.map(({ tipo }) => tipo));
+  return {
+    campos:
+      "O projeto já tem documentos enviados. Incluir ou tirar o Tipo ou um campo extra mudaria a identificação das pranchas.",
+    folha: "O projeto já tem documentos enviados, e o formato da folha faz parte da identificação das pranchas.",
+    tipos: definicao.tipos
+      .filter(({ codigo }) => tipos.has(codigo))
+      .map(({ codigo }) => ({ codigo, motivo: `O tipo ${codigo} está em documentos já enviados.` })),
+    extras: extrasDe(definicao).flatMap(({ id, nome, codigos }) => {
+      const usados = new Set(emUso.flatMap(({ extras }) => extras.filter((extra) => extra.id === id).map(({ codigo }) => codigo)));
+      return codigos
+        .filter((codigo) => usados.has(codigo))
+        .map((codigo) => ({ id, codigo, motivo: `O código ${codigo} de ${nome} está em documentos já enviados.` }));
+    }),
+    fases: travasDasFases(definicao, [...anteriores.map((padrao) => padrao.definicao), definicao]),
+  };
+}
+
+/** Os campos que entram na chave da prancha e podem sair do padrão. */
+const camposQueIdentificam = ({ campos }: DefinicaoDoPadrao): ReadonlySet<ChaveDoCampo> =>
+  new Set(campos.filter(({ tipo }) => tipo === CAMPO_DE_TIPO || tipo === "EXTRA").map(chaveDoCampo));
+
+function conferirTravas(atual: DefinicaoDoPadrao, proxima: DefinicaoDoPadrao, travas: TravasDoPadrao): void {
+  if (travas.campos && camposQueIdentificam(atual).symmetricDifference(camposQueIdentificam(proxima)).size > 0) {
+    throw conflito(travas.campos, "campos");
+  }
+  for (const parte of ["prefixo", "digitos"] as const) {
+    if (travas.folha && atual.folha[parte] !== proxima.folha[parte]) throw conflito(travas.folha, `folha.${parte}`);
+  }
+  for (const { codigo, motivo } of travas.tipos) {
+    if (!proxima.tipos.some((tipo) => tipo.codigo === codigo)) throw conflito(motivo, "tipos");
+  }
+  for (const { id, codigo, motivo } of travas.extras) {
+    const posicao = proxima.campos.findIndex(
+      (campo) => campo.tipo === "EXTRA" && campo.id === id && !campo.codigos.includes(codigo),
+    );
+    if (posicao !== -1) throw conflito(motivo, `campos.${posicao}.codigos`);
+  }
+  for (const { fase, codigo, motivo } of travas.fases) {
+    if (proxima.fases[fase] === codigo) throw conflito(motivo, `fases.${fase}`);
+  }
+}
+
+/**
+ * Nulo se nada mudou. `atual` e `chavesEmUso` precisam ter sido lidos depois de `IProjetoRepository.bloquear`.
+ * `anteriores` são todas as versões antes dela, em ordem: sem elas, um campo recriado perderia a ligação com as suas
+ * pranchas. `chavesEmUso`: como em `travasDoPadrao`.
  */
 export function proximaVersao(
   atual: PadraoNomenclatura,
   informada: DefinicaoInformada,
   versaoBase: number,
   anteriores: readonly PadraoNomenclatura[],
+  chavesEmUso: readonly string[] = [],
 ): PadraoNomenclatura | null {
   if (versaoBase !== atual.versao) {
     throw conflito("Outra pessoa mudou o padrão de nomes. Recarregue a página para ver a versão atual.");
@@ -328,6 +423,7 @@ export function proximaVersao(
     [...anteriores, atual].map((padrao) => padrao.definicao),
   );
   if (mesmaDefinicao(atual.definicao, definicao)) return null;
+  conferirTravas(atual.definicao, definicao, travasDoPadrao(atual, anteriores, chavesEmUso));
   return { projetoId: atual.projetoId, versao: atual.versao + 1, definicao };
 }
 
@@ -373,15 +469,14 @@ export interface ContextoDaLeitura {
 /** `toUpperCase` trocaria também letras de fora do ASCII: `ı` viraria `I`, e `ß`, `SS`. */
 const emMaiusculas = (texto: string) => texto.replace(/[a-z]/g, (letra) => letra.toUpperCase());
 
-/** Só letras e números, com ao menos uma letra: em `R00.2`, o final é parte do nome. */
-const semExtensao = (nome: string) => nome.trim().replace(/\.(?=[0-9]*[A-Za-z])[A-Za-z0-9]+$/, "");
-
 const enumerar = (itens: readonly string[]) =>
   itens.length < 2 ? itens.join("") : `${itens.slice(0, -1).join(", ")} ou ${itens.at(-1)}`;
 
 const numerar = (prefixo: string, digitos: number, numero: number) => prefixo + String(numero).padStart(digitos, "0");
 
 const DIGITOS_DA_REVISAO = 2;
+
+export const codigoDaRevisao = (numero: number): string => numerar("R", DIGITOS_DA_REVISAO, numero);
 
 type Conferencia = Pick<CampoLido, "significado" | "problema">;
 const valido = (significado: string | null = null): Conferencia => ({ significado, problema: null });
@@ -457,27 +552,55 @@ function conferirCampo(
 export const nomeDoCampo = (campo: CampoDoPadrao): string =>
   campo.tipo === "EXTRA" ? campo.nome : NOMES_DOS_CAMPOS[campo.tipo];
 
+export type ChaveDoCampo = Exclude<CampoDoPadrao, CampoExtra>["tipo"] | `EXTRA:${string}`;
+
+/** Única no padrão. Não muda com a posição nem quando um campo extra é renomeado. */
+export const chaveDoCampo = (campo: CampoDoPadrao): ChaveDoCampo =>
+  campo.tipo === "EXTRA" ? `EXTRA:${campo.id}` : campo.tipo;
+
+/** Campo ausente conta como em branco. */
+export type ValoresDosCampos = Readonly<Partial<Record<ChaveDoCampo, string>>>;
+
 export const faseDoCodigo = ({ fases }: DefinicaoDoPadrao, codigo: string): Fase | null =>
   FASES.find((fase) => fases[fase] === codigo) ?? null;
 
-function montarDocumento(definicao: DefinicaoDoPadrao, campos: readonly CampoLido[]): DocumentoLido | null {
-  const valorDe = (tipo: CampoSemConfiguracao) => campos.find((campo) => campo.tipo === tipo)?.valor ?? "";
-  const fase = faseDoCodigo(definicao, valorDe("FASE"));
-  if (!fase || campos.some(({ problema }) => problema)) return null;
+/** Um problema neles não impede reconhecer a prancha. */
+const NAO_IDENTIFICAM: readonly CampoDoPadrao["tipo"][] = ["OBRA", "REVISAO", CAMPO_DE_DESCRICAO, ...CAMPOS_DE_CODIGO_UNICO];
+
+export type IdentidadeNoNome = Pick<DocumentoLido, "disciplina" | "fase" | "tipo" | "folha" | "extras">;
+
+const valorDoCampo = (campos: readonly CampoLido[], tipo: CampoSemConfiguracao) =>
+  campos.find((campo) => campo.tipo === tipo)?.valor ?? "";
+
+/** `campos` na ordem do padrão. Nula se algum dos campos que identificam a prancha ou a fase tiver problema. */
+export function identificarPrancha(
+  definicao: DefinicaoDoPadrao,
+  campos: readonly CampoLido[],
+): IdentidadeNoNome | null {
+  const fase = faseDoCodigo(definicao, valorDoCampo(campos, "FASE"));
+  if (!fase || campos.some(({ tipo, problema }) => problema && !NAO_IDENTIFICAM.includes(tipo))) return null;
   return {
+    disciplina: valorDoCampo(campos, "DISCIPLINA"),
+    fase,
+    tipo: valorDoCampo(campos, CAMPO_DE_TIPO) || null,
+    folha: valorDoCampo(campos, "FOLHA"),
+    extras: definicao.campos.flatMap((campo, indice) =>
+      campo.tipo === "EXTRA" ? [{ id: campo.id, nome: campo.nome, codigo: campos[indice].valor }] : [],
+    ),
+  };
+}
+
+function montarDocumento(definicao: DefinicaoDoPadrao, campos: readonly CampoLido[]): DocumentoLido | null {
+  const identidade = identificarPrancha(definicao, campos);
+  if (!identidade || campos.some(({ problema }) => problema)) return null;
+  return {
+    ...identidade,
     codigo: campos
       .filter(({ tipo }) => tipo !== "REVISAO" && tipo !== CAMPO_DE_DESCRICAO)
       .map(({ valor }) => valor)
       .join(definicao.separador),
-    revisao: valorDe("REVISAO"),
-    disciplina: valorDe("DISCIPLINA"),
-    fase,
-    tipo: valorDe(CAMPO_DE_TIPO) || null,
-    folha: valorDe("FOLHA"),
-    extras: definicao.campos.flatMap((campo, indice) =>
-      campo.tipo === "EXTRA" ? [{ id: campo.id, nome: campo.nome, codigo: campos[indice].valor }] : [],
-    ),
-    descricao: valorDe(CAMPO_DE_DESCRICAO) || null,
+    revisao: valorDoCampo(campos, "REVISAO"),
+    descricao: valorDoCampo(campos, CAMPO_DE_DESCRICAO) || null,
   };
 }
 
@@ -489,10 +612,40 @@ function distribuir(partes: readonly string[], { campos, separador }: DefinicaoD
   return [...partes.slice(0, posicao), partes.slice(posicao, fim).join(separador), ...partes.slice(fim)];
 }
 
-/** Em NFC: o macOS envia os acentos decompostos, e a mesma descrição pareceria outra. */
-function lerDescricao(valor: string): string {
+/** Vazia se em branco. Em NFC: o macOS envia os acentos decompostos, e a mesma descrição pareceria outra. */
+export function lerDescricao(valor: string): string {
   const descricao = limparNome(valor).normalize("NFC");
   return falhaDoTexto(descricao) === "EM_BRANCO" ? "" : descricao;
+}
+
+const normalizar = ({ tipo }: CampoDoPadrao, valor: string) =>
+  tipo === CAMPO_DE_DESCRICAO ? lerDescricao(valor) : emMaiusculas(valor);
+
+/**
+ * Para os campos corrigidos na tela. Conferir o nome montado não bastaria: um separador digitado na folha passaria
+ * parte dela para o campo seguinte.
+ */
+export function conferirCampos(
+  valores: ValoresDosCampos,
+  contexto: ContextoDaLeitura,
+): Pick<LeituraDoNome, "campos" | "documento"> {
+  const campos = contexto.definicao.campos.map((campo) => {
+    const valor = normalizar(campo, valores[chaveDoCampo(campo)] ?? "");
+    return { tipo: campo.tipo, nome: nomeDoCampo(campo), valor, ...conferirCampo(campo, valor, contexto) };
+  });
+  return { campos, documento: montarDocumento(contexto.definicao, campos) };
+}
+
+/**
+ * O inverso de `lerNomeDeArquivo`, para valores sem problema. A extensão é obrigatória: sem ela, o fim de uma descrição
+ * como "Planta v1.A" seria lido como extensão.
+ */
+export function montarNome(definicao: DefinicaoDoPadrao, valores: ValoresDosCampos, extensao: string): string {
+  const partes = definicao.campos.flatMap((campo) => {
+    const valor = normalizar(campo, valores[chaveDoCampo(campo)] ?? "");
+    return campo.tipo === CAMPO_DE_DESCRICAO && valor === "" ? [] : [valor];
+  });
+  return `${partes.join(definicao.separador)}.${extensao}`;
 }
 
 /**
@@ -501,7 +654,7 @@ function lerDescricao(valor: string): string {
  */
 export function lerNomeDeArquivo(nome: string, contexto: ContextoDaLeitura): LeituraDoNome {
   const { definicao } = contexto;
-  const base = semExtensao(nome);
+  const { base } = separarExtensao(nome);
   const partes = base === "" ? [] : base.split(definicao.separador);
   const camposEsperados = definicao.campos.filter(({ tipo }) => tipo !== CAMPO_DE_DESCRICAO).length;
   const contagem = { camposEsperados, camposEncontrados: partes.length };
@@ -509,25 +662,30 @@ export function lerNomeDeArquivo(nome: string, contexto: ContextoDaLeitura): Lei
   const quantidadeAceita = temDescricao ? partes.length >= camposEsperados : partes.length === camposEsperados;
   if (!quantidadeAceita) return { ...contagem, campos: [], documento: null };
 
-  const valores = distribuir(partes, definicao);
-  const campos = definicao.campos.map((campo, indice) => {
-    const valor = campo.tipo === CAMPO_DE_DESCRICAO ? lerDescricao(valores[indice]) : emMaiusculas(valores[indice]);
-    return { tipo: campo.tipo, nome: nomeDoCampo(campo), valor, ...conferirCampo(campo, valor, contexto) };
-  });
-  return { ...contagem, campos, documento: montarDocumento(definicao, campos) };
+  const lidos = distribuir(partes, definicao);
+  const valores = Object.fromEntries(definicao.campos.map((campo, indice) => [chaveDoCampo(campo), lidos[indice]]));
+  return { ...contagem, ...conferirCampos(valores, contexto) };
 }
 
 /**
  * Igual para a mesma prancha em fases diferentes, qualquer que seja a ordem dos campos. Empresa e centro de custo ficam
  * de fora: não distinguem pranchas, e corrigir um deles desfaria a ligação entre as já enviadas.
  */
-export const chaveDaPrancha = ({ disciplina, tipo, folha, extras }: DocumentoLido): string =>
+export const chaveDaPrancha = ({ disciplina, tipo, folha, extras }: Omit<IdentidadeNoNome, "fase">): string =>
   JSON.stringify([
     disciplina,
     tipo,
     folha,
     extras.map(({ id, codigo }) => [id, codigo]).sort(([um], [outro]) => (um < outro ? -1 : 1)),
   ]);
+
+/** Precisa acompanhar o formato de `chaveDaPrancha`. */
+export function lerChaveDaPrancha(
+  chave: string,
+): Pick<IdentidadeNoNome, "disciplina" | "tipo" | "folha"> & { extras: { id: string; codigo: string }[] } {
+  const [disciplina, tipo, folha, extras] = JSON.parse(chave) as [string, string | null, string, [string, string][]];
+  return { disciplina, tipo, folha, extras: extras.map(([id, codigo]) => ({ id, codigo })) };
+}
 
 /** Um nome aceito pelo padrão, com o primeiro código de cada lista. */
 export function exemploPorCampo(
@@ -540,7 +698,7 @@ export function exemploPorCampo(
     FASE: fases.EXECUTIVO,
     TIPO: tipos[0]?.codigo ?? "",
     FOLHA: numerar(folha.prefixo, folha.digitos, 1),
-    REVISAO: numerar("R", DIGITOS_DA_REVISAO, 0),
+    REVISAO: codigoDaRevisao(0),
     DESCRICAO: "Planta baixa",
   };
   const valorDe = (campo: (typeof campos)[number]) => {

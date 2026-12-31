@@ -1,4 +1,5 @@
 import type { Disciplina } from "./disciplina";
+import type { Documento } from "./documento";
 import { conflito, invalido, naoEncontrado } from "./erros";
 import { descreverFase, FASES, lerFases, type Fase } from "./fase";
 
@@ -74,12 +75,62 @@ function lerGrade(
 
 const mesmasFases = (umas: readonly Fase[] = [], outras: readonly Fase[] = []) => umas.join() === outras.join();
 
-/** Nula se nada mudou. `atual` e `disciplinas` precisam ter sido lidas depois de `IProjetoRepository.bloquear`. */
+/** Um par em que há ao menos um documento. */
+export type FaseComDocumentos = Pick<Documento, "disciplinaId" | "fase">;
+
+export const motivoParaManterFase = (
+  { id, nome }: Pick<Disciplina, "id" | "nome">,
+  fase: Fase,
+  comDocumentos: readonly FaseComDocumentos[],
+): string | null =>
+  comDocumentos.some((par) => par.disciplinaId === id && par.fase === fase)
+    ? `A fase ${descreverFase(fase).nome} de ${nome} já tem documentos enviados e não pode ser desmarcada.`
+    : null;
+
+export interface TravaDasFases {
+  /** Um só para todas: a tela o mostra uma vez, junto da grade. */
+  readonly motivo: string;
+  /** Por `id` da disciplina, só as que têm alguma. */
+  readonly fasesPorDisciplina: Readonly<Record<string, readonly Fase[]>>;
+}
+
+/** As que não podem ser desmarcadas. Nula se não há nenhuma. */
+export function travaDasFases(comDocumentos: readonly FaseComDocumentos[]): TravaDasFases | null {
+  if (comDocumentos.length === 0) return null;
+  return {
+    motivo: "As fases com cadeado já têm documentos enviados e não podem ser desmarcadas.",
+    fasesPorDisciplina: Object.fromEntries(
+      comDocumentos.map(({ disciplinaId }) => [
+        disciplinaId,
+        FASES.filter((fase) => comDocumentos.some((par) => par.disciplinaId === disciplinaId && par.fase === fase)),
+      ]),
+    ),
+  };
+}
+
+function conferirFasesDesmarcadas(
+  fasesPorDisciplina: Readonly<Record<string, readonly Fase[]>>,
+  disciplinas: readonly Disciplina[],
+  comDocumentos: readonly FaseComDocumentos[],
+): void {
+  for (const disciplina of disciplinas) {
+    for (const fase of FASES.filter((opcao) => !fasesPorDisciplina[disciplina.id].includes(opcao))) {
+      const motivo = motivoParaManterFase(disciplina, fase, comDocumentos);
+      if (motivo) throw conflito(motivo, `fases.${disciplina.id}`);
+    }
+  }
+}
+
+/**
+ * Nula se nada mudou. `atual`, `disciplinas` e `comDocumentos` precisam ter sido lidas depois de
+ * `IProjetoRepository.bloquear`.
+ */
 export function proximaEstrutura(
   atual: EstruturaPastas,
   informada: EstruturaInformada,
   versaoBase: number,
   disciplinas: readonly Disciplina[],
+  comDocumentos: readonly FaseComDocumentos[] = [],
 ): EstruturaPastas | null {
   if (versaoBase !== atual.versao) {
     throw conflito("Outra pessoa mudou as pastas ou as disciplinas. Recarregue a página para ver a versão atual.");
@@ -89,6 +140,7 @@ export function proximaEstrutura(
   const fasesPorDisciplina = lerGrade(informada.fasesPorDisciplina, disciplinas);
   const fasesDaObra = lerFases(informada.fasesDaObra, "fasesDaObra");
   if (fasesDaObra.length === 0) throw invalido("Marque ao menos uma fase para a obra receber.", "fasesDaObra");
+  conferirFasesDesmarcadas(fasesPorDisciplina, disciplinas, comDocumentos);
 
   const mudou =
     ordem !== atual.ordem ||

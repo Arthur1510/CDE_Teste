@@ -1,5 +1,6 @@
 "use client";
 
+import { cn } from "cn";
 import { Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
@@ -99,8 +100,9 @@ export function PainelDeCadastro({
         }}
       >
         {linhas.map((linha, indice) => (
-          <fieldset key={linha.chave} className="grid gap-3 rounded-lg border p-3">
-            <legend className="px-1 text-xs font-semibold text-muted-foreground">Linha {indice + 1}</legend>
+          <fieldset key={linha.chave} className="grid gap-3 not-first-of-type:border-t not-first-of-type:border-divider not-first-of-type:pt-4">
+            {/* Flutuando, a legenda deixa de interromper a divisória. */}
+            <legend className="float-left text-xs font-semibold text-muted-foreground">Linha {indice + 1}</legend>
             <div className="grid grid-cols-[6rem_1fr] items-start gap-2">
               <Campo
                 nome={campoDaLinha(linha, "codigo")}
@@ -119,7 +121,7 @@ export function PainelDeCadastro({
                 onChange={({ target }) => mudar(linha.chave, { nome: target.value })}
               />
             </div>
-            <div className="grid grid-cols-[1fr_auto] items-end gap-2">
+            <div className={cn("grid items-end gap-2", linhas.length > 1 && "grid-cols-[1fr_auto]")}>
               <CampoDeEquipe
                 nome={campoDaLinha(linha, "equipeId")}
                 rotulo="Equipe (opcional)"

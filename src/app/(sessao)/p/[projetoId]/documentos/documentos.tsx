@@ -1,0 +1,365 @@
+"use client";
+
+import { cn } from "cn";
+import { ArrowUpDown, Check, Folder, FolderTree, Upload, X } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useOptimistic, useState, useTransition, type ReactNode } from "react";
+import { NavegacaoDePastas, type PastaNavegavel } from "@/components/domain/ArvorePastas";
+import { SUPERFICIE } from "@/components/domain/Cartao";
+import { CodigoDocumento } from "@/components/domain/CodigoDocumento";
+import { ACIONA_A_LINHA, DataTable, PaginasDaTabela, type Coluna } from "@/components/domain/DataTable";
+import { EstadoVazio } from "@/components/domain/EstadoVazio";
+import { ListaComPainel } from "@/components/domain/ListaComPainel";
+import { nomeDoEstado, RevisionStatusBadge } from "@/components/domain/RevisionStatusBadge";
+import { TituloDaPagina } from "@/components/domain/TituloDaPagina";
+import { VigenciaBadge } from "@/components/domain/VigenciaBadge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { Inspetor } from "./inspetor";
+import type { LinhaNaTela, OpcaoDeOrdem, SubpastaNaTela, TelaDeDocumentos, Vazio } from "./tela";
+
+// Pela largura da área de trabalho, e não da tela: o menu lateral aberto também tira espaço da tabela.
+const CARTAO_DAS_PASTAS = `${SUPERFICIE} hidden max-h-full w-60 shrink-0 overflow-auto p-2`;
+export const AO_LADO_DA_LISTA = `${CARTAO_DAS_PASTAS} @min-[72rem]/tela:block`;
+const AO_LADO_DA_LISTA_E_DO_INSPETOR = `${CARTAO_DAS_PASTAS} @min-[85rem]/tela:block`;
+
+const LINK_DE_ACAO = cn(buttonVariants({ variant: "outline" }), "mt-2 h-11 md:h-10");
+const LINK_DE_TEXTO =
+  "inline-flex items-center gap-1 rounded-sm font-semibold text-primary outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring max-md:min-h-11";
+
+// Onde uma coluna não cabe, o que ela diz vai para a do estado. O inspetor tem tudo.
+const COM_REVISAO = "max-md:hidden @max-[37.5rem]/lista:hidden";
+const SEM_REVISAO = "md:@min-[37.5rem]/lista:hidden";
+const COM_VIGENCIA = "max-md:hidden @max-[44rem]/lista:hidden";
+const SEM_VIGENCIA = "md:@min-[44rem]/lista:hidden";
+/** Com o inspetor aberto e sem a coluna Vigência, a do estado é a última, e a margem do cartão é dela. */
+const ULTIMA_SEM_VIGENCIA = "md:@max-[44rem]/lista:pr-4";
+
+const contar = (total: number) => `${total} ${total === 1 ? "documento" : "documentos"}`;
+
+function colunasDe(
+  { emPastaDeEstado, ordens }: TelaDeDocumentos,
+  comInspetor: boolean,
+  abrir: (linha: LinhaNaTela) => void,
+): Coluna<LinhaNaTela>[] {
+  const daLinha: Coluna<LinhaNaTela>[] = [
+    {
+      titulo: "Código",
+      ordemNoServidor: ordens.CODIGO,
+      celula: (linha) => (
+        <Link
+          href={linha.endereco}
+          prefetch={false}
+          scroll={false}
+          onNavigate={(evento) => {
+            evento.preventDefault();
+            abrir(linha);
+          }}
+          className={cn(ACIONA_A_LINHA, "block w-fit max-w-full text-primary")}
+        >
+          <CodigoDocumento codigo={linha.codigo} className={comInspetor ? "md:max-w-38" : "md:max-w-56"} />
+        </Link>
+      ),
+    },
+    {
+      titulo: "Título",
+      ordemNoServidor: ordens.TITULO,
+      semRotuloNaLista: true,
+      className: "max-md:order-first",
+      celula: ({ titulo, outras }) => (
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <bdi className="font-semibold wrap-anywhere">{titulo}</bdi>
+          {!emPastaDeEstado && outras?.map((outra) => <RevisionStatusBadge key={outra.estado} {...outra} />)}
+        </span>
+      ),
+    },
+    {
+      titulo: "Revisão",
+      ordemNoServidor: ordens.REVISAO,
+      className: COM_REVISAO,
+      celula: ({ rxx }) => <span className="font-mono">{rxx}</span>,
+    },
+    {
+      titulo: emPastaDeEstado ? "Em outros estados" : "Estado",
+      semRotuloNaLista: true,
+      className: comInspetor ? ULTIMA_SEM_VIGENCIA : undefined,
+      celula: ({ rxx, estado, vigencia, outras }) => (
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className={cn("flex items-center gap-2", emPastaDeEstado && SEM_REVISAO)}>
+            <span className={cn("font-mono font-semibold", SEM_REVISAO)}>{rxx}</span>
+            {!emPastaDeEstado && <RevisionStatusBadge estado={estado} />}
+          </span>
+          {vigencia && (
+            <span className={SEM_VIGENCIA}>
+              <VigenciaBadge vigencia={vigencia} />
+            </span>
+          )}
+          {emPastaDeEstado &&
+            (outras?.map((outra) => <RevisionStatusBadge key={outra.estado} {...outra} />) ?? (
+              <span aria-hidden className="max-md:hidden">
+                —
+              </span>
+            ))}
+        </span>
+      ),
+    },
+    {
+      titulo: "Vigência",
+      className: COM_VIGENCIA,
+      celula: ({ vigencia }) => <VigenciaBadge vigencia={vigencia} />,
+    },
+  ];
+  const doArquivo: Coluna<LinhaNaTela>[] = [
+    {
+      titulo: "Formatos",
+      className: "max-md:hidden whitespace-nowrap @max-[50rem]/lista:hidden",
+      celula: ({ formatos }) => formatos,
+    },
+    // A primeira a sair quando falta espaço: o inspetor também a mostra.
+    { titulo: "Equipe", className: "max-md:hidden @max-[68rem]/lista:hidden", celula: ({ equipe }) => equipe },
+    {
+      titulo: "Data",
+      ordemNoServidor: ordens.DATA,
+      semRotuloNaLista: true,
+      celula: ({ formatos, data }) => (
+        <span className="tabular-nums md:whitespace-nowrap max-md:text-xs max-md:text-muted-foreground">
+          <span className="md:hidden">{formatos} · </span>
+          {data}
+        </span>
+      ),
+    },
+  ];
+  return [...daLinha, ...(comInspetor ? [] : doArquivo)].map((coluna, indice, todas) => ({
+    ...coluna,
+    className: cn(indice > 0 && (indice < todas.length - 1 ? "md:px-3" : "md:pl-3"), coluna.className),
+  }));
+}
+
+const Subpastas = ({ subpastas }: { subpastas: readonly SubpastaNaTela[] }) => (
+  <nav aria-label="Subpastas">
+    <ul>
+      {subpastas.map(({ chave, nome, endereco, documentos, porEstado }) => (
+        <li key={chave} className="border-b border-divider">
+          <Link
+            href={endereco}
+            prefetch={false}
+            className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 outline-none hover:bg-surface focus-visible:ring-3 focus-visible:ring-ring focus-visible:ring-inset"
+          >
+            <Folder aria-hidden className="size-5 shrink-0 text-muted-foreground" />
+            <span className="mr-auto min-w-0 font-semibold wrap-anywhere">{nome}</span>
+            <span className="text-xs text-muted-foreground tabular-nums">
+              {porEstado?.map(({ estado, documentos: noEstado }) => `${noEstado} ${nomeDoEstado(estado)}`).join(" · ") ||
+                contar(documentos)}
+            </span>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  </nav>
+);
+
+function SemLinhas({ vazio, enderecoDasEquipes }: { vazio: Vazio; enderecoDasEquipes: string | null }) {
+  const acao = (rotulo: string, endereco: string): ReactNode => (
+    <Link href={endereco} className={LINK_DE_ACAO}>
+      {rotulo}
+    </Link>
+  );
+  switch (vazio.motivo) {
+    case "PROJETO":
+      return (
+        <EstadoVazio
+          titulo="Ainda não há documentos"
+          acao={enderecoDasEquipes && acao("Organizar as equipes", enderecoDasEquipes)}
+        >
+          Os documentos do projeto aparecerão aqui.
+        </EstadoVazio>
+      );
+    case "PASTA":
+      return (
+        <EstadoVazio
+          titulo="Nenhum documento nesta pasta"
+          acao={acao("Ver todos os documentos", vazio.enderecoDeTudo)}
+        >
+          Escolha outra pasta ou veja todos os documentos.
+        </EstadoVazio>
+      );
+    case "SO_SUBPASTAS":
+      return <p className="px-4 py-6 text-center text-muted-foreground">Os documentos estão nas subpastas acima.</p>;
+    case "NAO_ENCONTRADO":
+      return (
+        <EstadoVazio titulo="Não encontrado" acao={acao("Ver todos os documentos", vazio.enderecoDeTudo)}>
+          Esta pasta não existe ou você não tem acesso a ela.
+        </EstadoVazio>
+      );
+    case "BUSCA":
+      return (
+        <EstadoVazio
+          titulo={`Nenhum resultado para “${vazio.busca}”`}
+          acao={
+            <div className="flex flex-wrap justify-center gap-x-2">
+              {acao("Limpar busca", vazio.limpar)}
+              {vazio.emTudo && acao("Buscar em tudo", vazio.emTudo)}
+            </div>
+          }
+        >
+          A busca procura no código e no título. Confira o que foi digitado.
+        </EstadoVazio>
+      );
+    case "PAGINA":
+      return (
+        <EstadoVazio titulo="Não há mais documentos" acao={acao("Ir para a primeira página", vazio.primeira)}>
+          A lista tem menos páginas do que o endereço pede.
+        </EstadoVazio>
+      );
+  }
+}
+
+function PastasPorCima({ pastas, className }: { pastas: readonly PastaNavegavel[]; className: string }) {
+  const [aberto, setAberto] = useState(false);
+  return (
+    <Sheet open={aberto} onOpenChange={setAberto}>
+      <SheetTrigger render={<Button variant="outline" className={cn("max-md:h-11 max-md:px-3", className)} />}>
+        <FolderTree aria-hidden />
+        Pastas
+      </SheetTrigger>
+      <SheetContent side="left" showCloseButton={false} className="gap-0 data-[side=left]:w-80 data-[side=left]:max-w-[calc(100%-2.75rem)]">
+        <div className="flex items-center justify-between gap-2 py-2 pr-2 pl-4">
+          <SheetTitle className="text-lg font-bold">Pastas</SheetTitle>
+          <Button variant="ghost" className="size-11" aria-label="Fechar" onClick={() => setAberto(false)}>
+            <X />
+          </Button>
+        </div>
+        <div className="min-h-0 flex-1 overflow-auto px-2 pb-4">
+          <NavegacaoDePastas pastas={pastas} aoEscolher={() => setAberto(false)} />
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+/** Só onde a tabela vira lista e perde o cabeçalho. */
+const Ordenar = ({ opcoes }: { opcoes: readonly OpcaoDeOrdem[] }) => (
+  <DropdownMenu>
+    <DropdownMenuTrigger render={<Button variant="outline" aria-label="Ordenar" className="size-11 px-0 md:hidden" />}>
+      <ArrowUpDown aria-hidden />
+    </DropdownMenuTrigger>
+    <DropdownMenuContent className="w-56">
+      {opcoes.map(({ nome, endereco, atual }) => (
+        <DropdownMenuItem
+          key={nome}
+          className="min-h-11"
+          render={<Link href={endereco} prefetch={false} aria-current={atual ? "true" : undefined} />}
+        >
+          {nome}
+          {atual && <Check aria-hidden className="ml-auto text-primary" />}
+        </DropdownMenuItem>
+      ))}
+    </DropdownMenuContent>
+  </DropdownMenu>
+);
+
+const Cabecalho = ({ caminho, busca }: Pick<TelaDeDocumentos, "caminho" | "busca">) => (
+  <>
+    <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 max-md:flex-1 max-md:basis-38">
+      <TituloDaPagina>Documentos</TituloDaPagina>
+      <p className="text-xs text-muted-foreground wrap-anywhere">{caminho}</p>
+    </div>
+    {busca && (
+      <p className="order-last flex basis-full flex-wrap items-center gap-x-4 text-xs">
+        <span className="wrap-anywhere">Busca: “{busca.texto}”</span>
+        <Link href={busca.limpar} prefetch={false} className={LINK_DE_TEXTO}>
+          <X aria-hidden className="size-3.5" />
+          Limpar
+        </Link>
+        {busca.emTudo && (
+          <Link href={busca.emTudo} prefetch={false} className={LINK_DE_TEXTO}>
+            Buscar em tudo
+          </Link>
+        )}
+      </p>
+    )}
+  </>
+);
+
+export function Documentos({
+  projetoId,
+  tela,
+  enderecoDasEquipes,
+}: {
+  projetoId: string;
+  tela: TelaDeDocumentos;
+  /** Nulo para quem não as organiza. */
+  enderecoDasEquipes: string | null;
+}) {
+  const router = useRouter();
+  const [, navegar] = useTransition();
+  // O painel responde ao clique, e não à chegada dos dados: depois, ele tomaria o foco de quem já foi adiante.
+  const [documentoId, mostrar] = useOptimistic(tela.documentoId);
+  const irPara = (endereco: string, proximo: string | null) =>
+    navegar(() => {
+      mostrar(proximo);
+      router.push(endereco, { scroll: false });
+    });
+
+  const comInspetor = documentoId !== null;
+  const situacao = documentoId === tela.documentoId ? (tela.inspetor ?? "NAO_ENCONTRADO") : "CARREGANDO";
+  const { vazio, subpastas, linhas } = tela;
+  return (
+    <div className="@container/tela flex min-h-0 flex-1 flex-col">
+      <ListaComPainel
+        titulo={<Cabecalho caminho={tela.caminho} busca={vazio?.motivo === "BUSCA" ? null : tela.busca} />}
+        acoes={
+          <>
+            <div className="flex gap-2">
+              <PastasPorCima
+                pastas={tela.pastas}
+                className={comInspetor ? "@min-[85rem]/tela:hidden" : "@min-[72rem]/tela:hidden"}
+              />
+              <Ordenar opcoes={tela.opcoesDeOrdem} />
+            </div>
+            {tela.enderecoDeEnviar && (
+              <Link href={tela.enderecoDeEnviar} className={cn(buttonVariants(), "h-11 max-sm:grow md:h-10")}>
+                <Upload aria-hidden />
+                Enviar arquivos
+              </Link>
+            )}
+          </>
+        }
+        lateral={
+          <div className={comInspetor ? AO_LADO_DA_LISTA_E_DO_INSPETOR : AO_LADO_DA_LISTA}>
+            <NavegacaoDePastas pastas={tela.pastas} />
+          </div>
+        }
+        rodape={<PaginasDaTabela {...tela.paginas} />}
+        painel={
+          comInspetor && (
+            <Inspetor
+              key={documentoId}
+              projetoId={projetoId}
+              situacao={situacao}
+              tituloDaLinha={linhas.find((linha) => linha.documentoId === documentoId)?.titulo}
+              aoFechar={() => irPara(tela.semInspetor, null)}
+            />
+          )
+        }
+      >
+        {subpastas.length > 0 && <Subpastas subpastas={subpastas} />}
+        <DataTable
+          rotulo="Documentos"
+          colunas={colunasDe(tela, comInspetor, (linha) => irPara(linha.endereco, linha.documentoId))}
+          itens={linhas}
+          chave={(linha) => linha.documentoId}
+          selecionado={documentoId}
+          vazio={vazio && <SemLinhas vazio={vazio} enderecoDasEquipes={enderecoDasEquipes} />}
+        />
+      </ListaComPainel>
+    </div>
+  );
+}

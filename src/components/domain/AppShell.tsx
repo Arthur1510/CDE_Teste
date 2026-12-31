@@ -8,6 +8,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import type { ItemDeMenu, Tela } from "@/core/domain/menu";
 import { useConsultaDeMidia } from "../hooks/use-consulta-de-midia";
 import { useMenuAberto } from "../hooks/use-menu-aberto";
+import { BuscaDeDocumentos, type BuscaNaTela } from "./BuscaDeDocumentos";
 import { RailMenu } from "./RailMenu";
 import { UserMenu } from "./UserMenu";
 
@@ -21,6 +22,8 @@ export interface ProjetoNoShell {
   readonly telaAtual: Tela;
   /** A última escolha da pessoa, lida no servidor. */
   readonly menuAberto: boolean;
+  /** Só na tela Documentos: o que está sendo buscado. */
+  readonly busca?: BuscaNaTela;
 }
 
 /** Cada página o monta com o que o servidor acabou de ler: em um layout, o menu ficaria o do projeto anterior. */
@@ -65,32 +68,42 @@ export function AppShell({
     };
   }, [sobreposto, telaAmpla]);
 
+  // O menu só tem Documentos para quem pode vê-los.
+  const podeBuscar = projeto?.menu.some(({ tela }) => tela === "DOCUMENTOS");
   const rotulo = aberto ? "Fechar menu" : "Abrir menu";
   return (
     <TooltipProvider>
       <div className="flex h-dvh flex-col">
+        {/* A busca vem antes no DOM para o Tab seguir do projeto para a conta e o menu; na tela, fica entre os dois. */}
         <header
           className={cn(
-            "relative z-40 flex h-14 shrink-0 items-center justify-between gap-2 bg-card px-2 shadow-barra md:pr-4",
+            "relative z-40 flex min-h-14 shrink-0 items-center gap-x-2 bg-card px-2 shadow-barra max-md:flex-wrap md:h-14 md:pr-4",
             projeto ? "md:pl-3" : "md:pl-5",
           )}
         >
-          <div className="flex min-w-0 items-center gap-1">
-            {projeto && (
-              <Tooltip>
-                <TooltipTrigger
-                  ref={sanduiche}
-                  aria-label={rotulo}
-                  aria-expanded={aberto}
-                  aria-controls={idDoMenu}
-                  onClick={() => (telaAmpla ? fixar(!fixado) : setSobreposto(!sobreposto))}
-                  className="flex size-10 shrink-0 items-center justify-center rounded-lg outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring max-md:hidden"
-                >
-                  <Menu aria-hidden className="size-5" />
-                </TooltipTrigger>
-                <TooltipContent side="bottom">{rotulo}</TooltipContent>
-              </Tooltip>
-            )}
+          {projeto && (
+            <Tooltip>
+              <TooltipTrigger
+                ref={sanduiche}
+                aria-label={rotulo}
+                aria-expanded={aberto}
+                aria-controls={idDoMenu}
+                onClick={() => (telaAmpla ? fixar(!fixado) : setSobreposto(!sobreposto))}
+                className="flex size-10 shrink-0 items-center justify-center rounded-lg outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring max-md:hidden"
+              >
+                <Menu aria-hidden className="size-5" />
+              </TooltipTrigger>
+              <TooltipContent side="bottom">{rotulo}</TooltipContent>
+            </Tooltip>
+          )}
+          {projeto && podeBuscar && (
+            <BuscaDeDocumentos
+              projetoId={projeto.id}
+              busca={projeto.busca}
+              className="order-2 max-md:order-3 max-md:mx-2 max-md:mb-2 max-md:basis-[calc(100%-1rem)] md:mx-auto md:w-full md:max-w-111 md:min-w-40"
+            />
+          )}
+          <div className="order-1 flex min-w-0 items-center gap-1 max-md:flex-1 max-md:basis-0">
             <span className="px-1 text-lg font-bold text-primary">CDE</span>
             <Link
               href="/projetos"
@@ -101,7 +114,7 @@ export function AppShell({
               {projeto && <ChevronDown aria-hidden className="size-4 shrink-0" />}
             </Link>
           </div>
-          <div className="max-w-1/2 min-w-0">
+          <div className={cn("order-2 max-w-1/2 min-w-0 md:shrink-0", !podeBuscar && "ml-auto")}>
             <UserMenu nome={pessoa.nome} papel={pessoa.papel} sair={sair} />
           </div>
         </header>

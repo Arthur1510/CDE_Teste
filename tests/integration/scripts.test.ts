@@ -1,9 +1,15 @@
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { arquivosDaVersao, ESTADOS, wipMaisNovo } from "@/core/domain/documento";
+import { lerEmail } from "@/core/domain/usuario";
+import { escopoDeVisibilidade } from "@/core/domain/visibilidade";
 import { listarPessoas } from "@/core/use-cases/abrir-projeto";
 import { entrarNaConta } from "@/core/use-cases/entrar-na-conta";
 import { listarMeusProjetos } from "@/core/use-cases/listar-meus-projetos";
 import { credencialDeTeste, criarContainer, encerrarContainer, listarUsuariosDeTeste } from "@/infra/container";
+import { conteudoDeTeste, DOCUMENTOS_DE_TESTE } from "@/infra/local/documentos-de-teste";
+import { ArquivosEmDisco } from "@/infra/local/storage-local";
 import { AGORA } from "../apoio/cenario";
 import { abrirNavegador } from "./apoio/navegador";
 import { provedorLocal } from "./apoio/provedores-de-auth";
@@ -57,6 +63,84 @@ describe("db:semear", () => {
     expect(equipes.map(({ membrosAtivos }) => membrosAtivos)).toEqual([1, 1, 1, 1, 1]);
     expect(convites).toEqual([]);
     for (const { email } of (await listarUsuariosDeTeste())!) await expect(entrar(email)).resolves.toBeDefined();
+  });
+
+  it("cria documentos em todos os estados, em três fases e em várias equipes, sem os repetir", async () => {
+    const ler = async () => {
+      const coordenador = await entrar("coordenador@teste.local");
+      const { projetos } = await listarMeusProjetos(coordenador);
+      const projetoId = projetos[0].projeto.id;
+      return coordenador.unitOfWork.run(async (repositorios) => {
+        const usuario = (await repositorios.usuarios.porEmail(lerEmail("coordenador@teste.local")))!;
+        const membro = (await repositorios.projetos.membroAtivo(projetoId, usuario.id))!;
+        const disciplinas = await repositorios.projetos.disciplinas(projetoId);
+        const { documentos } = repositorios;
+        const pastas = await documentos.semEscopo.pastas(projetoId);
+        const dados = { disciplinasDoProjeto: disciplinas, fasesDaObra: [], liberacoes: [], pastas };
+        const escopo = escopoDeVisibilidade(membro, dados, AGORA);
+        const pagina = { ordem: "CODIGO", sentido: "CRESCENTE", pagina: 1, porPagina: 100 } as const;
+        const { linhas } = await documentos.listar(escopo, {}, pagina);
+        const revisoes = await Promise.all(linhas.map(({ documento: { id } }) => documentos.semEscopo.revisoes(id)));
+        return { disciplinas, pastas, linhas, revisoes: revisoes.flat() };
+      });
+    };
+
+    const antes = await ler();
+    expect(await executar("semear")).toMatchObject({ status: 0, stderr: "" });
+    expect(await ler()).toEqual(antes);
+
+    const { disciplinas, pastas, linhas, revisoes } = antes;
+    expect(linhas).toHaveLength(DOCUMENTOS_DE_TESTE.length);
+    expect(new Set(revisoes.map(({ revisao }) => revisao.estado))).toEqual(new Set(ESTADOS));
+    expect(new Set(linhas.map(({ documento }) => documento.fase)).size).toBe(3);
+    const equipes = disciplinas.filter(({ id }) => linhas.some(({ documento }) => documento.disciplinaId === id));
+    expect(new Set(equipes.map(({ equipeId }) => equipeId)).size).toBeGreaterThan(2);
+    expect(pastas.map(({ nome }) => nome)).toEqual(["Pavimento tipo", "Plantas"]);
+
+    const planta = linhas.find(({ exibida }) => exibida.codigo === "RIA-ARQ-EX-PL-F001")!;
+    expect(planta.exibida).toMatchObject({ numero: 1, estado: "PUBLICADO", titulo: "Planta baixa do térreo" });
+    expect(wipMaisNovo(planta.visiveis, planta.exibida)).toEqual({ numero: 2, estado: "WIP" });
+    expect(linhas.find(({ exibida }) => exibida.codigo === "RIA-ARQ-EX-CT-F001")?.exibida.titulo).toBe("Corte F001");
+
+    for (const { revisao, arquivos } of revisoes) {
+      expect(arquivosDaVersao(arquivos, revisao.versaoAtual)).not.toEqual([]);
+      for (const { nomeOriginal, versaoInterna, formato, tamanho, sha256 } of arquivos) {
+        const conteudo = conteudoDeTeste(nomeOriginal, versaoInterna, formato);
+        expect([tamanho, sha256]).toEqual([conteudo.length, createHash("sha256").update(conteudo).digest("hex")]);
+      }
+    }
+  });
+
+  it("grava os arquivos dos documentos, também os que faltam de quem já semeou, e não mexe nos que existem", async () => {
+    const administrador = await entrar("admin@teste.local");
+    const { projetos } = await listarMeusProjetos(administrador);
+    const tudo = { disciplinas: "TODAS", fases: "TODAS", pastas: "TODAS", estados: ESTADOS } as const;
+    const revisoes = await administrador.unitOfWork.run(async ({ documentos }) => {
+      const pagina = { ordem: "CODIGO", sentido: "CRESCENTE", pagina: 1, porPagina: 100 } as const;
+      const escopo = { projetoId: projetos[0].projeto.id, regras: [tudo] };
+      const { linhas } = await documentos.listar(escopo, {}, pagina);
+      return (await Promise.all(linhas.map(({ documento: { id } }) => documentos.semEscopo.revisoes(id)))).flat();
+    });
+    const arquivos = revisoes.flatMap(({ revisao, arquivos }) => arquivos.map((arquivo) => ({ revisao, ...arquivo })));
+    expect(arquivos.length).toBeGreaterThan(DOCUMENTOS_DE_TESTE.length);
+
+    const emDisco = new ArquivosEmDisco(provedor.pasta);
+    const conferirTodos = async () => {
+      for (const { revisao, chaveStorage, nomeOriginal, versaoInterna, formato, tamanho } of arquivos) {
+        const nomeParaDownload = `${revisao.codigo}-R0${revisao.numero}.${formato.toLowerCase()}`;
+        expect(await emDisco.ler(chaveStorage)).toMatchObject({ tamanho, nomeParaDownload });
+        const gravado = Buffer.concat(await emDisco.abrir(chaveStorage).toArray());
+        expect(gravado.equals(conteudoDeTeste(nomeOriginal, versaoInterna, formato)), nomeOriginal).toBe(true);
+      }
+    };
+    await conferirTodos();
+
+    const [primeiro, ...demais] = arquivos;
+    const inicial = await emDisco.ler(primeiro.chaveStorage);
+    for (const { chaveStorage } of demais) await emDisco.apagar(chaveStorage);
+    expect(await executar("semear")).toMatchObject({ status: 0, stderr: "" });
+    await conferirTodos();
+    expect(await emDisco.ler(primeiro.chaveStorage)).toEqual(inicial);
   });
 
   it("é recusado no modo de nuvem", async () => {

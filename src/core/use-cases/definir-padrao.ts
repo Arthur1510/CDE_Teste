@@ -9,13 +9,15 @@ export const definirPadrao = (
   dados: { projetoId: string; versaoBase: number; definicao: DefinicaoInformada },
 ): Promise<PadraoNomenclatura> =>
   contexto.unitOfWork.run(async (repositorios) => {
+    const { projetos, documentos } = repositorios;
     const { projeto, usuario } = await configurarProjeto(repositorios, contexto, dados.projetoId);
-    const atual = await repositorios.projetos.padrao(projeto.id);
-    const anteriores = await repositorios.projetos.padroesAnteriores(atual);
-    const proximo = proximaVersao(atual, dados.definicao, dados.versaoBase, anteriores);
+    const atual = await projetos.padrao(projeto.id);
+    const anteriores = await projetos.padroesAnteriores(atual);
+    const chavesEmUso = await documentos.semEscopo.chavesEmUso(projeto.id);
+    const proximo = proximaVersao(atual, dados.definicao, dados.versaoBase, anteriores, chavesEmUso);
     if (!proximo) return atual;
 
-    await repositorios.projetos.acrescentarPadrao(proximo);
+    await projetos.acrescentarPadrao(proximo);
     await registrarEventos(
       repositorios,
       padraoDefinido(atual, proximo, { usuarioId: usuario.id, agora: contexto.agora }),

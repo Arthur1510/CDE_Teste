@@ -1,6 +1,6 @@
 # PRD — CDE (Ambiente Comum de Dados) / MVP
 
-- **Versão:** 0.5 (MVP)
+- **Versão:** 0.6 (MVP)
 - **Status:** Aprovado
 - **Data:** 2026-12-29
 - **Referência navegável:** `docs/prototipos/cde-navegavel.html` (botão "Passo a passo")
@@ -26,8 +26,8 @@
 | Envio em lote, com correção de nomes na própria tela | Sincronização com pasta local; plugins para Revit/AutoCAD |
 | Pastas por estado, com a estrutura geral da coordenação e subpastas livres das equipes; liberação de acesso por pasta | Listas por local da obra ou outro critério, reunindo documentos de várias disciplinas |
 | Estados WIP, Compartilhado, Publicado e Arquivado, com aprovação e publicação com ressalvas | Aprovação por líder de equipe ou em várias etapas |
-| Página do documento, com o PDF, os apontamentos, as revisões e o histórico | Marcação sobre PDF; visualizador IFC; *clash detection* |
-| Apontamentos internos ou para todas as equipes, com imagens; avisam na aprovação, sem travá-la | Apontamento que impede a publicação; marcar como "aguardando outra equipe" |
+| Página do documento, com o PDF, os apontamentos, as revisões e o histórico | Visualizador IFC, com apontamentos marcados no modelo 3D; desenho livre sobre o PDF (nuvem, seta, cota); *clash detection* |
+| Apontamentos internos ou para todas as equipes, com imagens e um ponto marcado no PDF; avisam na aprovação, sem travá-la | Apontamento que impede a publicação; marcar como "aguardando outra equipe" |
 | RFIs: perguntas da obra sobre as pranchas publicadas | RFI aberto pelo cliente; modelo de RFI configurável |
 | Notificações no sistema e resumo por e-mail | App móvel; integração com mensageiros |
 | Selo de vigência, link permanente e "Verificar arquivo" | QR code no carimbo |
@@ -90,7 +90,9 @@ O menu é fixo por papel. O que a pessoa não pode usar não aparece, nem com ca
 | **Documento** | O código sem a revisão. Ex.: `OBRA-ARQ-EX-PL-F001` |
 | **Empresa e centro de custo** | A contratante dos projetos e o número do empreendimento, se a coordenação os incluir no padrão. São os mesmos em todos os arquivos do projeto |
 | **Descrição** | Texto livre no nome do arquivo, se a coordenação o incluir no padrão. É só informação: pode faltar ou mudar entre revisões sem criar outro documento |
+| **Título** | A descrição lida do nome. Se o padrão não a tem ou ela falta, pode ser digitada no envio; sem nenhuma, fica a da revisão anterior ou, se não há, o tipo e a folha. Pertence à revisão |
 | **Disciplina** | Especialidade do projeto (ex.: `ARQ` Arquitetura), cadastrada pela coordenação. Liga a equipe que envia, o código no nome do arquivo e a pasta. O apontamento segue a disciplina do seu documento |
+| **Equipe autora** | A equipe que responde hoje pela disciplina do documento. Se a coordenação trocar a equipe da disciplina, a nova assume tudo, inclusive o WIP, e a antiga deixa de vê-lo |
 | **Fase** | Estudo preliminar, anteprojeto, legal, pré-executivo ou executivo. Faz parte do código; mudar de fase cria outro documento, com contagem a partir de `R00`, e preserva o da fase anterior |
 | **Revisão (RXX)** | Emissão de um documento. Pode reunir um arquivo por formato: o PDF e o DWG da mesma folha formam uma só `R02` |
 | **Versão interna** | Cada reenvio da mesma revisão em WIP (`R01 v1`, `v2`...). Só a equipe autora e a coordenação a veem |
@@ -183,7 +185,7 @@ A **fase** diz quanto o projeto amadureceu e muda poucas vezes, em uma entrega. 
 
 ### Invariantes (regras que JAMAIS podem ser violadas)
 
-1. **Isolamento por projeto:** ninguém acessa dados de projetos dos quais não é membro. Única exceção: o administrador geral vê e altera nome, equipes, membros e convites de qualquer projeto, nunca o seu conteúdo.
+1. **Isolamento por projeto:** ninguém acessa dados de projetos dos quais não é membro. Única exceção: o administrador geral vê e altera nome, equipes, membros e convites de qualquer projeto, nunca o seu conteúdo. Do armazenamento, vê só o total usado por todos os projetos juntos.
 2. **Isolamento do WIP:** só o veem a equipe autora, a coordenação e quem recebeu liberação vigente para a pasta. Isso vale também em buscas, notificações, apontamentos, links de download e pastas: subpasta sem nenhum documento visível para a pessoa não aparece, salvo para quem pode organizá-la, e as contagens só incluem o que ela pode ver. Apontamento interno não é alcançado por liberação.
 3. **Imutabilidade:** arquivo enviado nunca é sobrescrito nem apagado pelo fluxo normal.
 4. **Segregação:** só a coordenação aprova transições, e um coordenador não pertence a equipe de projeto no mesmo projeto.
@@ -212,7 +214,8 @@ A **fase** diz quanto o projeto amadureceu e muda poucas vezes, em uma entrega. 
   - Campos, separador e listas de códigos configuráveis, partindo do modelo `OBRA-ARQ-EX-PL-FXXX-RXX`. A coordenação pode acrescentar a empresa, o centro de custo e uma descrição livre; nenhum deles distingue um documento de outro.
   - Teste de um nome de exemplo na própria tela de configuração.
   - Estrutura geral de pastas: ordem dos níveis, fases de cada disciplina e fases que a obra recebe.
-  - Mudanças no padrão valem para novos envios e não invalidam documentos existentes.
+  - Mudanças no padrão valem para novos envios, também de novas revisões, e não invalidam documentos existentes.
+  - **Com documentos enviados**, trava o que identifica a prancha: incluir ou tirar o tipo ou um campo extra, o formato da folha, os códigos em uso e o reaproveitamento do código de outra fase. O resto continua livre, e a tela mostra o motivo de cada trava.
 
 ### F02 — Envio em lote e revisões
 - **História:** Como projetista, quero enviar vários arquivos e corrigir os nomes ali mesmo, para não precisar renomear no computador e reenviar.
@@ -239,6 +242,7 @@ A **fase** diz quanto o projeto amadureceu e muda poucas vezes, em uma entrega. 
   - Status (`ABERTO`, `EM_ANDAMENTO`, `RESOLVIDO`, `ENCERRADO`) e comentários.
   - "Criar e adicionar outro" mantém documento, pavimento e responsável.
   - **Localização:** pavimento escolhido em uma lista ou digitado e local em texto livre (ex.: "Shaft da cozinha").
+  - **Ponto na prancha (opcional):** ao criar ou depois, a pessoa marca no PDF onde está o problema. Escolher a marca abre o apontamento, e o apontamento leva à marca. Ela pertence ao arquivo em que foi feita e não passa para a nova revisão, em que o desenho pode ter mudado. Só aparece para quem pode ver o apontamento **e** aquele arquivo.
   - **Prioridade:** `BAIXA`, `MEDIA` (padrão) ou `ALTA`.
   - **Imagens:** várias por apontamento, coladas com Ctrl+V ou escolhidas no computador, na criação ou depois.
   - A lista alterna entre cards (padrão) e tabela, com os mesmos filtros; abrir um item mostra suas imagens ao lado.
@@ -307,9 +311,9 @@ A **fase** diz quanto o projeto amadureceu e muda poucas vezes, em uma entrega. 
 
 | Tema | Situação | Tratamento no MVP |
 | :--- | :--- | :--- |
-| Formatos | PDF, DWG/DXF, IFC, RVT e outros nativos BIM | Lista de formatos aceitos configurável |
+| Formatos | PDF, DWG/DXF, IFC, RVT e outros nativos BIM; Word e Excel, só para baixar | Lista de formatos aceitos configurável |
 | Tamanho por arquivo | O armazenamento escolhido (Cloudflare R2) aceita arquivos grandes de IFC e RVT | Teto inicial de 500 MB. O que exceder é recusado com aviso claro |
-| Espaço total | 10 GB gratuitos, somando todos os projetos; todas as revisões são mantidas e o excedente é cobrado | Uso visível para a coordenação, com alerta em 80%. Ao atingir o teto, novos envios são recusados |
+| Espaço total | 10 GB gratuitos, somando todos os projetos; todas as revisões são mantidas e o excedente é cobrado | Uso visível para a coordenação e o administrador geral, com alerta em 80%. Ao atingir o teto, novos envios são recusados |
 | Troca de provedor | Os limites gratuitos podem não atender ao piloto | Limites são configuração; as regras de negócio não dependem do provedor |
 | Hospedagem | O plano gratuito da Vercel é restrito a uso não comercial | Decidir o plano antes de iniciar o piloto |
 | Backup e disponibilidade | Não contar com backup automático no plano gratuito; projetos inativos podem ser pausados | Definir cópia própria do banco e dos arquivos antes do piloto |
@@ -325,5 +329,6 @@ O texto acima já adota a coluna do meio. Mudar qualquer uma delas altera a spec
 | Questão | Adotado neste documento | Confirmar até |
 | :--- | :--- | :--- |
 | Como os RFIs entram no painel? | Ainda sem regra; no protótipo, somam com os apontamentos. Sugestão: indicador próprio, porque RFI atrasado pode parar a obra | Spec da F08 |
+| A obra também pode marcar o ponto na prancha ao abrir um RFI? | Ainda sem regra. Sugestão: sim, porque o RFI já nasce de uma prancha e usa a mesma base do apontamento | Spec da F08 |
 | Quem encerra o RFI? | A obra e a coordenação | Spec da F08 |
 | Os projetistas veem todos os RFIs? | Sim; só a equipe da disciplina, o responsável e a coordenação respondem | Spec da F08 |

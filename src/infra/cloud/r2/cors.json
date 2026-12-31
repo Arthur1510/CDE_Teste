@@ -1,0 +1,13 @@
+{
+  "rules": [
+    {
+      "id": "navegador",
+      "allowed": {
+        "origins": ["https://cde-projetos.vercel.app"],
+        "methods": ["GET", "PUT"],
+        "headers": ["content-type", "content-md5"]
+      },
+      "maxAgeSeconds": 3600
+    }
+  ]
+}

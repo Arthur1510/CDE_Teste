@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "cn";
-import { CircleX, GripVertical, Plus, TriangleAlert } from "lucide-react";
+import { CircleX, GripVertical, Plus } from "lucide-react";
 import { useRef, useState } from "react";
 import { GrupoDeCampos } from "@/components/domain/Formulario";
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,9 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { LIMITE_DE_CAMPOS_EXTRAS, NOMES_DOS_CAMPOS, SEPARADORES } from "@/core/domain/padrao-nomenclatura";
+import { Aviso } from "../aviso";
 import {
+  AVISO_ANTES_DO_PRIMEIRO_ENVIO,
   AVISO_SEM_TIPO,
   EXPLICACOES,
   ID_DE_ADICIONAR,
@@ -22,6 +24,7 @@ import {
   type CampoRemovivel,
 } from "./campos";
 import { nomeDoCampo, novaChave, usaTipo, type CampoNaTela, type Rascunho } from "./rascunho";
+import { motivoParaNaoIncluir, type SituacaoDasTravas } from "./travas-na-tela";
 
 const NOMES_DOS_SEPARADORES = { "-": "Hífen (-)", _: "Sublinhado (_)" } as const;
 const idDoCampo = (chave: number) => `campo-${chave}`;
@@ -41,14 +44,14 @@ function posicaoHabitual(nova: CampoRemovivel, campos: readonly CampoNaTela[]): 
 
 /** O nome como ele é, em blocos: clicar abre os ajustes daquele campo, e arrastar muda a ordem. */
 export function CamposDoNome({
-  campos,
+  situacao,
   exemplos,
   aberto,
   comErro,
   aoAbrir,
   aoMudar,
 }: {
-  campos: readonly CampoNaTela[];
+  situacao: SituacaoDasTravas;
   exemplos: readonly string[];
   aberto: number;
   /** O campo do último erro: ele continua marcado enquanto se olha outro. */
@@ -56,6 +59,7 @@ export function CamposDoNome({
   aoAbrir: (chave: number) => void;
   aoMudar: MudarRascunho;
 }) {
+  const { campos } = situacao.rascunho;
   const [arrastado, setArrastado] = useState<number | null>(null);
   const [sobre, setSobre] = useState<number | null>(null);
   const origem = campos.findIndex(({ chave }) => chave === arrastado);
@@ -142,14 +146,12 @@ export function CamposDoNome({
         ))}
       </ol>
       <div className="mt-2">
-        <AdicionarCampo campos={campos} aoAbrir={aoAbrir} aoMudar={aoMudar} />
+        <AdicionarCampo situacao={situacao} aoAbrir={aoAbrir} aoMudar={aoMudar} />
       </div>
       {!usaTipo({ campos }) && (
-        <p className="mt-2 flex gap-2 rounded-lg bg-status-wip-bg px-3 py-2 text-status-wip-fg">
-          <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
-          {AVISO_SEM_TIPO}
-        </p>
+        <Aviso className="mt-2">{AVISO_SEM_TIPO}</Aviso>
       )}
+      {!situacao.travas.campos && <Aviso className="mt-2">{AVISO_ANTES_DO_PRIMEIRO_ENVIO}</Aviso>}
     </GrupoDeCampos>
   );
 }
@@ -175,16 +177,19 @@ export const Separador = ({ separador, aoMudar }: { separador: Rascunho["separad
 
 /** Um só botão: o menu traz apenas o que ainda não está no nome. */
 function AdicionarCampo({
-  campos,
+  situacao,
   aoAbrir,
   aoMudar,
 }: {
-  campos: readonly CampoNaTela[];
+  situacao: SituacaoDasTravas;
   aoAbrir: (chave: number) => void;
   aoMudar: MudarRascunho;
 }) {
+  const { campos } = situacao.rascunho;
   const nova = useRef<number>(null);
   const cheio = campos.filter(({ tipo }) => tipo === "EXTRA").length >= LIMITE_DE_CAMPOS_EXTRAS;
+  const semMaisExtras =
+    motivoParaNaoIncluir("EXTRA", situacao) ?? (cheio ? `Limite de ${LIMITE_DE_CAMPOS_EXTRAS} campos extras.` : null);
   const disponiveis = OPCIONAIS.filter((opcional) => campos.every(({ tipo }) => tipo !== opcional));
 
   const adicionar = (tipo: CampoRemovivel) => {
@@ -215,13 +220,22 @@ function AdicionarCampo({
         <Plus /> Adicionar campo
       </DropdownMenuTrigger>
       <DropdownMenuContent className="w-90 max-w-[calc(100vw-2rem)]" finalFocus={focoAoFechar}>
-        {disponiveis.map((tipo) => (
-          <ItemDoMenu key={tipo} nome={NOMES_DOS_CAMPOS[tipo]} explicacao={EXPLICACOES[tipo]} aoEscolher={() => adicionar(tipo)} />
-        ))}
+        {disponiveis.map((tipo) => {
+          const motivo = motivoParaNaoIncluir(tipo, situacao);
+          return (
+            <ItemDoMenu
+              key={tipo}
+              nome={NOMES_DOS_CAMPOS[tipo]}
+              explicacao={motivo ?? EXPLICACOES[tipo]}
+              desabilitado={motivo !== null}
+              aoEscolher={() => adicionar(tipo)}
+            />
+          );
+        })}
         <ItemDoMenu
           nome="Campo extra"
-          explicacao={cheio ? `Limite de ${LIMITE_DE_CAMPOS_EXTRAS} campos extras.` : EXPLICACOES.EXTRA}
-          desabilitado={cheio}
+          explicacao={semMaisExtras ?? EXPLICACOES.EXTRA}
+          desabilitado={semMaisExtras !== null}
           aoEscolher={() => adicionar("EXTRA")}
         />
       </DropdownMenuContent>
@@ -240,8 +254,13 @@ const ItemDoMenu = ({
   desabilitado?: boolean;
   aoEscolher: () => void;
 }) => (
-  <DropdownMenuItem disabled={desabilitado} onClick={aoEscolher} className="min-h-11 flex-col items-start gap-0 px-2 py-2">
-    <span className="font-semibold">{nome}</span>{" "}
+  <DropdownMenuItem
+    disabled={desabilitado}
+    onClick={aoEscolher}
+    // Desabilitado, a explicação é o motivo: esmaecida como de costume, ficaria ilegível.
+    className="min-h-11 flex-col items-start gap-0 px-2 py-2 data-disabled:opacity-100"
+  >
+    <span className={cn("font-semibold", desabilitado && "text-muted-foreground")}>{nome}</span>{" "}
     <span className="text-xs text-muted-foreground">{explicacao}</span>
   </DropdownMenuItem>
 );

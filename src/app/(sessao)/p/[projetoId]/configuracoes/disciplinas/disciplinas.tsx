@@ -13,6 +13,7 @@ import { InspectorPanel, RodapeDoPainel } from "@/components/domain/InspectorPan
 import { ListaComPainel } from "@/components/domain/ListaComPainel";
 import type { AcaoDaDisciplina, AllowedActions, EstadoDaAcao } from "@/core/domain/policies";
 import { alterarDisciplina, excluirDisciplina } from "../actions";
+import { AvisoDaTrocaDeEquipe } from "../aviso";
 import { PainelDeCadastro, type OpcoesDoCadastro } from "./cadastro";
 import { CampoDeEquipe } from "./campo-de-equipe";
 
@@ -21,6 +22,8 @@ interface DisciplinaNaTela {
   readonly codigo: string;
   readonly nome: string;
   readonly equipe: { readonly id: string; readonly nome: string } | null;
+  /** Preenchido: o código não muda, por este motivo. */
+  readonly travaDoCodigo: string | null;
   readonly acoes: AllowedActions<AcaoDaDisciplina>;
 }
 
@@ -125,15 +128,16 @@ export function Disciplinas({
 
 function PainelDaDisciplina({
   projetoId,
-  disciplina: { id: disciplinaId, codigo, nome, equipe, acoes },
+  disciplina: { id: disciplinaId, codigo, nome, equipe, travaDoCodigo, acoes },
   equipes,
   aoFechar,
 }: Pick<OpcoesDoCadastro, "projetoId" | "equipes"> & { disciplina: DisciplinaNaTela; aoFechar: () => void }) {
   const router = useRouter();
   const [excluindo, setExcluindo] = useState(false);
   // O painel fica com o que mostrava ao abrir: se acompanhasse as props, salvar desfaria sem aviso a mudança de outra pessoa.
-  const [{ origem, equipeTravada }] = useState(() => ({
+  const [{ origem, codigoTravado, equipeTravada }] = useState(() => ({
     origem: { codigo, nome, equipeId: equipe?.id ?? null },
+    codigoTravado: travaDoCodigo,
     equipeTravada: acoes.trocarEquipe.motivoDoBloqueio,
   }));
   const [equipeId, setEquipeId] = useState(origem.equipeId ?? "");
@@ -167,22 +171,26 @@ function PainelDaDisciplina({
           <Campo
             nome="codigo"
             rotulo="Código"
-            ajuda="De 2 a 6 letras maiúsculas ou números. É o que aparece no nome dos arquivos."
+            ajuda={codigoTravado ?? "De 2 a 6 letras maiúsculas ou números. É o que aparece no nome dos arquivos."}
+            readOnly={codigoTravado !== null}
             autoComplete="off"
             maxLength={6}
             defaultValue={origem.codigo}
             required
           />
           <Campo nome="nome" rotulo="Nome" autoComplete="off" defaultValue={origem.nome} required />
-          <CampoDeEquipe
-            nome="equipeId"
-            rotulo="Equipe"
-            ajuda={equipeTravada ?? "Só os projetistas da equipe enviam documentos da disciplina."}
-            disabled={equipeTravada !== null}
-            equipes={equipes}
-            equipeId={equipeId}
-            aoMudar={setEquipeId}
-          />
+          <div>
+            <CampoDeEquipe
+              nome="equipeId"
+              rotulo="Equipe"
+              ajuda={equipeTravada ?? "Só os projetistas da equipe enviam documentos da disciplina."}
+              disabled={equipeTravada !== null}
+              equipes={equipes}
+              equipeId={equipeId}
+              aoMudar={setEquipeId}
+            />
+            <AvisoDaTrocaDeEquipe mudou={equipeId !== (origem.equipeId ?? "")} />
+          </div>
         </Formulario>
       )}
       <RodapeDoPainel>

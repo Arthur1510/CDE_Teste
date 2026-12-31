@@ -4,12 +4,14 @@ import type { Disciplina } from "@/core/domain/disciplina";
 import type { Equipe } from "@/core/domain/equipe";
 import type { EstruturaPastas } from "@/core/domain/estrutura-pastas";
 import { FASES, type Fase } from "@/core/domain/fase";
+import type { DestinatarioDaLiberacao, LiberacaoPasta } from "@/core/domain/liberacao-pasta";
 import type { Funcao, Membro } from "@/core/domain/membro";
 import { identificarDefinicao, type PadraoNomenclatura } from "@/core/domain/padrao-nomenclatura";
 import type { Projeto } from "@/core/domain/projeto";
 import type { Email } from "@/core/domain/usuario";
 import type { IProjetoRepository, MembroComPessoa, ProjetoComVinculo } from "@/core/ports/projeto-repository";
 import type { Banco } from "../banco";
+import { idValido } from "../id-valido";
 import {
   convite as tabelaDeConvites,
   disciplina as tabelaDeDisciplinas,
@@ -23,9 +25,7 @@ import {
   estruturaPastas as tabelaDeEstruturas,
   padraoNomenclatura as tabelaDePadroes,
 } from "../schema/f01-nomenclatura";
-
-/** O PostgreSQL falharia ao comparar um `uuid` com um texto qualquer, vindo de uma URL. */
-const idValido = (id: string) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id);
+import { liberacaoPasta as tabelaDeLiberacoes } from "../schema/f02-documentos";
 
 /** Papel e equipe coerentes são garantidos por `CHECK`; o tipo da linha não sabe disso. */
 const lerMembro = (linha: InferSelectModel<typeof tabelaDeMembros>) =>
@@ -33,6 +33,10 @@ const lerMembro = (linha: InferSelectModel<typeof tabelaDeMembros>) =>
 
 const lerConvite = (linha: InferSelectModel<typeof tabelaDeConvites>) =>
   linha as typeof linha & Funcao & { email: Email; tokenHash: HashDoToken } satisfies Convite;
+
+/** Um `CHECK` garante que só um dos dois está preenchido. */
+const lerDestinatario = (equipeId: string | null, membroId: string | null): DestinatarioDaLiberacao =>
+  equipeId === null ? { tipo: "MEMBRO", id: membroId! } : { tipo: "EQUIPE", id: equipeId };
 
 const COLUNAS_DA_EQUIPE = {
   id: tabelaDeEquipes.id,
@@ -57,14 +61,12 @@ export class ProjetoRepository implements IProjetoRepository {
     return projeto ?? null;
   }
 
-  async bloquear(projetoId: string): Promise<Projeto | null> {
-    if (!idValido(projetoId)) return null;
-    const [projeto] = await this.banco
-      .select()
-      .from(tabelaDeProjetos)
-      .where(eq(tabelaDeProjetos.id, projetoId))
-      .for("update");
-    return projeto ?? null;
+  bloquear(projetoId: string): Promise<Projeto | null> {
+    return this.travar(projetoId, "update");
+  }
+
+  bloquearParaEnvio(projetoId: string): Promise<Projeto | null> {
+    return this.travar(projetoId, "share");
   }
 
   async listar(usuarioId: string, alcance: "VINCULADOS" | "TODOS"): Promise<ProjetoComVinculo[]> {
@@ -86,11 +88,11 @@ export class ProjetoRepository implements IProjetoRepository {
   }
 
   async salvar(projeto: Projeto): Promise<void> {
-    const { codigo, nome } = projeto;
+    const { codigo, nome, formatosAceitos } = projeto;
     await this.banco
       .insert(tabelaDeProjetos)
       .values(projeto)
-      .onConflictDoUpdate({ target: tabelaDeProjetos.id, set: { codigo, nome } });
+      .onConflictDoUpdate({ target: tabelaDeProjetos.id, set: { codigo, nome, formatosAceitos } });
   }
 
   disciplinas(projetoId: string): Promise<Disciplina[]> {
@@ -170,7 +172,7 @@ export class ProjetoRepository implements IProjetoRepository {
       .values({ projetoId, versao, ordem, fasesDaObra })
       .onConflictDoUpdate({ target: tabelaDeEstruturas.projetoId, set: { versao, ordem, fasesDaObra } });
 
-    // Só o que mudou: na F02, um documento apontará para a linha da sua fase.
+    // Só o que mudou: apagar a linha de uma fase leva junto as subpastas e as liberações dela.
     const gravadas = await this.banco.select().from(tabelaDeFases).where(eq(tabelaDeFases.projetoId, projetoId));
     const desmarcadas = gravadas.filter(({ disciplinaId, fase }) => !fasesPorDisciplina[disciplinaId]?.includes(fase));
     if (desmarcadas.length > 0) {
@@ -240,6 +242,29 @@ export class ProjetoRepository implements IProjetoRepository {
       .insert(tabelaDeMembros)
       .values(membro)
       .onConflictDoUpdate({ target: tabelaDeMembros.id, set: { papel, equipeId, encerradoEm } });
+  }
+
+  async liberacoes(projetoId: string): Promise<LiberacaoPasta[]> {
+    const linhas = await this.banco
+      .select()
+      .from(tabelaDeLiberacoes)
+      .where(and(eq(tabelaDeLiberacoes.projetoId, projetoId), isNull(tabelaDeLiberacoes.encerradaEm)))
+      .orderBy(asc(tabelaDeLiberacoes.criadaEm), asc(tabelaDeLiberacoes.id));
+    return linhas.map(({ equipeId, membroId, ...liberacao }) => ({
+      ...liberacao,
+      para: lerDestinatario(equipeId, membroId),
+    }));
+  }
+
+  async salvarLiberacao({ para, ...liberacao }: LiberacaoPasta): Promise<void> {
+    await this.banco
+      .insert(tabelaDeLiberacoes)
+      .values({
+        ...liberacao,
+        equipeId: para.tipo === "EQUIPE" ? para.id : null,
+        membroId: para.tipo === "MEMBRO" ? para.id : null,
+      })
+      .onConflictDoUpdate({ target: tabelaDeLiberacoes.id, set: { encerradaEm: liberacao.encerradaEm } });
   }
 
   async convitesPendentes(projetoId: string): Promise<Convite[]> {
@@ -314,5 +339,15 @@ export class ProjetoRepository implements IProjetoRepository {
       .insert(tabelaDeConvites)
       .values(convite)
       .onConflictDoUpdate({ target: tabelaDeConvites.id, set: { tokenHash, situacao, validoAte } });
+  }
+
+  private async travar(projetoId: string, forca: "update" | "share"): Promise<Projeto | null> {
+    if (!idValido(projetoId)) return null;
+    const [projeto] = await this.banco
+      .select()
+      .from(tabelaDeProjetos)
+      .where(eq(tabelaDeProjetos.id, projetoId))
+      .for(forca);
+    return projeto ?? null;
   }
 }

@@ -1,0 +1,309 @@
+import { describe, expect, it } from "vitest";
+import type { EstadoDaRevisao } from "@/core/domain/documento";
+import { descreverFase } from "@/core/domain/fase";
+import type { DocumentoDaPessoa, RevisaoAberta } from "@/core/use-cases/abrir-documento";
+import type { Contagem, DocumentosListados, LinhaDeDocumento, PastaDeDocumentos } from "@/core/use-cases/listar-documentos";
+import { montarTela } from "./tela";
+
+const CRIADA_EM = new Date("2026-03-10T15:00:00Z");
+const NEGADA = { permitida: false, motivoDoBloqueio: null };
+const PERMITIDA = { permitida: true, motivoDoBloqueio: null };
+const EXECUTIVO = descreverFase("EXECUTIVO");
+const ARQ = { id: "arq", codigo: "ARQ", nome: "Arquitetura" };
+
+const contagem = (porEstado: Partial<Record<EstadoDaRevisao, number>>, todos?: number): Contagem => {
+  const completa = { WIP: 0, COMPARTILHADO: 0, PUBLICADO: 0, ARQUIVADO: 0, ...porEstado };
+  return { todos: todos ?? Object.values(completa).reduce((soma, numero) => soma + numero, 0), porEstado: completa };
+};
+
+const pasta = (dados: Pick<PastaDeDocumentos, "chave" | "nome" | "lugar" | "contagem"> & Partial<PastaDeDocumentos>) => ({
+  apareceVazia: false,
+  pastas: [],
+  ...dados,
+});
+
+const naFase = { disciplinaId: "arq", fase: "EXECUTIVO" } as const;
+const plantas = pasta({
+  chave: "plantas",
+  nome: "Plantas",
+  lugar: { ...naFase, pastaId: "plantas" },
+  contagem: contagem({ PUBLICADO: 2, WIP: 1 }, 2),
+});
+const estudos = pasta({
+  chave: "estudos",
+  nome: "Estudos",
+  lugar: { ...naFase, pastaId: "estudos" },
+  contagem: contagem({ WIP: 1 }),
+});
+const ARVORE = [
+  pasta({
+    chave: "arq",
+    nome: "Arquitetura",
+    lugar: { disciplinaId: "arq" },
+    contagem: contagem({ PUBLICADO: 2, WIP: 2 }, 3),
+    pastas: [
+      pasta({
+        chave: "EXECUTIVO",
+        nome: "Executivo",
+        lugar: naFase,
+        contagem: contagem({ PUBLICADO: 2, WIP: 2 }, 3),
+        pastas: [plantas, estudos],
+      }),
+    ],
+  }),
+];
+
+const linha = (mudancas: Partial<LinhaDeDocumento> = {}): LinhaDeDocumento => ({
+  documentoId: "d1",
+  disciplina: ARQ,
+  fase: EXECUTIVO,
+  equipe: "Arquitetura",
+  pastaId: null,
+  codigo: "RIA-ARQ-EX-PL-F001",
+  titulo: "Térreo",
+  numero: 1,
+  rxx: "R01",
+  estado: "PUBLICADO",
+  vigencia: "VIGENTE",
+  formatos: ["PDF", "DWG"],
+  criadaEm: CRIADA_EM,
+  wipMaisNovo: null,
+  outrosEstados: [],
+  allowedActions: { enviarRevisao: NEGADA, mover: NEGADA },
+  ...mudancas,
+});
+
+const listados = (mudancas: Partial<DocumentosListados> = {}): DocumentosListados => ({
+  estados: ["WIP", "COMPARTILHADO", "PUBLICADO", "ARQUIVADO"],
+  wipSoDaPropriaEquipe: true,
+  contagem: contagem({ PUBLICADO: 2, WIP: 2 }, 3),
+  arvore: ARVORE,
+  lugar: {},
+  busca: "",
+  ordem: "CODIGO",
+  sentido: "CRESCENTE",
+  pagina: 1,
+  porPagina: 50,
+  total: 1,
+  linhas: [linha()],
+  allowedActions: { enviar: PERMITIDA },
+  ...mudancas,
+});
+const daObra: Partial<DocumentosListados> = {
+  estados: ["PUBLICADO"],
+  wipSoDaPropriaEquipe: false,
+  allowedActions: { enviar: NEGADA },
+};
+
+const revisao = (numero: number, estado: EstadoDaRevisao, mudancas: Partial<RevisaoAberta> = {}): RevisaoAberta => ({
+  id: `r${numero}`,
+  numero,
+  rxx: `R0${numero}`,
+  estado,
+  codigo: "RIA-ARQ-EX-PL-F001",
+  titulo: `Térreo ${numero}`,
+  criadaEm: CRIADA_EM,
+  vigencia: "VIGENTE",
+  arquivos: [{ id: `a${numero}`, formato: "PDF", tamanho: 2048, nomeOriginal: "planta.pdf", criadoEm: CRIADA_EM }],
+  versoesInternas: null,
+  ...mudancas,
+});
+const documento = (mudancas: Partial<DocumentoDaPessoa> = {}): DocumentoDaPessoa => ({
+  documentoId: "d1",
+  disciplina: ARQ,
+  fase: EXECUTIVO,
+  equipe: "Arquitetura",
+  pastaId: "plantas",
+  estados: ["WIP", "COMPARTILHADO", "PUBLICADO", "ARQUIVADO"],
+  revisoes: [revisao(1, "COMPARTILHADO"), revisao(0, "PUBLICADO", { vigencia: "SUBSTITUIDA" })],
+  numeroExibido: 1,
+  fases: [],
+  allowedActions: { enviarRevisao: NEGADA, mover: NEGADA },
+  ...mudancas,
+});
+
+const montar = (mudancas?: Partial<DocumentosListados>, aberto?: DocumentoDaPessoa | null) =>
+  montarTela({
+    projetoId: "p",
+    listados: listados(mudancas),
+    pedido: aberto === undefined ? null : { documentoId: "d1", aberto },
+  });
+
+describe("as pastas", () => {
+  it("uma por estado visível, com a contagem dele, e só as que têm algo ali", () => {
+    const { pastas } = montar();
+    expect(pastas.map(({ nome, icone, documentos }) => [nome, icone, documentos])).toEqual([
+      ["Todos os documentos", "TODOS", 3],
+      ["WIP da minha equipe", "WIP", 2],
+      ["Compartilhado", "COMPARTILHADO", 0],
+      ["Publicado", "PUBLICADO", 2],
+      ["Arquivado", "ARQUIVADO", 0],
+    ]);
+    const executivo = pastas[3].pastas[0].pastas[0];
+    expect(executivo.pastas.map(({ nome, icone, documentos }) => [nome, icone, documentos])).toEqual([["Plantas", "SUBPASTA", 2]]);
+    expect(executivo.pastas[0].endereco).toBe("/p/p/documentos?estado=PUBLICADO&disciplina=arq&fase=EXECUTIVO&pasta=plantas");
+    expect(pastas[2].pastas).toEqual([]);
+    expect(montar({ wipSoDaPropriaEquipe: false }).pastas[1].nome).toBe("Em elaboração (WIP)");
+  });
+
+  it("com um só estado, não há esse nível, nem se o endereço o pedir (C68)", () => {
+    const semEstado = montar(daObra);
+    expect(semEstado.pastas.map(({ nome }) => nome)).toEqual(["Todos os documentos", "Arquitetura"]);
+    expect(montar({ ...daObra, lugar: { estado: "PUBLICADO" } })).toEqual(semEstado);
+  });
+
+  it("marca a aberta e o caminho até ela, sem confundir estados", () => {
+    const { pastas, caminho } = montar({ lugar: { estado: "WIP", ...naFase, pastaId: "plantas" } });
+    const marcadas: string[] = [];
+    const percorrer = (irmas: typeof pastas, prefixo: string) => {
+      for (const { nome, atual, noCaminho, pastas: filhas } of irmas) {
+        if (atual || noCaminho) marcadas.push(`${prefixo}${nome}${atual ? "*" : ""}`);
+        percorrer(filhas, `${prefixo}${nome}/`);
+      }
+    };
+    percorrer(pastas, "");
+    expect(marcadas).toEqual([
+      "WIP da minha equipe",
+      "WIP da minha equipe/Arquitetura",
+      "WIP da minha equipe/Arquitetura/Executivo",
+      "WIP da minha equipe/Arquitetura/Executivo/Plantas*",
+    ]);
+    expect(caminho).toBe("WIP da minha equipe / Arquitetura / Executivo / Plantas");
+  });
+
+  it("a fase aberta mostra as subpastas; o que só tem documentos em outro estado não aparece", () => {
+    expect(montar({ lugar: naFase }).subpastas).toMatchObject([
+      { nome: "Plantas", documentos: 2, porEstado: [{ estado: "WIP", documentos: 1 }, { estado: "PUBLICADO", documentos: 2 }] },
+      { nome: "Estudos", documentos: 1 },
+    ]);
+    expect(montar({ lugar: { estado: "PUBLICADO", ...naFase } }).subpastas.map(({ nome }) => nome)).toEqual(["Plantas"]);
+    expect(montar({ lugar: naFase, busca: "térreo" }).subpastas).toEqual([]);
+    expect(montar({ ...daObra, lugar: naFase }).subpastas.every((subpasta) => !("porEstado" in subpasta))).toBe(true);
+  });
+});
+
+describe("o que está oculto (C68)", () => {
+  it("lugar que a árvore não mostra dá a mesma tela de um que não existe", () => {
+    const inexistente = montar({ lugar: null, total: 0, linhas: [] });
+    expect(inexistente).toMatchObject({ caminho: "", vazio: { motivo: "NAO_ENCONTRADO" }, linhas: [] });
+    expect(montar({ lugar: { estado: "PUBLICADO", ...naFase, pastaId: "estudos" }, total: 0, linhas: [] })).toEqual(inexistente);
+    expect(montar({ lugar: { disciplinaId: "est" }, total: 0, linhas: [] })).toEqual(inexistente);
+  });
+
+  it("os dados enviados ao navegador não citam outros estados, ações negadas nem o que falta", () => {
+    const enviado = JSON.stringify(montar(daObra, documento({ revisoes: [revisao(1, "PUBLICADO")] })));
+    expect(enviado).not.toMatch(/WIP|COMPARTILHADO|ARQUIVADO|outras|porEstado|enderecoDeEnviar|allowedActions|versoes/);
+    expect(montar().enderecoDeEnviar).toBe("/p/p/enviar");
+  });
+
+  it("documento oculto ou inexistente deixa a lista como está, sem inspetor", () => {
+    const { linhas, pastas, vazio } = montar();
+    expect(montar({}, null)).toMatchObject({ linhas, pastas, vazio, documentoId: "d1", inspetor: null });
+  });
+});
+
+describe("as linhas", () => {
+  it("R02 em WIP fora das pastas de estado; dentro delas, todos os outros estados", () => {
+    const outrosEstados = [
+      { numero: 2, rxx: "R02", estado: "WIP" },
+      { numero: 0, rxx: "R00", estado: "ARQUIVADO" },
+    ] as const;
+    const linhas = [linha({ wipMaisNovo: "R02", outrosEstados })];
+    expect(montar({ linhas }).linhas[0].outras).toEqual([{ rxx: "R02", estado: "WIP" }]);
+    expect(montar({ linhas, lugar: { estado: "PUBLICADO" } }).linhas[0].outras).toEqual([
+      { rxx: "R02", estado: "WIP" },
+      { rxx: "R00", estado: "ARQUIVADO" },
+    ]);
+  });
+
+  it("título, nome original e nome de pasta não invertem a direção do texto (C70)", () => {
+    const invertido = "planta \u202Efdp.exe";
+    const arvore = [pasta({ chave: "arq", nome: invertido, lugar: { disciplinaId: "arq" }, contagem: contagem({ PUBLICADO: 1 }) })];
+    const arquivos = [{ ...revisao(0, "PUBLICADO").arquivos[0], nomeOriginal: invertido }];
+    const tela = montar(
+      { arvore, lugar: { disciplinaId: "arq" }, linhas: [linha({ titulo: invertido })], busca: invertido },
+      documento({ numeroExibido: 0, revisoes: [revisao(0, "PUBLICADO", { titulo: invertido, arquivos })] }),
+    );
+    expect(tela.linhas[0].titulo).toBe("planta \uFFFDfdp.exe");
+    expect(tela.inspetor).toMatchObject({ titulo: "planta \uFFFDfdp.exe", exibida: { arquivos: [{ nome: "planta \uFFFDfdp.exe" }] } });
+    expect(JSON.stringify(tela)).not.toContain("\u202E");
+  });
+});
+
+describe("o endereço (C65)", () => {
+  const noMeio = { busca: "térreo", ordem: "DATA", sentido: "DECRESCENTE", pagina: 2, total: 120, lugar: naFase } as const;
+  const NA_FASE = "/p/p/documentos?disciplina=arq&fase=EXECUTIVO";
+
+  it("abrir uma pasta volta à página 1, mantém a ordem e larga a busca", () => {
+    expect(montar(noMeio).pastas[0].endereco).toBe("/p/p/documentos?ordem=DATA&sentido=DECRESCENTE");
+  });
+
+  it("ordenar volta à página 1 e mantém a busca, a pasta e o inspetor; a mesma coluna inverte", () => {
+    const { ordens } = montar(noMeio, documento());
+    expect(ordens.DATA).toEqual({ direcao: "descending", endereco: `${NA_FASE}&q=t%C3%A9rreo&ordem=DATA&doc=d1` });
+    expect(ordens.TITULO).toEqual({ direcao: null, endereco: `${NA_FASE}&q=t%C3%A9rreo&ordem=TITULO&doc=d1` });
+    expect(montar({ ordem: "CODIGO" }).ordens.CODIGO.endereco).toBe("/p/p/documentos?sentido=DECRESCENTE");
+  });
+
+  it("as páginas mantêm o resto, e o resumo diz quais estão na tela", () => {
+    const linhas = Array.from({ length: 50 }, (_, indice) => linha({ documentoId: `d${indice}` }));
+    const comum = `${NA_FASE}&q=t%C3%A9rreo&ordem=DATA&sentido=DECRESCENTE`;
+    expect(montar({ ...noMeio, linhas }).paginas).toEqual({
+      resumo: "51 a 100 de 120 documentos",
+      anterior: comum,
+      proxima: `${comum}&pagina=3`,
+    });
+    expect(montar().paginas).toEqual({ resumo: "1 documento", anterior: null, proxima: null });
+  });
+
+  it("abrir e fechar o inspetor não muda o resto", () => {
+    const { linhas, semInspetor } = montar(noMeio, documento());
+    expect(linhas[0].endereco).toBe(`${semInspetor}&doc=d1`);
+    expect(semInspetor).toContain("pagina=2");
+  });
+});
+
+describe("a tela sem linhas", () => {
+  const vazio = { total: 0, linhas: [] };
+
+  it("distingue projeto, pasta, subpastas, busca e página depois da última", () => {
+    expect(montar(vazio).vazio).toEqual({ motivo: "PROJETO" });
+    expect(montar({ ...vazio, lugar: { estado: "ARQUIVADO" } }).vazio).toEqual({
+      motivo: "PASTA",
+      enderecoDeTudo: "/p/p/documentos",
+    });
+    expect(montar({ ...vazio, lugar: naFase }).vazio).toEqual({ motivo: "SO_SUBPASTAS" });
+    expect(montar({ ...vazio, busca: "x", lugar: naFase }).vazio).toEqual({
+      motivo: "BUSCA",
+      busca: "x",
+      limpar: "/p/p/documentos?disciplina=arq&fase=EXECUTIVO",
+      emTudo: "/p/p/documentos?q=x",
+    });
+    expect(montar({ ...vazio, busca: "x" }).vazio).toMatchObject({ emTudo: null });
+    expect(montar({ total: 60, linhas: [], pagina: 9 }).vazio).toEqual({ motivo: "PAGINA", primeira: "/p/p/documentos" });
+  });
+});
+
+describe("o inspetor", () => {
+  it("abre na revisão exibida e, em uma pasta de estado, na daquele estado", () => {
+    expect(montar({}, documento()).inspetor).toMatchObject({
+      titulo: "Térreo 1",
+      exibida: { rxx: "R01", estado: "COMPARTILHADO", arquivos: [{ id: "a1", nome: "planta.pdf", tamanho: "2 KB" }] },
+      atual: null,
+      disciplina: "Arquitetura",
+      fase: "Executivo",
+      subpasta: "Plantas",
+      revisoes: [{ rxx: "R01" }, { rxx: "R00" }],
+    });
+    expect(montar({ lugar: { estado: "PUBLICADO" } }, documento()).inspetor).toMatchObject({
+      titulo: "Térreo 0",
+      exibida: { rxx: "R00", vigencia: "SUBSTITUIDA" },
+      atual: { rxx: "R01", endereco: "/p/p/documentos?doc=d1" },
+    });
+  });
+
+  it("Abrir leva à revisão que ele mostra, e o endereço só a cita quando não é a que a página abriria", () => {
+    expect(montar({}, documento()).inspetor!.endereco).toBe("/p/p/documentos/d1");
+    expect(montar({ lugar: { estado: "PUBLICADO" } }, documento()).inspetor!.endereco).toBe("/p/p/documentos/d1?rev=R00");
+  });
+});

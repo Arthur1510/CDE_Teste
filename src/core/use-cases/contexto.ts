@@ -39,6 +39,10 @@ async function resolverAcesso(
 export const acessarProjeto = async (repositorios: Repositorios, contexto: Contexto, projetoId: string) =>
   resolverAcesso(repositorios, contexto, await repositorios.projetos.porId(projetoId));
 
+/** Como `acessarProjeto`, e segura até o fim da transação a configuração e os membros, sem parar os outros envios. */
+export const acessarProjetoParaEnvio = async (repositorios: Repositorios, contexto: Contexto, projetoId: string) =>
+  resolverAcesso(repositorios, contexto, await repositorios.projetos.bloquearParaEnvio(projetoId));
+
 /** Trava antes de conferir a permissão: quem acabou de perder o papel não conclui a ação. */
 const travarProjeto =
   (exigir: (acesso: AcessoAoProjeto) => void) =>

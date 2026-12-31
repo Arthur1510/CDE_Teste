@@ -1,0 +1,585 @@
+import { randomUUID } from "node:crypto";
+import { beforeEach, describe, expect, it } from "vitest";
+import { ESTADOS, type EstadoDaRevisao } from "@/core/domain/documento";
+import { ErroDeDominio, naoEncontrado } from "@/core/domain/erros";
+import { arquivoBaixado, arquivoEnviado, documentoMovido } from "@/core/domain/eventos";
+import type { Fase } from "@/core/domain/fase";
+import type { Formato } from "@/core/domain/formato";
+import { codigoDaRevisao } from "@/core/domain/padrao-nomenclatura";
+import { novaPasta, type Pasta } from "@/core/domain/pasta";
+import type { IStorageGateway } from "@/core/ports/storage-gateway";
+import { abrirDocumento } from "@/core/use-cases/abrir-documento";
+import { removerMembro } from "@/core/use-cases/alterar-membro";
+import { abrirPrancha, emitirDownload } from "@/core/use-cases/emitir-download";
+import { listarDocumentos, type PastaDeDocumentos } from "@/core/use-cases/listar-documentos";
+import { obterHistorico } from "@/core/use-cases/obter-historico";
+import { AGORA, type MontagemDeProjeto, type Pessoa } from "../apoio/cenario";
+import { LIMITES } from "../apoio/envio";
+import { usarBancoDeTeste } from "./apoio/banco-de-teste";
+import { gravarDocumento, type DocumentoGravado, type RevisaoAGravar } from "./apoio/documentos";
+
+const { consultar, fotografar, unitOfWork, cenario } = usarBancoDeTeste();
+
+const INEXISTENTE = naoEncontrado().dados;
+
+/** Só a URL importa aqui: a entrega de verdade está em entrega-de-arquivos.test.ts. */
+const armazenamento = {
+  createDownloadUrl: async (chave: string, validade: number) => `https://arquivos.invalid/${chave}?validade=${validade}`,
+} as IStorageGateway;
+const contextoDe = (pessoa: Pessoa) => ({ ...pessoa.em(), armazenamento, limitesDeArquivos: LIMITES });
+
+interface Prancha {
+  readonly disciplina: "ARQ" | "EST" | "PAI";
+  readonly fase: Fase;
+  readonly folha: string;
+  readonly emPlantas?: boolean;
+  readonly revisoes: readonly { readonly estado: EstadoDaRevisao; readonly versoes?: readonly (readonly Formato[])[] }[];
+}
+
+/** ARQ é da equipe de Ana, EST é da de Edu e PAI não tem equipe. A obra recebe só o executivo. */
+const PRANCHAS = {
+  A: {
+    disciplina: "ARQ",
+    fase: "EXECUTIVO",
+    folha: "F001",
+    revisoes: [
+      { estado: "ARQUIVADO" },
+      { estado: "PUBLICADO", versoes: [["PDF"], ["PDF", "DWG"]] },
+      { estado: "COMPARTILHADO" },
+      { estado: "WIP", versoes: [["PDF"], ["PDF"]] },
+    ],
+  },
+  B: { disciplina: "ARQ", fase: "LEGAL", folha: "F001", revisoes: [{ estado: "PUBLICADO" }, { estado: "WIP" }] },
+  C: {
+    disciplina: "ARQ",
+    fase: "EXECUTIVO",
+    folha: "F002",
+    emPlantas: true,
+    revisoes: [{ estado: "WIP", versoes: [["PDF"], ["PDF"]] }],
+  },
+  D: { disciplina: "EST", fase: "EXECUTIVO", folha: "F003", revisoes: [{ estado: "COMPARTILHADO" }] },
+  E: { disciplina: "ARQ", fase: "ANTEPROJETO", folha: "F001", revisoes: [{ estado: "WIP" }] },
+  F: { disciplina: "PAI", fase: "EXECUTIVO", folha: "F004", revisoes: [{ estado: "WIP" }] },
+} as const satisfies Record<string, Prancha>;
+type NomeDaPrancha = keyof typeof PRANCHAS;
+const NOMES = Object.keys(PRANCHAS) as NomeDaPrancha[];
+
+interface Alcance {
+  /** Escrito à mão, sem nenhuma função do domínio: os RXX que a pessoa vê em cada documento. */
+  readonly ve: Partial<Record<NomeDaPrancha, readonly number[]>>;
+  /** Os de "Todos os documentos". */
+  readonly exibe: readonly string[];
+  readonly versoesInternasDe: readonly NomeDaPrancha[];
+  readonly estados: readonly EstadoDaRevisao[];
+  readonly wipSoDaPropriaEquipe: boolean;
+  readonly arvore: readonly string[];
+}
+
+const DO_LEITOR = { A: [1], B: [0] };
+const TUDO = { A: [0, 1, 2, 3], B: [0, 1], C: [0], D: [0], E: [0], F: [0] };
+
+const ALCANCES: Record<string, Alcance> = {
+  coordenador: {
+    ve: TUDO,
+    exibe: ["A R02", "B R00", "C R00", "D R00", "E R00", "F R00"],
+    versoesInternasDe: NOMES,
+    estados: ESTADOS,
+    wipSoDaPropriaEquipe: false,
+    arvore: [
+      "ARQ 4",
+      "ARQ/ESTUDO_PRELIMINAR 0", "ARQ/ANTEPROJETO 1", "ARQ/LEGAL 1", "ARQ/PRE_EXECUTIVO 0", "ARQ/EXECUTIVO 2",
+      "ARQ/EXECUTIVO/Plantas 1", "ARQ/EXECUTIVO/Vazia 0",
+      "EST 1",
+      "EST/ESTUDO_PRELIMINAR 0", "EST/ANTEPROJETO 0", "EST/PRE_EXECUTIVO 0", "EST/EXECUTIVO 1",
+      "PAI 1",
+      "PAI/ESTUDO_PRELIMINAR 0", "PAI/ANTEPROJETO 0", "PAI/PRE_EXECUTIVO 0", "PAI/EXECUTIVO 1",
+    ],
+  },
+  "projetista da equipe": {
+    ve: { ...TUDO, F: [] },
+    exibe: ["A R02", "B R00", "C R00", "D R00", "E R00"],
+    versoesInternasDe: ["A", "B", "C", "E"],
+    estados: ESTADOS,
+    wipSoDaPropriaEquipe: true,
+    arvore: [
+      "ARQ 4",
+      "ARQ/ESTUDO_PRELIMINAR 0", "ARQ/ANTEPROJETO 1", "ARQ/LEGAL 1", "ARQ/PRE_EXECUTIVO 0", "ARQ/EXECUTIVO 2",
+      "ARQ/EXECUTIVO/Plantas 1", "ARQ/EXECUTIVO/Vazia 0",
+      "EST 1", "EST/EXECUTIVO 1",
+    ],
+  },
+  "projetista de outra equipe": {
+    ve: { A: [0, 1, 2], B: [0], D: [0] },
+    exibe: ["A R02", "B R00", "D R00"],
+    versoesInternasDe: ["D"],
+    estados: ESTADOS,
+    wipSoDaPropriaEquipe: true,
+    arvore: [
+      "ARQ 2", "ARQ/LEGAL 1", "ARQ/EXECUTIVO 1",
+      "EST 1",
+      "EST/ESTUDO_PRELIMINAR 0", "EST/ANTEPROJETO 0", "EST/PRE_EXECUTIVO 0", "EST/EXECUTIVO 1",
+    ],
+  },
+  obra: {
+    ve: { A: [1] },
+    exibe: ["A R01"],
+    versoesInternasDe: [],
+    estados: ["PUBLICADO"],
+    wipSoDaPropriaEquipe: false,
+    arvore: ["ARQ 1", "ARQ/EXECUTIVO 1"],
+  },
+  leitor: {
+    ve: DO_LEITOR,
+    exibe: ["A R01", "B R00"],
+    versoesInternasDe: [],
+    estados: ["PUBLICADO"],
+    wipSoDaPropriaEquipe: false,
+    arvore: ["ARQ 2", "ARQ/LEGAL 1", "ARQ/EXECUTIVO 1"],
+  },
+  "leitor com uma liberação": {
+    ve: { ...DO_LEITOR, C: [0] },
+    exibe: ["A R01", "B R00", "C R00"],
+    versoesInternasDe: [],
+    estados: ["WIP", "PUBLICADO"],
+    wipSoDaPropriaEquipe: false,
+    arvore: ["ARQ 3", "ARQ/LEGAL 1", "ARQ/EXECUTIVO 2", "ARQ/EXECUTIVO/Plantas 1"],
+  },
+};
+const PAPEIS = Object.keys(ALCANCES);
+const DE_FORA = ["administrador geral", "membro removido", "estranho"];
+
+let ria: MontagemDeProjeto;
+let ipe: MontagemDeProjeto;
+let ana: Pessoa;
+let pastas: Record<"plantas" | "vazia", Pasta>;
+let gravadas: Record<NomeDaPrancha, DocumentoGravado>;
+let doIpe: DocumentoGravado;
+let pessoas: Record<string, Pessoa>;
+
+const marca = (nome: string, numero: number) => `Título ${nome}${numero} reservado`;
+
+const registrarEnvios = ({ documento, revisoes, arquivos }: DocumentoGravado, usuarioId: string) =>
+  unitOfWork.run(({ eventos }) =>
+    eventos.registrar(
+      arquivos.map((arquivo) =>
+        arquivoEnviado(
+          { documento, revisao: revisoes.find(({ id }) => id === arquivo.revisaoId)!, arquivo },
+          { usuarioId, agora: AGORA },
+        ),
+      ),
+    ),
+  );
+
+beforeEach(async () => {
+  ria = await cenario.projeto("RIA");
+  ipe = await cenario.projeto("IPE");
+  const arquitetura = await cenario.equipe(ria, "Arquitetura", ["ARQ"]);
+  const estrutura = await cenario.equipe(ria, "Estrutura", ["EST"]);
+  await unitOfWork.run(async ({ projetos }) => {
+    const atual = await projetos.estrutura(ria.id);
+    const { EST, PAI, ARQ } = ria.disciplinas;
+    const previstas = atual.fasesPorDisciplina;
+    await projetos.salvarEstrutura({
+      ...atual,
+      fasesPorDisciplina: {
+        [EST]: previstas[EST],
+        [PAI]: previstas[PAI],
+        [ARQ]: ["ESTUDO_PRELIMINAR", "ANTEPROJETO", "LEGAL", "PRE_EXECUTIVO", "EXECUTIVO"],
+      },
+    });
+  });
+  ana = await cenario.membro(ria, "ana", "PROJETISTA", arquitetura.id);
+  const removido = await cenario.membro(ria, "removido", "PROJETISTA", arquitetura.id);
+  await removerMembro(ria.coordenador.em(), { projetoId: ria.id, membroId: removido.membroId });
+  const liberado = await cenario.membro(ria, "liberado", "LEITOR");
+  pessoas = {
+    coordenador: ria.coordenador,
+    "projetista da equipe": ana,
+    "projetista de outra equipe": await cenario.membro(ria, "edu", "PROJETISTA", estrutura.id),
+    obra: await cenario.membro(ria, "obra", "OBRA"),
+    leitor: await cenario.membro(ria, "leitor", "LEITOR"),
+    "leitor com uma liberação": liberado,
+    "administrador geral": await cenario.administrador(),
+    "membro removido": removido,
+    estranho: await cenario.conta("estranho"),
+  };
+
+  const pasta = (nome: string) =>
+    novaPasta({ projetoId: ria.id, disciplinaId: ria.disciplinas.ARQ, fase: "EXECUTIVO", maeId: null, nome }, [], AGORA);
+  pastas = { plantas: pasta("Plantas"), vazia: pasta("Vazia") };
+  await unitOfWork.run(async ({ documentos, projetos }) => {
+    for (const nova of Object.values(pastas)) await documentos.salvarPasta(nova);
+    await projetos.salvarLiberacao({
+      id: randomUUID(),
+      projetoId: ria.id,
+      disciplinaId: ria.disciplinas.ARQ,
+      fase: "EXECUTIVO",
+      pastaId: pastas.plantas.id,
+      para: { tipo: "MEMBRO", id: liberado.membroId },
+      estados: ["WIP"],
+      validoAte: null,
+      liberadaPor: ria.coordenador.usuario.id,
+      criadaEm: AGORA,
+      encerradaEm: null,
+    });
+  });
+
+  const gravar = async (nome: NomeDaPrancha): Promise<[NomeDaPrancha, DocumentoGravado]> => {
+    const { disciplina, fase, folha, revisoes, ...resto }: Prancha = PRANCHAS[nome];
+    const gravado = await gravarDocumento(unitOfWork, {
+      projetoId: ria.id,
+      disciplinaId: ria.disciplinas[disciplina],
+      fase,
+      chavePrancha: `${disciplina}-${folha}`,
+      pastaId: resto.emPlantas ? pastas.plantas.id : null,
+      autorId: ana.usuario.id,
+      revisoes: revisoes.map((revisao, numero): RevisaoAGravar => ({
+        ...revisao,
+        titulo: marca(nome, numero),
+        codigo: `RIA-${nome}${numero}`,
+      })),
+    });
+    await registrarEnvios(gravado, ana.usuario.id);
+    return [nome, gravado];
+  };
+  gravadas = {} as typeof gravadas;
+  for (const nome of NOMES) gravadas[nome] = (await gravar(nome))[1];
+  // De outro projeto, publicado: o endereço de um projeto não serve para abrir o que é de outro.
+  doIpe = await gravarDocumento(unitOfWork, {
+    projetoId: ipe.id,
+    disciplinaId: ipe.disciplinas.ARQ,
+    chavePrancha: "ARQ-F001",
+    autorId: ipe.coordenador.usuario.id,
+    revisoes: [{ estado: "PUBLICADO" }],
+  });
+  await unitOfWork.run(({ eventos }) =>
+    eventos.registrar([
+      arquivoBaixado(
+        { documento: gravadas.A.documento, revisao: gravadas.A.revisoes[1], arquivo: gravadas.A.arquivos[2] },
+        { usuarioId: pessoas.obra.usuario.id, agora: AGORA },
+      ),
+      documentoMovido({ ...gravadas.C.documento, pastaId: pastas.vazia.id }, gravadas.C.documento, {
+        usuarioId: ana.usuario.id,
+        agora: AGORA,
+      }),
+    ]),
+  );
+});
+
+const recusa = async (acao: Promise<unknown>) =>
+  acao.then(
+    () => "SEM ERRO",
+    (erro: unknown) => (erro instanceof ErroDeDominio ? erro.dados : erro),
+  );
+
+const listar = (pessoa: Pessoa, parametros: Record<string, string> = {}) =>
+  listarDocumentos(pessoa.em(), { projetoId: ria.id, parametros });
+const abrir = (pessoa: Pessoa, documentoId: string) => abrirDocumento(pessoa.em(), { projetoId: ria.id, documentoId });
+const historico = (pessoa: Pessoa, documentoId: string) =>
+  obterHistorico(pessoa.em(), { projetoId: ria.id, documentoId });
+const ENTREGAS = { baixar: emitirDownload, "abrir a prancha": abrirPrancha };
+
+const nomeDe = (documentoId: string) => NOMES.find((nome) => gravadas[nome].documento.id === documentoId);
+const numerosQueVe = ({ ve }: Alcance, nome: NomeDaPrancha): readonly number[] => ve[nome] ?? [];
+
+const achatar = (arvore: readonly PastaDeDocumentos[], caminho = ""): string[] =>
+  arvore.flatMap((pasta) => {
+    const aqui = `${caminho}${pasta.codigo ?? (pasta.lugar.pastaId ? pasta.nome : pasta.chave)}`;
+    return [`${aqui} ${pasta.contagem.todos}`, ...achatar(pasta.pastas, `${aqui}/`)];
+  });
+
+/** Tudo o que identifica cada revisão, para procurar em respostas inteiras. */
+const sinaisDaRevisao = (nome: NomeDaPrancha, numero: number): string[] => {
+  const { revisoes, arquivos } = gravadas[nome];
+  const revisao = revisoes[numero];
+  return [
+    revisao.id,
+    revisao.codigo,
+    revisao.titulo,
+    ...arquivos.filter(({ revisaoId }) => revisaoId === revisao.id).map(({ id }) => id),
+  ];
+};
+
+describe("cada papel, em cada consulta (C53 a C57)", () => {
+  it.each(PAPEIS)("%s: lista e árvore só trazem o que vê, em todas as pastas de estado", async (papel) => {
+    const alcance = ALCANCES[papel];
+    const pessoa = pessoas[papel];
+    const todos = await listar(pessoa);
+    expect(todos.linhas.map(({ documentoId, rxx }) => `${nomeDe(documentoId)} ${rxx}`).sort()).toEqual(alcance.exibe);
+    expect([todos.total, todos.contagem.todos]).toEqual([alcance.exibe.length, alcance.exibe.length]);
+    expect(todos.estados).toEqual(alcance.estados);
+    expect(todos.wipSoDaPropriaEquipe).toBe(alcance.wipSoDaPropriaEquipe);
+    expect(achatar(todos.arvore)).toEqual(alcance.arvore);
+
+    for (const estado of ESTADOS) {
+      const esperadas = NOMES.flatMap((nome) => {
+        const doEstado = numerosQueVe(alcance, nome).filter((numero) => PRANCHAS[nome].revisoes[numero]!.estado === estado);
+        return doEstado.length > 0 ? [`${nome} ${codigoDaRevisao(Math.max(...doEstado))}`] : [];
+      });
+      const { linhas, total, lugar } = await listar(pessoa, { estado });
+      expect(linhas.map(({ documentoId, rxx }) => `${nomeDe(documentoId)} ${rxx}`).sort(), estado).toEqual(esperadas);
+      expect([total, todos.contagem.porEstado[estado]], estado).toEqual([esperadas.length, esperadas.length]);
+      expect(lugar, estado).toEqual(alcance.estados.includes(estado) ? { estado } : null);
+    }
+  });
+
+  it.each(PAPEIS)("%s: a busca só encontra pela revisão exibida", async (papel) => {
+    const encontrados: string[] = [];
+    for (const nome of NOMES) {
+      for (const numero of PRANCHAS[nome].revisoes.keys()) {
+        for (const q of [marca(nome, numero), `ria-${nome}${numero}`]) {
+          const { linhas, total } = await listar(pessoas[papel], { q });
+          expect(linhas).toHaveLength(total);
+          for (const { rxx } of linhas) encontrados.push(`${nome} ${rxx}`);
+        }
+      }
+    }
+    expect(encontrados).toEqual(ALCANCES[papel].exibe.flatMap((exibido) => [exibido, exibido]));
+  });
+
+  it.each(PAPEIS)("%s: abrir, versões internas e outras fases", async (papel) => {
+    const alcance = ALCANCES[papel];
+    for (const nome of NOMES) {
+      const { documento, revisoes, arquivos } = gravadas[nome];
+      const numeros = numerosQueVe(alcance, nome).toReversed();
+      if (numeros.length === 0) {
+        expect(await recusa(abrir(pessoas[papel], documento.id)), nome).toEqual(INEXISTENTE);
+        continue;
+      }
+      const aberto = await abrir(pessoas[papel], documento.id);
+      expect(aberto.revisoes.map(({ numero }) => numero), nome).toEqual(numeros);
+      for (const { id, numero, versoesInternas, ...revisao } of aberto.revisoes) {
+        const daRevisao = arquivos.filter(({ revisaoId }) => revisaoId === id);
+        const { versaoAtual } = revisoes[numero];
+        const atuais = daRevisao.filter(({ versaoInterna }) => versaoInterna === versaoAtual).map((arquivo) => arquivo.id);
+        expect(revisao.arquivos.map((arquivo) => arquivo.id).sort(), nome).toEqual(atuais.sort());
+        const esperadas = Array.from({ length: versaoAtual }, (_, indice) => versaoAtual - indice);
+        expect(versoesInternas?.map((versao) => versao.numero) ?? null, `${papel}, ${nome}`).toEqual(
+          alcance.versoesInternasDe.includes(nome) ? esperadas : null,
+        );
+      }
+      const mesmaPrancha = NOMES.filter((outra) => gravadas[outra].documento.chavePrancha === documento.chavePrancha);
+      expect(
+        aberto.fases.flatMap(({ fase, documento: dela }) =>
+          dela ? [[fase.valor, nomeDe(dela.documentoId), dela.revisoes.map(({ numero }) => numero)]] : [],
+        ),
+        nome,
+      ).toEqual(
+        (["ANTEPROJETO", "LEGAL", "EXECUTIVO"] as const).flatMap((fase) =>
+          mesmaPrancha
+            .filter((outra) => PRANCHAS[outra].fase === fase && numerosQueVe(alcance, outra).length > 0)
+            .map((outra) => [fase, outra, numerosQueVe(alcance, outra).toReversed()]),
+        ),
+      );
+    }
+  });
+
+  it.each(PAPEIS)("%s: histórico só com o que vê, e acessos só para a coordenação", async (papel) => {
+    const alcance = ALCANCES[papel];
+    for (const nome of NOMES) {
+      const { documento, revisoes, arquivos } = gravadas[nome];
+      const numeros = numerosQueVe(alcance, nome);
+      if (numeros.length === 0) {
+        expect(await recusa(historico(pessoas[papel], documento.id)), nome).toEqual(INEXISTENTE);
+        continue;
+      }
+      const internas = alcance.versoesInternasDe.includes(nome);
+      const { eventos, acessos } = await historico(pessoas[papel], documento.id);
+      const enviados = eventos.flatMap((evento) =>
+        evento.tipo === "ARQUIVO_ENVIADO" ? [`${evento.rxx} ${evento.formato} v${evento.versaoInterna}`] : [],
+      );
+      const esperados = arquivos.flatMap(({ revisaoId, versaoInterna, formato }) => {
+        const revisao = revisoes.find(({ id }) => id === revisaoId)!;
+        const aparece = numeros.includes(revisao.numero) && (internas || versaoInterna === revisao.versaoAtual);
+        return aparece ? [`${codigoDaRevisao(revisao.numero)} ${formato} v${internas ? versaoInterna : null}`] : [];
+      });
+      expect(enviados.sort(), nome).toEqual(esperados.sort());
+      const organiza = papel === "coordenador" || papel === "projetista da equipe";
+      expect(eventos.filter(({ tipo }) => tipo === "DOCUMENTO_MOVIDO"), nome).toEqual(
+        nome === "C"
+          ? [{ tipo: "DOCUMENTO_MOVIDO", quem: "ana", quando: AGORA, de: organiza ? "Vazia" : null, para: "Plantas" }]
+          : [],
+      );
+      expect(acessos?.recentes.map(({ quem, rxx }) => `${quem} ${rxx}`) ?? null, nome).toEqual(
+        papel === "coordenador" ? (nome === "A" ? ["obra R01"] : []) : null,
+      );
+    }
+  });
+
+  it.each(PAPEIS)("%s: baixa e abre só os arquivos que vê; os demais não existem e nada é registrado", async (papel) => {
+    const alcance = ALCANCES[papel];
+    const totalDeEventos = async () => (await consultar("SELECT id FROM cde.evento")).length;
+    for (const nome of NOMES) {
+      const { revisoes, arquivos } = gravadas[nome];
+      for (const { id: arquivoId, revisaoId, versaoInterna, formato, chaveStorage } of arquivos) {
+        const { numero, versaoAtual } = revisoes.find(({ id }) => id === revisaoId)!;
+        const alcanca =
+          numerosQueVe(alcance, nome).includes(numero) &&
+          (versaoInterna === versaoAtual || alcance.versoesInternasDe.includes(nome));
+        for (const [entrega, entregar] of Object.entries(ENTREGAS)) {
+          const antes = await totalDeEventos();
+          const resposta = await entregar(contextoDe(pessoas[papel]), { projetoId: ria.id, arquivoId }).catch(
+            (erro: unknown) => (erro as ErroDeDominio).dados,
+          );
+          const onde = `${entrega}: ${nome} R0${numero} v${versaoInterna} ${formato}`;
+          const depois = (await totalDeEventos()) - antes;
+          if (!alcanca) expect([resposta, depois], onde).toEqual([INEXISTENTE, 0]);
+          else if (entrega !== "baixar" && formato !== "PDF") {
+            expect([resposta, depois], onde).toEqual([expect.objectContaining({ codigo: "INVALIDO" }), 0]);
+          } else {
+            expect([resposta, depois], onde).toEqual([{ url: `https://arquivos.invalid/${chaveStorage}?validade=300` }, 1]);
+          }
+        }
+      }
+    }
+  });
+
+  it.each(PAPEIS)("%s: nenhuma resposta, inteira, traz dado interno ou sinal do que está oculto", async (papel) => {
+    const alcance = ALCANCES[papel];
+    const pessoa = pessoas[papel];
+    const respostas: unknown[] = [await listar(pessoa)];
+    for (const estado of ESTADOS) respostas.push(await listar(pessoa, { estado }));
+    for (const nome of NOMES.filter((outra) => numerosQueVe(alcance, outra).length > 0)) {
+      respostas.push(await abrir(pessoa, gravadas[nome].documento.id), await historico(pessoa, gravadas[nome].documento.id));
+    }
+    const texto = JSON.stringify(respostas);
+
+    const ocultos = NOMES.flatMap((nome) => {
+      const numeros = numerosQueVe(alcance, nome);
+      const { documento, arquivos, revisoes } = gravadas[nome];
+      const antigos = arquivos.filter(
+        ({ revisaoId, versaoInterna }) => versaoInterna < revisoes.find(({ id }) => id === revisaoId)!.versaoAtual,
+      );
+      return [
+        ...(numeros.length === 0 ? [documento.id] : []),
+        ...revisoes.filter(({ numero }) => !numeros.includes(numero)).flatMap(({ numero }) => sinaisDaRevisao(nome, numero)),
+        ...(alcance.versoesInternasDe.includes(nome) ? [] : antigos.map(({ id }) => id)),
+      ];
+    });
+    const deNinguem = [
+      ...NOMES.flatMap((nome) => gravadas[nome].arquivos.flatMap(({ chaveStorage, sha256 }) => [chaveStorage, sha256])),
+      ...Object.values(pessoas).map(({ usuario }) => usuario.id),
+      "chaveStorage",
+      "chavePrancha",
+      "autorId",
+      doIpe.documento.id,
+    ];
+    expect([...ocultos, ...deNinguem].filter((sinal) => texto.includes(sinal))).toEqual([]);
+    // Sem isto, a busca acima passaria com respostas vazias.
+    const visiveis = NOMES.flatMap((nome) => numerosQueVe(alcance, nome).map((numero) => gravadas[nome].revisoes[numero].id));
+    expect(visiveis.filter((id) => !texto.includes(id))).toEqual([]);
+  });
+
+  it.each(DE_FORA)("%s: tudo é igual a um projeto que não existe, e nada é gravado", async (quem) => {
+    const pessoa = pessoas[quem];
+    const antes = await fotografar();
+    const [documentoId, arquivoId] = [gravadas.A.documento.id, gravadas.A.arquivos[0].id];
+    for (const projetoId of [ria.id, randomUUID(), "x"]) {
+      for (const acao of [
+        listarDocumentos(pessoa.em(), { projetoId }),
+        listarDocumentos(pessoa.em(), { projetoId, parametros: { q: "planta", estado: "PUBLICADO" } }),
+        abrirDocumento(pessoa.em(), { projetoId, documentoId }),
+        obterHistorico(pessoa.em(), { projetoId, documentoId }),
+        emitirDownload(contextoDe(pessoa), { projetoId, arquivoId }),
+        abrirPrancha(contextoDe(pessoa), { projetoId, arquivoId }),
+      ]) {
+        expect(await recusa(acao)).toEqual(INEXISTENTE);
+      }
+    }
+    expect(await fotografar()).toEqual(antes);
+  });
+
+  it("id inexistente, malformado ou de outro projeto responde o mesmo que o oculto, até para a coordenação", async () => {
+    const antes = await fotografar();
+    for (const [documentoId, arquivoId] of [
+      [randomUUID(), randomUUID()],
+      ["x", "x"],
+      ["", ""],
+      [`${gravadas.A.documento.id}\u0000`, `${gravadas.A.arquivos[0].id}\u0000`],
+      [doIpe.documento.id, doIpe.arquivos[0].id],
+      [gravadas.A.arquivos[0].id, gravadas.A.documento.id],
+    ]) {
+      const dados = { projetoId: ria.id, arquivoId };
+      const { coordenador } = pessoas;
+      for (const acao of [
+        abrir(coordenador, documentoId),
+        historico(coordenador, documentoId),
+        emitirDownload(contextoDe(coordenador), dados),
+        abrirPrancha(contextoDe(coordenador), dados),
+      ]) {
+        expect(await recusa(acao), documentoId).toEqual(INEXISTENTE);
+      }
+    }
+    expect(await fotografar()).toEqual(antes);
+  });
+});
+
+describe("o oculto não muda nenhuma resposta (C51, C57)", () => {
+  const SEM_WIP_DE_ARQUITETURA = ["projetista de outra equipe", "obra", "leitor", "leitor com uma liberação"];
+
+  const tudoDe = async (pessoa: Pessoa) => {
+    const buscas: Record<string, string>[] = [{}, ...ESTADOS.map((estado) => ({ estado })), { q: "título" }, { fase: "EXECUTIVO" }, { disciplina: ria.disciplinas.ARQ }];
+    const listas = [];
+    for (const parametros of buscas) listas.push(await listar(pessoa, parametros));
+    const abertos = [];
+    for (const nome of NOMES) {
+      const { id } = gravadas[nome].documento;
+      abertos.push(await recusa(abrir(pessoa, id)), await recusa(historico(pessoa, id)));
+      abertos.push(await abrir(pessoa, id).catch(() => null), await historico(pessoa, id).catch(() => null));
+    }
+    return { listas, abertos };
+  };
+
+  it("WIP, documento, fase, subpasta e acessos novos, todos fora do alcance, deixam tudo exatamente igual", async () => {
+    const antes: Record<string, unknown> = {};
+    for (const papel of SEM_WIP_DE_ARQUITETURA) antes[papel] = await tudoDe(pessoas[papel]);
+    const daCoordenacao = await tudoDe(pessoas.coordenador);
+
+    const secreta = novaPasta(
+      { projetoId: ria.id, disciplinaId: ria.disciplinas.ARQ, fase: "EXECUTIVO", maeId: null, nome: "Secreta" },
+      Object.values(pastas),
+      AGORA,
+    );
+    await unitOfWork.run(({ documentos }) => documentos.salvarPasta(secreta));
+    const comum = { projetoId: ria.id, disciplinaId: ria.disciplinas.ARQ, autorId: ana.usuario.id };
+    const wip = [{ estado: "WIP" as const, titulo: "Título novo", versoes: [["PDF"], ["PDF"]] as Formato[][] }];
+    for (const novo of [
+      { ...comum, chavePrancha: "ARQ-F001", fase: "PRE_EXECUTIVO" as const, revisoes: wip },
+      { ...comum, chavePrancha: "ARQ-F009", pastaId: secreta.id, revisoes: wip },
+    ]) {
+      await registrarEnvios(await gravarDocumento(unitOfWork, novo), ana.usuario.id);
+    }
+    // Outra versão do WIP que já existia, com outro título e outro código.
+    const { documento, revisoes } = gravadas.B;
+    const mudada = { ...revisoes[1], versaoAtual: 2, titulo: "Título mudado", codigo: "RIA-MUDADO" };
+    const arquivo = {
+      ...gravadas.B.arquivos[1],
+      id: randomUUID(),
+      versaoInterna: 2,
+      chaveStorage: "projetos/novo",
+    };
+    await unitOfWork.run(async ({ documentos, eventos }) => {
+      await documentos.salvarRevisao(documento, mudada);
+      await documentos.acrescentarArquivo(documento, arquivo);
+      const por = { usuarioId: ana.usuario.id, agora: AGORA };
+      await eventos.registrar([
+        arquivoEnviado({ documento, revisao: mudada, arquivo }, por),
+        arquivoBaixado({ documento, revisao: revisoes[0], arquivo: gravadas.B.arquivos[0] }, por),
+      ]);
+    });
+
+    for (const papel of SEM_WIP_DE_ARQUITETURA) expect(await tudoDe(pessoas[papel]), papel).toEqual(antes[papel]);
+    expect(await tudoDe(pessoas.coordenador)).not.toEqual(daCoordenacao);
+  });
+
+  it("uma fase com documento oculto é igual a uma sem documento", async () => {
+    const faseDe = async (papel: string, valor: Fase) =>
+      (await abrir(pessoas[papel], gravadas.A.documento.id)).fases.find(({ fase }) => fase.valor === valor)!;
+    for (const papel of SEM_WIP_DE_ARQUITETURA) {
+      const [comOculto, semNada] = [await faseDe(papel, "ANTEPROJETO"), await faseDe(papel, "PRE_EXECUTIVO")];
+      expect({ ...comOculto, fase: null }, papel).toEqual({ ...semNada, fase: null });
+      expect(comOculto.documento, papel).toBeNull();
+    }
+    expect((await faseDe("coordenador", "ANTEPROJETO")).documento).not.toBeNull();
+  });
+});

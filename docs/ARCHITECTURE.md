@@ -54,17 +54,17 @@ Termos do domínio em português sem acento, como no PRD (`Revisao`, `COMPARTILH
 | `Equipe` | Entidade | Tem uma ou mais disciplinas, que definem o que ela pode enviar |
 | `Membro` | Entidade | Liga pessoa e projeto, com um papel. `PROJETISTA` tem equipe; `COORDENADOR`, `OBRA` e `LEITOR` não têm. O último `COORDENADOR` não pode sair nem mudar de papel |
 | `Convite` | Entidade | E-mail, papel e equipe fixos, uso único, com validade; guarda só o hash do token. Um pendente por e-mail em cada projeto (ADR-006) |
-| `PadraoNomenclatura` | Entidade versionada | Campos, separador e códigos. Empresa e centro de custo, opcionais, têm um só código por projeto; a descrição, também opcional, é só metadado; os campos extras têm identificador fixo, e o nome deles é um rótulo. Cada documento registra a versão usada, por isso mudanças não o invalidam |
+| `PadraoNomenclatura` | Entidade versionada | Campos, separador e códigos. Empresa e centro de custo, opcionais, têm um só código por projeto; a descrição, também opcional, é só metadado; os campos extras têm identificador fixo, e o nome deles é um rótulo. Cada revisão registra a versão usada, por isso mudanças não a invalidam; com documentos, trava o que identifica a prancha |
 | `EstruturaPastas` | Value object do projeto | Ordem dos níveis (disciplina e fase), fases previstas por disciplina e fases que a obra recebe |
 | `Pasta` | Entidade | Subpasta de um par disciplina + fase, com pasta-mãe opcional do mesmo par. Os níveis gerais não são gravados: estado deriva da revisão; disciplina e fase, do código |
 | `LiberacaoPasta` | Entidade | Disciplina, fase e subpasta (as duas últimas opcionais), equipe **ou** membro, estados a mais (`WIP`, `COMPARTILHADO`), validade opcional e quem liberou. Remover encerra a liberação, sem apagar o registro (ADR-009) |
 | `CodigoDocumento`, `CodigoRevisao` | Value objects | Leitura e montagem do nome; ordem e próximo `RXX` |
-| `Documento` | Raiz de agregado | Código sem revisão, equipe autora e subpasta opcional. Calcula o `RXX` esperado e a chave que o reconhece em outras fases (disciplina, tipo, se houver, folha e campos extras), nunca com a descrição, a empresa ou o centro de custo |
-| `Revisao` | Entidade do agregado | Estado, versão interna atual, descrição lida do nome, arquivos e o texto opcional do que mudou, congelado na submissão |
+| `Documento` | Raiz de agregado | Reconhecido por projeto, fase e chave da prancha, nunca pelo texto do código. A equipe é a da disciplina, sem cópia; subpasta opcional. Calcula o `RXX` esperado e a chave, a mesma em todas as fases (disciplina, tipo, se houver, folha e campos extras), nunca com a descrição, a empresa ou o centro de custo |
+| `Revisao` | Entidade do agregado | Código escrito, versão do padrão, estado, versão interna atual, título, arquivos e o texto opcional do que mudou, congelado na submissão |
 | `Arquivo` | Entidade imutável | Formato, tamanho, SHA-256, chave no storage e versão interna |
 | `Envio` | Entidade | Reserva de upload: `AGUARDANDO`, `CONFIRMADO`, `RECUSADO` ou `EXPIRADO` |
 | `Submissao` | Entidade | Pedido de `COMPARTILHAMENTO` ou `PUBLICACAO`: `PENDENTE`, `APROVADA`, `DEVOLVIDA` ou `CANCELADA`. Guarda quem decidiu e, só em publicação aprovada, as ressalvas |
-| `Apontamento` | Entidade, union por `tipo`: `PROJETO` ou `RFI` (ADR-010) | Comum: revisão de origem, responsável, prazo, prioridade, pavimento, local, status, comentários e imagens. `PROJETO`: visibilidade (`INTERNO` ou `EQUIPES`), documentos relacionados, documento da fase seguinte e revisão em que foi resolvido. `RFI`: número no projeto e serviço parado. As imagens usam o upload em 2 fases e só são vistas por quem vê o apontamento |
+| `Apontamento` | Entidade, union por `tipo`: `PROJETO` ou `RFI` (ADR-010) | Comum: revisão de origem, responsável, prazo, prioridade, pavimento, local, posição opcional em um arquivo (ADR-012), status, comentários e imagens. `PROJETO`: visibilidade (`INTERNO` ou `EQUIPES`), documentos relacionados, documento da fase seguinte e revisão em que foi resolvido. `RFI`: número no projeto e serviço parado. As imagens usam o upload em 2 fases e só são vistas por quem vê o apontamento |
 | `EventoDeDominio` | Union type | Fatos que alimentam auditoria e notificações (ADR-005) |
 | `policies.ts` | Políticas puras | Permissões, transições, visibilidade e `allowedActions` |
 
@@ -89,7 +89,7 @@ Termos do domínio em português sem acento, como no PRD (`Revisao`, `COMPARTILH
 | 2. Isolamento do WIP | `escopoDeVisibilidade` (ADR-004) | Filtro aplicado na própria consulta |
 | 3. Imutabilidade | Não há caso de uso de edição ou exclusão | Trigger contra `UPDATE`/`DELETE` em `arquivo`; chave definitiva sem URL de escrita (ADR-001) |
 | 4. Segregação | `podeDecidir` exige `COORDENADOR` | `CHECK`: tem equipe se, e somente se, for `PROJETISTA`; único por (`projeto`, `usuario`) entre os membros ativos. A regra do último coordenador trava a linha do `Projeto` |
-| 5. Nomenclatura | Validada ao iniciar **e** ao confirmar o envio | Único por (`projeto`, `codigo`) |
+| 5. Nomenclatura | Validada ao iniciar **e** ao confirmar o envio | Único por (`projeto`, `fase`, `chave_prancha`) |
 | 6. Vigência única | Máquina de estados | Índice único parcial (`documento`, `estado`) exceto `ARQUIVADO`; único (`documento`, `rxx`) |
 | 7. Auditoria | Evento gravado na mesma transação da ação | Trigger contra `UPDATE`, `DELETE` e `TRUNCATE` |
 | 8. Obra só com o que pode executar | `escopoDeVisibilidade` recebe as fases da obra | Filtro aplicado na própria consulta |
@@ -110,7 +110,7 @@ Transições e confirmações de envio travam a linha do `Documento` (`SELECT ..
 | `IEventoRepository` | `registrar(eventos)`, `consultarAuditoria`, `downloadsDaRevisao` | Drizzle | O mesmo |
 | `INotificacaoRepository` (F05) | `criar`, `listar`, `marcarLida`, `pendentesDeResumo` | Drizzle | O mesmo |
 | `IPainelRepository` (F07) | `consultar(projetoId, filtros)`: somente leitura (ADR-008) | Drizzle | O mesmo |
-| `IStorageGateway` | `createUploadTicket`, `getObjectMetadata`, `promoteObject`, `createDownloadUrl` | R2 | Servidor de arquivos local |
+| `IStorageGateway` | `createUploadTicket`, `getObjectMetadata`, `promoteObject`, `createDownloadUrl`, `discardObject` | R2 | Servidor de arquivos local |
 | `IAuthProvider` | `getCurrentUser`, `cadastrar`, `criarConta`, `entrar`, `sair`, `criarSenhaPorCodigo`, `pedirRecuperacao`, `alterarSenha` | Supabase Auth | Contas em arquivo e atalho para os usuários de teste |
 | `IEmailGateway` (F05) | `enviar` | Resend | Grava em `.local/emails/` |
 
@@ -194,7 +194,7 @@ Conferido na documentação oficial em 2026-12-26. Os limites usados pelo sistem
 
 ### ADR-004: Visibilidade como dado, não como `if`
 - **Contexto:** o isolamento do WIP vale para listas, buscas, contagens, links e notificações. Filtrar depois da consulta quebra a paginação e vaza totais.
-- **Decisão:** `escopoDeVisibilidade(membro, liberacoes, fasesDaObra, agora)` devolve um objeto puro, que o repositório traduz para SQL. `podeVer(escopo, revisao)` usa o mesmo objeto para itens isolados. O escopo reúne o que o papel permite e, somadas, as liberações de pasta ainda válidas. Apontamentos têm escopo próprio, que ignora as liberações.
+- **Decisão:** `escopoDeVisibilidade(membro, disciplinasDaEquipe, liberacoes, fasesDaObra, agora)` devolve um objeto puro, que o repositório traduz para SQL. `podeVer(escopo, revisao)` usa o mesmo objeto para itens isolados. O escopo reúne o que o papel permite e, somadas, as liberações de pasta ainda válidas. Apontamentos têm escopo próprio, que ignora as liberações.
 - **Trade-off aceito:** existem duas interpretações do escopo. Um teste compara as duas sobre a mesma massa de dados.
 
 ### ADR-005: Um evento alimenta auditoria e notificações
@@ -248,6 +248,17 @@ Conferido na documentação oficial em 2026-12-26. Os limites usados pelo sistem
 - **Descartado:** quinto papel `ADMIN`, que obrigaria todas as regras de documento a tratá-lo; administrador como coordenador automático de todos os projetos.
 - **Trade-off aceito:** o administrador pode se tornar coordenador de qualquer projeto e, assim, ver o conteúdo. O sistema não impede, mas registra.
 
+### ADR-012: Posição do apontamento em formato próprio, para PDF e 3D
+- **Contexto:** o apontamento precisa indicar o ponto exato na prancha (F04) e, na v2, no modelo 3D. Gravar o que a biblioteca de visualização produz prenderia os dados a ela.
+- **Decisão:** a posição é opcional, um value object de `core/domain/`, em *discriminated union* por `tipo`:
+  - `PRANCHA` (F04): arquivo, página e `x`, `y` como fração de 0 a 1 da página visível, já na rotação em que ela é exibida, a partir do canto superior esquerdo. Não depende de zoom, de tela nem de biblioteca.
+  - `MODELO` (v2, só previsto): arquivo IFC, `GlobalId` dos elementos, ponto e câmera, com os conceitos do BCF, o formato aberto da buildingSMART para trocar apontamentos BIM. Os detalhes ficam para a spec do visualizador.
+- **Ligada ao arquivo, não ao documento:** o arquivo é imutável, então a marca nunca sai do lugar. Ele precisa ser da revisão de origem do apontamento.
+- **Visibilidade:** quem não pode ver o arquivo não recebe a posição, nem a indicação de que ela existe. É o caso da marca feita em uma versão interna, em um apontamento depois levado para as equipes.
+- **Bibliotecas de visualização:** cada uma é importada por um só módulo de `src/components/`, que converte entre as coordenadas dela e as nossas. Não há porta: desenhar é apresentação, e nenhum caso de uso depende disso.
+- **Descartado:** gravar a marca dentro do PDF, que alteraria um arquivo imutável; coordenadas em pixels ou no formato da biblioteca; criar já as colunas do 3D, sem um visualizador que as teste.
+- **Trade-off aceito:** a marca não acompanha a nova revisão. No 3D isso poderá mudar, se o `GlobalId` se mantiver entre as exportações.
+
 ---
 
 ## 7. Blast Radius e Trabalho Paralelo
@@ -277,6 +288,7 @@ Partir de `eslint.boundaries.snippet.mjs` e acrescentar na F00:
 | `src/components/**` | Proibir `@/core/use-cases/*` e `@/core/ports/*`; de `@/core/domain/*`, só `import type` (`@typescript-eslint/no-restricted-imports` com `allowTypeImports`) |
 | `src/app/**` | Proibir `@/infra/*`, exceto `@/infra/container` |
 | `src/infra/**` | Proibir `@/app/*` e `@/components/*` |
+| Todo `src/` (F02) | Proibir `pdfjs-dist` fora de `components/lib/leitor-de-pdf.ts` e `hash-wasm` fora de `enviar/worker-de-hash.ts` |
 | `src/components/**`, `src/app/**` | Proibir comparação com `papel` ou `role` e classes de cor da paleta padrão do Tailwind (`no-restricted-syntax`) |
 
 ### Testes permanentes
@@ -294,10 +306,10 @@ Partir de `eslint.boundaries.snippet.mjs` e acrescentar na F00:
 | 1 | O piloto com cliente e obra se enquadra em "não comercial"? Se não, a Vercel exige o plano Pro (US$ 20/mês) ou outra hospedagem | Antes do piloto |
 | 2 | Domínio próprio, para enviar e-mails a pessoas de fora da conta | Antes da F05 |
 | 3 | Rotina de cópia do banco e dos arquivos, com teste de restauração | Antes do piloto |
-| 4 | Nome do arquivo no download (F06): a documentação do R2 não menciona `response-content-disposition`. Testar; se falhar, o browser baixa o conteúdo e define o nome | Início da F02 |
+| 4 | Nome do arquivo no download (F06): a documentação do R2 não menciona `response-content-disposition`. A F02 não depende disso, porque grava o nome na cópia definitiva; a F06, que põe o estado no nome, sim. Testar; se falhar, o browser baixa o conteúdo e define o nome | Estágio 6 da F02 |
 | 5 | Para o projetista, uma `R00` publicada com `R01` compartilhada aparece como "Substituída", embora siga vigente para a obra. Confirmar o texto do selo | Spec da F06 |
 | 6 | Coordenador que antes era projetista pode decidir sobre o que ele mesmo submeteu? | Spec da F03 |
-| 7 | Componente para mostrar o PDF na página do documento: escolher e testar com pranchas grandes, no computador e no celular | Spec da F02 |
-| 8 | Abrir a prancha na página também entrega o arquivo ao browser. Definir se conta como download na auditoria e no aviso de revisão substituída | Spec da F02 |
+| 7 | Componente para mostrar o PDF na página do documento: escolher e testar com pranchas grandes, no computador e no celular | Escolhido o PDF.js (spec da F02, decisão 6), aprovado no computador. O teste em aparelhos Android e iPhone foi adiado em 2026-12-29 e não impede a F02 |
+| 8 | Abrir a prancha na página também entrega o arquivo ao browser. Definir se conta como download na auditoria e no aviso de revisão substituída | Resolvida: evento próprio, `PRANCHA_ABERTA`; só o download gera o aviso |
 | 9 | Uma revisão pode ser vigente no pré-executivo quando o executivo já foi publicado. Definir se "Verificar arquivo" e o selo avisam que há fase mais nova, sem revelar o que a pessoa não pode ver | Spec da F06 |
-| 10 | Trocar a equipe de uma disciplina que já tem documentos: a nova equipe assume o WIP e os apontamentos internos, ou eles ficam com a equipe autora? | Spec da F02 |
+| 10 | Trocar a equipe de uma disciplina que já tem documentos: a nova equipe assume o WIP e os apontamentos internos, ou eles ficam com a equipe autora? | Resolvida: a nova equipe assume tudo, e a antiga deixa de ver |

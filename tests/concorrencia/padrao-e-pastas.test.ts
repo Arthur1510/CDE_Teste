@@ -80,6 +80,6 @@ describe("as tabelas novas no PostgreSQL da nuvem", () => {
       SELECT jsonb_typeof(p.definicao) AS formato, e.fases_da_obra AS fases
       FROM cde.padrao_nomenclatura p JOIN cde.estrutura_pastas e USING (projeto_id) WHERE projeto_id = ${id}`;
     expect({ ...linha }).toEqual({ formato: "object", fases: ["EXECUTIVO"] });
-    await expect(banco`TRUNCATE cde.padrao_nomenclatura`).rejects.toThrow(/padrão de nomes são imutáveis/);
+    await expect(banco`TRUNCATE cde.padrao_nomenclatura CASCADE`).rejects.toThrow(/padrão de nomes são imutáveis/);
   });
 });

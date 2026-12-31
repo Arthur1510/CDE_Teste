@@ -1,6 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
 const porta = process.env.E2E_PORT ?? "3100";
+const portaDosArquivos = process.env.E2E_FILES_PORT ?? String(Number(porta) + 1);
 const baseURL = `http://localhost:${porta}`;
 
 export default defineConfig({
@@ -15,6 +16,6 @@ export default defineConfig({
     url: baseURL,
     timeout: 240_000,
     reuseExistingServer: false,
-    env: { APP_RUNTIME: "local", APP_LOCAL_DIR: ".local/e2e" },
+    env: { APP_RUNTIME: "local", APP_LOCAL_DIR: ".local/e2e", APP_LOCAL_PORTA_ARQUIVOS: portaDosArquivos },
   },
 });

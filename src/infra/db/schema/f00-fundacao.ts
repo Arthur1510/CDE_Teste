@@ -15,10 +15,16 @@ import {
 } from "drizzle-orm/pg-core";
 import type { SituacaoGravada } from "@/core/domain/convite";
 import type { EventoAuditavel } from "@/core/domain/eventos";
+import type { Formato } from "@/core/domain/formato";
 import type { Papel } from "@/core/domain/membro";
 
 /** Fora de `public` para não ser exposto pela API de dados do Supabase (ADR-002). */
 export const cde = pgSchema("cde");
+
+/** O de `FORMATOS`. Um formato novo pede só uma migração que troque os `CHECK`, sem reescrever dados. */
+export const CATALOGO_DE_FORMATOS = sql.raw(
+  "'PDF', 'DWG', 'DXF', 'IFC', 'RVT', 'RFA', 'NWD', 'NWC', 'PLN', 'SKP', 'DGN', 'DOCX', 'XLSX', 'DOC', 'XLS'",
+);
 
 const instante = (nome: string) => timestamp(nome, { withTimezone: true });
 
@@ -49,10 +55,13 @@ export const projeto = cde
       codigo: text().notNull(),
       nome: text().notNull(),
       criadoEm: instante("criado_em").notNull(),
+      formatosAceitos: text("formatos_aceitos").array().$type<readonly Formato[]>().notNull(),
     },
     (t) => [
       unique("projeto_codigo_unico").on(t.codigo),
       check("projeto_codigo_formato", sql`${t.codigo} ~ '^[A-Z0-9]{2,6}$'`),
+      check("projeto_formatos_nao_vazios", sql`cardinality(${t.formatosAceitos}) > 0`),
+      check("projeto_formatos_validos", sql`${t.formatosAceitos} <@ array[${CATALOGO_DE_FORMATOS}]`),
     ],
   )
   .enableRLS();
@@ -117,6 +126,7 @@ export const membro = cde
       encerradoEm: instante("encerrado_em"),
     },
     (t) => [
+      unique("membro_projeto_id_unico").on(t.projetoId, t.id),
       uniqueIndex("membro_ativo_unico").on(t.projetoId, t.usuarioId).where(sql`${t.encerradoEm} is null`),
       index("membro_usuario").on(t.usuarioId),
       check("membro_papel_valido", sql`${t.papel} in ('COORDENADOR', 'PROJETISTA', 'OBRA', 'LEITOR')`),
@@ -183,6 +193,15 @@ export const evento = cde
       ocorridoEm: instante("ocorrido_em").notNull(),
     },
     (t) => [
+      index("evento_do_alvo").on(t.alvoId, t.ocorridoEm),
+      // Só no banco: entre duas requisições simultâneas, nenhuma veria o evento da outra. O dia é o do Brasil.
+      uniqueIndex("evento_prancha_aberta_uma_vez_por_dia")
+        .on(
+          t.atorUsuarioId,
+          sql`(${t.depois} ->> 'arquivoId')`,
+          sql`((${t.ocorridoEm} at time zone 'America/Sao_Paulo')::date)`,
+        )
+        .where(sql`${t.tipo} = 'PRANCHA_ABERTA'`),
       check("evento_projeto_nulo_so_em_conta", sql`(${t.projetoId} is null) = (${t.tipo} = 'ADMINISTRADOR_CONCEDIDO')`),
       check("evento_ator_nulo_so_do_operador", sql`(${t.atorUsuarioId} is null) = (${t.tipo} = 'ADMINISTRADOR_CONCEDIDO')`),
     ],

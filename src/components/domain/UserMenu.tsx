@@ -12,6 +12,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { confirmarSaida } from "../hooks/use-aviso-ao-sair";
 
 const ITEM = "min-h-11 md:min-h-9";
 
@@ -24,7 +25,8 @@ export function UserMenu({ nome, papel, sair }: { nome: string; papel?: string; 
   const router = useRouter();
   const [saindo, iniciar] = useTransition();
 
-  const encerrar = () =>
+  const encerrar = () => {
+    if (!confirmarSaida()) return;
     iniciar(async () => {
       try {
         await sair({});
@@ -35,6 +37,7 @@ export function UserMenu({ nome, papel, sair }: { nome: string; papel?: string; 
         toast.error("Não foi possível sair. Confira a sua conexão e tente de novo.");
       }
     });
+  };
 
   return (
     <DropdownMenu>

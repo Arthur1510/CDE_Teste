@@ -52,7 +52,7 @@
 | `--muted-foreground` | `#585c65` (M) | Texto secundário |
 | `--primary` | `#0063a3` (M) | Ação principal, item atual do menu, links, foco |
 | `--primary-strong` | `#0e416c` (M) | Botão principal sob o mouse, iniciais da conta, número do RFI |
-| `--selected` | `#dcedf9` (M) | Avisos informativos e linha selecionada, esta com barra de 3 px em `--primary` à esquerda. Dentro dela, os badges ganham contorno de 1 px na cor do texto, porque o de `COMPARTILHADO` tem o mesmo fundo |
+| `--selected` | `#dcedf9` (M) | Avisos informativos e linha selecionada, esta com barra de 3 px em `--primary` à esquerda. Dentro da linha, os badges ganham contorno de 1 px na cor do texto, porque o de `COMPARTILHADO` tem o mesmo fundo |
 | `--highlight` | `#fbad26` (M) | Só contadores e etiquetas do que espera pela pessoa, com texto em `--highlight-foreground` `#171c1e` |
 | `--destructive` | `#ab1f26` (M) | Devolver, erros |
 
@@ -66,7 +66,7 @@
 | `ARQUIVADO` | `--status-arquivado-bg` `#e9eaf0` | `--status-arquivado-fg` `#464b52` | 7,3:1 | `Archive` | `<RevisionStatusBadge />` |
 
 - **Pendente de aprovação** não é estado: mantém o badge atual e ganha o ícone `Clock`, com contorno `--primary`.
-- **Vigência** usa `<VigenciaBadge />`, só texto e sem fundo, para não competir com o estado: "Vigente" em `--status-publicado-fg`; "Substituída" em `--muted-foreground`, com link para a atual.
+- **Vigência** usa `<VigenciaBadge />`, só texto, sem fundo nem ícone, para não competir com o estado: "Vigente" em `--status-publicado-fg`; "Substituída" em `--muted-foreground`, com link para a atual no inspetor e na página do documento.
 - **Com ressalvas** não é estado: o badge continua "Publicado", e `<RessalvaAviso />` mostra "Com ressalvas" com o ícone `TriangleAlert` em `--status-wip-fg`, ao lado do título.
 - **Status de apontamento** usa `<ApontamentoStatusBadge />`, só com contorno, para não se confundir com o estado da revisão. Em RFI, `RESOLVIDO` aparece como "Respondido".
 - **Interno** é uma etiqueta com o par do `WIP`; **número do RFI** é uma etiqueta em `--primary-strong` com texto branco.
@@ -154,19 +154,19 @@ Os fundos dos badges são claros demais para barras e linhas. Os gráficos usam 
 
 ### Telas principais
 
-**Documentos.** Uma linha por documento: código, título, revisão, estado, vigência, formatos, equipe, data. Se houver WIP mais novo visível, a linha mostra o aviso `R02 em WIP` ao lado do título. Dentro de uma pasta de estado, a linha mostra a revisão daquele estado, e a coluna Estado dá lugar a "Em outros estados" (ex.: "R03 Compartilhado"). Com o inspetor aberto, ocultam-se formatos, equipe e data. O inspetor tem as abas Detalhes, Revisões e Apontamentos (RFIs, para a obra), com as ações fixas no topo; a principal é "Abrir". Se a revisão tem ressalvas, o texto aparece acima do botão de baixar, também no celular.
+**Documentos.** Uma linha por documento: código, título, revisão, estado, vigência, formatos, equipe (a da disciplina), data. Se houver WIP mais novo visível, a linha mostra o aviso `R02 em WIP` ao lado do título. Dentro de uma pasta de estado, a linha mostra a revisão daquele estado, e a coluna Estado dá lugar a "Em outros estados" (ex.: "R03 Compartilhado"). Se faltar largura, saem nesta ordem: equipe, formatos, vigência e revisão; as duas últimas passam para a coluna Estado, e o inspetor mostra tudo. Com o inspetor aberto, ocultam-se formatos, equipe e data. O inspetor tem as abas Detalhes, Revisões e Apontamentos (RFIs, para a obra), com as ações fixas no topo; a principal é "Abrir". Se a revisão tem ressalvas, o texto aparece acima do botão de baixar, também no celular.
 
 Ao abrir uma pasta, as subpastas vêm primeiro, com a contagem de documentos por estado, e depois os documentos soltos.
 
 **Acesso à pasta.** Painel lateral aberto pela coordenação em uma disciplina, fase ou subpasta. Mostra, nesta ordem: o que cada papel já vê, quem recebeu liberação (o que vê a mais e até quando) e o formulário de nova liberação. Ao mover um documento, o retorno diz quem ganha e quem perde acesso.
 
-**Página do documento.** Cabeçalho com voltar para a pasta, código, título, seletor de revisão, estado, vigência e ações; abaixo dele, as outras fases da mesma prancha. A prancha ocupa a esquerda, com zoom; o painel de 420 px à direita tem as abas Apontamentos (RFIs, para a obra; ausente para o leitor), Revisões e Histórico. Ressalvas, o alerta de apontamentos em aberto (para quem decide) e o que mudou na revisão ficam acima das abas. Formulários abrem no próprio painel, sem cobrir a prancha.
+**Página do documento.** Cabeçalho com voltar para a pasta, código, título, seletor de revisão, estado, vigência e ações; abaixo dele, as outras fases da mesma prancha. A prancha ocupa a esquerda, com zoom; o painel de 420 px à direita tem as abas Apontamentos (RFIs, para a obra; ausente para o leitor), Revisões e Histórico. Ressalvas, o alerta de apontamentos em aberto (para quem decide) e o que mudou na revisão ficam acima das abas. Formulários abrem no próprio painel, sem cobrir a prancha. Na F04, os apontamentos com ponto marcado aparecem sobre ela; marca e item da aba Apontamentos se destacam juntos. Marcar é opcional: pavimento e local em texto bastam, também para quem usa só o teclado.
 
 **Compartilhar uma revisão.** Formulário no painel: o que mudou (opcional) e um bloco por apontamento em aberto, com título, quem vê e o destino. Ao escolher "Levar para as equipes", aparece "Quem deve resolver". O texto diz que nada ali impede compartilhar e que levar para as equipes não tem volta.
 
-**Fases e estados.** Uma linha por fase e uma coluna por estado, com a revisão que a pessoa pode ver em cada cruzamento, o que "Publicado" quer dizer naquela fase e se a obra a recebe. Fase não prevista para a disciplina aparece em cinza.
+**Fases e estados.** Uma linha por fase e uma coluna por estado, com a revisão que a pessoa pode ver em cada cruzamento, o que "Publicado" quer dizer naquela fase e se a obra a recebe. Fase não prevista para a disciplina aparece em cinza, e cruzamento vazio, com travessão cinza.
 
-**Enviar.** Uma linha por arquivo, com uma coluna por campo do nome. Célula inválida vira seletor com os códigos do projeto; a mensagem aparece abaixo do valor. O topo resume ("18 prontos, 3 com problema") e o botão envia só os prontos. Cada linha tem progresso e "Tentar de novo" próprios.
+**Enviar.** Uma linha por arquivo, com uma coluna por campo do nome. Célula inválida vira seletor com os códigos do projeto; a mensagem aparece abaixo do valor. O topo resume ("18 prontos, 3 com problema") e o botão envia só os prontos; sem nenhum, ele não aparece. A Situação, sempre à vista, diz quais colunas corrigir; enquanto houver coluna escondida atrás dela, a borda esquerda ganha uma sombra. Cada linha tem progresso e "Tentar de novo" próprios.
 
 **Aprovações.** A mesa mostra revisão, arquivos, autor, comparação com a revisão anterior, o que mudou, quem passará a ver a revisão e apontamentos em aberto. O alerta de apontamentos em aberto diz que eles não impedem a aprovação. "Aprovar" é primário; "Devolver" abre o campo de motivo no próprio painel. Em pedidos de publicação há também "Aprovar com ressalvas", que abre um campo obrigatório e avisa que o texto aparece junto da prancha. A fila é a mesma para todos os coordenadores. Na seleção múltipla, a mesa vira resumo do lote.
 
@@ -181,7 +181,7 @@ O detalhe sempre tem a linha "Quem vê". O formulário segue esta ordem: documen
 **Configurações.** Disciplinas, Equipes e Membros usam lista + painel lateral. Disciplinas permite cadastrar várias de uma vez, com sugestões, e avisa quais estão sem equipe. O convite resume em frases o que a pessoa poderá fazer. Depois de criado, o link aparece uma única vez, com o botão de copiar; para vê-lo de novo, gera-se outro. Permissões é só consulta, porque os papéis são fixos. O administrador geral que não é membro só vê, no projeto, as abas Projeto, Equipes e Membros. Nomenclatura mostra o nome em campos clicáveis, que se arrastam para mudar a ordem; abaixo, só os ajustes do campo aberto; ao lado, um exemplo e o teste de nome. Um só botão, com menu, acrescenta campos. Pastas tem a ordem dos níveis, a grade disciplina × fase, as fases que a obra recebe e a prévia da árvore.
 
 ### Telas estreitas
-Obra e cliente consultam pelo celular. **Entrar, criar conta e aceitar convite, Meus projetos, Documentos, Página do documento, RFIs, Verificar arquivo e Link permanente** funcionam a partir de 360 px: tabela vira lista, pastas, filtros e inspetor abrem em `Sheet`. Na página do documento, a prancha fica acima do painel e some enquanto se preenche um formulário. No RFI, "Tirar foto" abre a câmera. As demais são projetadas para 1280 px ou mais.
+Obra e cliente consultam pelo celular. **Entrar, criar conta e aceitar convite, Meus projetos, Documentos, Página do documento, RFIs, Verificar arquivo e Link permanente** funcionam a partir de 360 px: tabela vira lista, pastas, filtros e inspetor abrem em `Sheet`. Na página do documento, a prancha tem a altura da folha, até 60% da tela; depois dela vêm as fases, com título, e o painel. Ela some enquanto se preenche um formulário. No RFI, "Tirar foto" abre a câmera. As demais são projetadas para 1280 px ou mais.
 
 ---
 
@@ -205,7 +205,7 @@ Obra e cliente consultam pelo celular. **Entrar, criar conta e aceitar convite, 
 | `FileDropzone` | Área de soltar, usada em Enviar e Verificar arquivo |
 | `IndicadorCard`, `GraficoCard` | Cartões do Painel; o segundo traz título, período, legenda e "Ver em tabela" |
 | `HistoricoRevisoes` | Linha do tempo de revisões e versões internas |
-| `PranchaViewer` | PDF com zoom; sem PDF, mostra os dados do arquivo e o botão de baixar |
+| `PranchaViewer` | PDF com zoom, a folha no meio da área e aviso se passar 15 segundos sem avançar, com "Tentar de novo" e baixar, e, na F04, as marcas dos apontamentos; sem PDF, mostra os dados do arquivo e o botão de baixar |
 | `FasesDaPrancha` | Atalhos para a mesma prancha em outras fases visíveis |
 | `ApontamentoCard`, `ApontamentoDetalhe`, `ApontamentoForm` | Servem a apontamentos e RFIs; o tipo define os campos |
 | `AcessoPastaPanel` | Quem vê a pasta e novas liberações |

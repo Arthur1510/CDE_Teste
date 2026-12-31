@@ -1,0 +1,59 @@
+import type { DocumentosListados, LugarDosDocumentos, ParametrosDaLista } from "@/core/use-cases/listar-documentos";
+
+/** O que a URL guarda. O que está no padrão não aparece nela. */
+export interface EstadoDaTela extends Partial<Pick<DocumentosListados, "busca" | "ordem" | "sentido" | "pagina">> {
+  readonly lugar?: LugarDosDocumentos;
+  /** O do inspetor. */
+  readonly documentoId?: string;
+}
+
+export function enderecoDosDocumentos(
+  projetoId: string,
+  { lugar = {}, busca, ordem = "CODIGO", sentido = "CRESCENTE", pagina = 1, documentoId }: EstadoDaTela = {},
+): string {
+  const parametros: readonly (readonly [string, string | undefined | false])[] = [
+    ["estado", lugar.estado],
+    ["disciplina", lugar.disciplinaId],
+    ["fase", lugar.fase],
+    ["pasta", lugar.pastaId],
+    ["q", busca],
+    ["ordem", ordem !== "CODIGO" && ordem],
+    ["sentido", sentido !== "CRESCENTE" && sentido],
+    ["pagina", pagina > 1 && String(pagina)],
+    ["doc", documentoId],
+  ];
+  const consulta = new URLSearchParams(parametros.flatMap(([nome, valor]) => (valor ? [[nome, valor]] : [])));
+  return `/p/${projetoId}/documentos${consulta.size > 0 ? `?${consulta}` : ""}`;
+}
+
+export const ABAS_DO_DOCUMENTO = ["revisoes", "historico"] as const;
+export type AbaDoDocumento = (typeof ABAS_DO_DOCUMENTO)[number];
+
+/** Sem `rxx`, a página abre na revisão que estiver valendo no dia da visita. */
+export function enderecoDoDocumento(
+  projetoId: string,
+  documentoId: string,
+  { rxx }: { readonly rxx?: string } = {},
+): string {
+  return `/p/${projetoId}/documentos/${documentoId}${rxx ? `?${new URLSearchParams({ rev: rxx })}` : ""}`;
+}
+
+/** O mesmo endereço, da página do documento, em outra aba. A primeira é o padrão e não aparece. */
+export function comAba(endereco: string, aba: AbaDoDocumento): string {
+  const [caminho, consulta] = endereco.split("?");
+  const parametros = new URLSearchParams(consulta);
+  if (aba === "revisoes") parametros.delete("aba");
+  else parametros.set("aba", aba);
+  return parametros.size > 0 ? `${caminho}?${parametros}` : caminho;
+}
+
+export const enderecoDasFases = (projetoId: string, documentoId: string): string =>
+  `${enderecoDoDocumento(projetoId, documentoId)}/fases`;
+
+/** Como veio na URL, com os repetidos: para voltar ao mesmo endereço e para distinguir uma consulta da outra. */
+export const consultaDe = (parametros: ParametrosDaLista): string =>
+  new URLSearchParams(
+    Object.entries(parametros).flatMap(([nome, valor]) =>
+      [valor ?? []].flat().map((item): [string, string] => [nome, item]),
+    ),
+  ).toString();

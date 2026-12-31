@@ -21,11 +21,15 @@ const COMPONENTE_SO_TIPOS = "importam apenas tipos";
 const APP_SO_CONTAINER = "só conhece `@/infra/container`";
 const PAPEL = "Permissão não se decide na interface";
 const PALETA = "Cor da paleta padrão do Tailwind";
+const SO_NO_LEITOR = "`pdfjs-dist` só entra em src/components/lib/leitor-de-pdf.ts";
+const SO_NO_WORKER = "`hash-wasm` só entra em src/app/(sessao)/p/[projetoId]/enviar/worker-de-hash.ts";
 
 const NUCLEO = "src/core/use-cases/exemplo.ts";
 const INFRA = "src/infra/db/exemplo.ts";
 const COMPONENTE = "src/components/domain/Exemplo.tsx";
 const APP = "src/app/exemplo/page.tsx";
+const LEITOR_DE_PDF = "src/components/lib/leitor-de-pdf.ts";
+const WORKER_DE_HASH = "src/app/(sessao)/p/[projetoId]/enviar/worker-de-hash.ts";
 
 async function errosDe(arquivo: string, codigo: string) {
   const [resultado] = await eslint.lintText(codigo, { filePath: arquivo });
@@ -138,6 +142,72 @@ const violacoes: Violacao[] = [
   ]),
 ];
 
+/** Todas as formas de alcançar um pacote, com a regra que recusa cada uma. */
+const formasDeImportar = (pacote: string): [codigo: string, regra: string][] => [
+  [importar(pacote), IMPORTACAO],
+  [`import "${pacote}";\n`, IMPORTACAO],
+  [`import type { X } from "${pacote}";\nexport type Y = X;\n`, IMPORTACAO],
+  [`import { type X } from "${pacote}";\nexport type Y = X;\n`, IMPORTACAO],
+  [`export * from "${pacote}";\n`, IMPORTACAO],
+  [`export type { X } from "${pacote}";\n`, IMPORTACAO],
+  [`export const x = () => import("${pacote}");\n`, SINTAXE],
+  [`export const x = () => import(\`${pacote}\`);\n`, SINTAXE],
+  [`export type X = import("${pacote}").Y;\n`, SINTAXE],
+  [`export type X = typeof import("${pacote}");\n`, SINTAXE],
+];
+
+const recusarPacote = (arquivos: string[], pacotes: string[], mensagem: string): Violacao[] =>
+  arquivos.flatMap((arquivo) =>
+    pacotes.flatMap((pacote) =>
+      formasDeImportar(pacote).map(([codigo, regra]): Violacao => [arquivo, codigo, regra, mensagem]),
+    ),
+  );
+
+const EM_TODAS_AS_CAMADAS = [NUCLEO, INFRA, COMPONENTE, APP, "src/proxy.ts"];
+
+const bibliotecasIsoladas: Violacao[] = [
+  ...recusarPacote(
+    [
+      ...EM_TODAS_AS_CAMADAS,
+      WORKER_DE_HASH,
+      "src/components/domain/PranchaViewer.tsx",
+      "src/components/domain/leitor-de-pdf.ts",
+      "src/components/lib/leitor-de-pdf.test.ts",
+    ],
+    ["pdfjs-dist", "pdfjs-dist/legacy/build/pdf.mjs"],
+    SO_NO_LEITOR,
+  ),
+  ...recusarPacote(
+    [
+      ...EM_TODAS_AS_CAMADAS,
+      LEITOR_DE_PDF,
+      "src/app/(sessao)/p/[projetoId]/enviar/lote.ts",
+      "src/app/(sessao)/p/[projetoId]/enviar/partes/worker-de-hash.ts",
+      "src/app/(sessao)/p/[projetoId]/documentos/worker-de-hash.ts",
+      // Lido como padrão de caminho, `[projetoId]` seria uma só letra, e a exceção cairia na pasta errada.
+      "src/app/(sessao)/p/p/enviar/worker-de-hash.ts",
+    ],
+    ["hash-wasm"],
+    SO_NO_WORKER,
+  ),
+  [NUCLEO, importar("../../../node_modules/pdfjs-dist/build/pdf.mjs"), IMPORTACAO, SO_NO_LEITOR],
+];
+
+const demaisRestricoesDosModulos: Violacao[] = [
+  ...["@/infra/container", "drizzle-orm", "@supabase/supabase-js"].map(
+    (origem): Violacao => [LEITOR_DE_PDF, importar(origem), IMPORTACAO, COMPONENTE_SEM_INFRA],
+  ),
+  [LEITOR_DE_PDF, importar("@/core/use-cases/emitir-download"), IMPORTACAO, COMPONENTE_SEM_CASO_DE_USO],
+  [LEITOR_DE_PDF, importar("@/core/domain/policies"), IMPORTACAO, COMPONENTE_SO_TIPOS],
+  [LEITOR_DE_PDF, `export const x = () => import("@/infra/config");\n`, SINTAXE, COMPONENTE_SEM_INFRA],
+  [WORKER_DE_HASH, importar("@/infra/config"), IMPORTACAO, APP_SO_CONTAINER],
+  [WORKER_DE_HASH, `export const x = () => import("@/infra/config");\n`, SINTAXE, APP_SO_CONTAINER],
+  ...[LEITOR_DE_PDF, WORKER_DE_HASH].flatMap((arquivo): Violacao[] => [
+    [arquivo, `export const x = membro.papel === "OBRA";\n`, SINTAXE, PAPEL],
+    [arquivo, `export const x = "bg-green-500";\n`, SINTAXE, PALETA],
+  ]),
+];
+
 type Permissao = [arquivo: string, codigo: string];
 
 const permitidos: Permissao[] = [
@@ -171,6 +241,28 @@ const permitidos: Permissao[] = [
   ]),
 ];
 
+const permitidosNosModulos: Permissao[] = [
+  ...formasDeImportar("pdfjs-dist").map(([codigo]): Permissao => [LEITOR_DE_PDF, codigo]),
+  [LEITOR_DE_PDF, importar("pdfjs-dist/legacy/build/pdf.mjs")],
+  ...formasDeImportar("hash-wasm").map(([codigo]): Permissao => [WORKER_DE_HASH, codigo]),
+  [COMPONENTE, `export const x = () => import("@/components/lib/leitor-de-pdf");\n`],
+];
+
+const SEM_ESCOPO = "`semEscopo` traz o que a pessoa não pode ver";
+const FORMAS_DE_LER_SEM_ESCOPO = [
+  `export const x = (r) => r.documentos.semEscopo.pastas("1");\n`,
+  `export const x = (r) => r?.documentos?.semEscopo;\n`,
+  `export const x = (r) => r.documentos["semEscopo"];\n`,
+  `export const x = ({ semEscopo }) => semEscopo.pastas("1");\n`,
+  `export const x = ({ documentos: { semEscopo: tudo } }) => tudo;\n`,
+];
+const CONSULTAS = ["listar-documentos", "abrir-documento", "obter-historico", "emitir-download", "exemplo"].map(
+  (nome) => `src/core/use-cases/${nome}.ts`,
+);
+const QUE_DECIDEM = ["acessar-documentos", "confirmar-envio", "gerenciar-disciplinas"].map(
+  (nome) => `src/core/use-cases/${nome}.ts`,
+);
+
 const caso = (arquivo: string, codigo: string) => `${arquivo}: ${codigo.trim().split("\n")[0]}`;
 
 describe("fronteiras do ESLint (C02)", () => {
@@ -189,4 +281,50 @@ describe("fronteiras do ESLint (C02)", () => {
       expect(erros.filter(({ regra }) => regrasDeFronteira.includes(regra ?? ""))).toEqual([]);
     },
   );
+});
+
+describe("bibliotecas isoladas (C80 da F02)", () => {
+  const nomeado = (casos: Violacao[]) => casos.map((violacao) => [caso(violacao[0], violacao[1]), violacao] as const);
+
+  it.each(nomeado(bibliotecasIsoladas))("fora do seu módulo, recusa %s", async (_, [arquivo, codigo, regra, mensagem]) => {
+    expect(await errosDe(arquivo, codigo)).toContainEqual({ regra, mensagem: expect.stringContaining(mensagem) });
+  });
+
+  it.each(nomeado(demaisRestricoesDosModulos))(
+    "o módulo segue as outras restrições da camada: recusa %s",
+    async (_, [arquivo, codigo, regra, mensagem]) => {
+      expect(await errosDe(arquivo, codigo)).toContainEqual({ regra, mensagem: expect.stringContaining(mensagem) });
+    },
+  );
+
+  it.each(permitidosNosModulos.map((permitido) => [caso(...permitido), permitido] as const))(
+    "permite %s",
+    async (_, [arquivo, codigo]) => {
+      const erros = await errosDe(arquivo, codigo);
+      expect(erros.filter(({ regra }) => [IMPORTACAO, SINTAXE].includes(regra ?? ""))).toEqual([]);
+    },
+  );
+});
+
+describe("leituras sem escopo nos casos de uso (F02)", () => {
+  const casos = (arquivos: string[], codigos: string[]) =>
+    arquivos.flatMap((arquivo) => codigos.map((codigo) => [caso(arquivo, codigo), arquivo, codigo] as const));
+
+  it.each(casos(CONSULTAS, FORMAS_DE_LER_SEM_ESCOPO))("recusa %s", async (_, arquivo, codigo) => {
+    expect(await errosDe(arquivo, codigo)).toContainEqual({ regra: SINTAXE, mensagem: expect.stringContaining(SEM_ESCOPO) });
+  });
+
+  it.each(casos(QUE_DECIDEM, FORMAS_DE_LER_SEM_ESCOPO))("permite %s", async (_, arquivo, codigo) => {
+    expect((await errosDe(arquivo, codigo)).filter(({ regra }) => regra === SINTAXE)).toEqual([]);
+  });
+
+  it.each([...CONSULTAS, ...QUE_DECIDEM])("%s segue as outras restrições do núcleo", async (arquivo) => {
+    for (const [codigo, regra, mensagem] of [
+      [importar("@/infra/container"), IMPORTACAO, NUCLEO_PURO],
+      [`export const x = () => import("@/infra/config");\n`, SINTAXE, NUCLEO_PURO],
+      [`export const x = process.env.APP_RUNTIME;\n`, GLOBAL, NUCLEO_SEM_AMBIENTE],
+    ]) {
+      expect(await errosDe(arquivo, codigo)).toContainEqual({ regra, mensagem: expect.stringContaining(mensagem) });
+    }
+  });
 });

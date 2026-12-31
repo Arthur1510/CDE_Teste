@@ -1,0 +1,175 @@
+"use client";
+
+import { cn } from "cn";
+import { Check, ChevronDown, ChevronLeft } from "lucide-react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { Cartao, SUPERFICIE, TituloDoCartao } from "@/components/domain/Cartao";
+import { CodigoDocumento } from "@/components/domain/CodigoDocumento";
+import { FasesDaPrancha } from "@/components/domain/FasesDaPrancha";
+import { HistoricoRevisoes } from "@/components/domain/HistoricoRevisoes";
+import { PranchaViewer, SemPrancha, type EnderecoDaPrancha } from "@/components/domain/PranchaViewer";
+import { RevisionStatusBadge } from "@/components/domain/RevisionStatusBadge";
+import { TituloDaPagina } from "@/components/domain/TituloDaPagina";
+import { VigenciaBadge } from "@/components/domain/VigenciaBadge";
+import { avisoDaRecusa } from "@/components/lib/falha-da-prancha";
+import { Button, buttonVariants } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { abrirPrancha } from "../actions";
+import { Baixar } from "../baixar";
+import { ABAS_DO_DOCUMENTO, comAba, type AbaDoDocumento } from "../endereco";
+import type { FatoNaTela, TelaDoDocumento } from "./tela";
+
+async function pedirEndereco(projetoId: string, arquivoId: string): Promise<EnderecoDaPrancha> {
+  const resultado = await abrirPrancha({ projetoId, arquivoId });
+  return resultado.ok ? { url: resultado.dados.url } : { recusa: avisoDaRecusa(resultado.erro) };
+}
+
+/** Fica na URL sem ir ao servidor, que já mandou as duas: a prancha continua como está. */
+function useAba() {
+  const parametros = useSearchParams();
+  const aba = ABAS_DO_DOCUMENTO.find((nome) => nome === parametros.get("aba")) ?? "revisoes";
+  const mudar = (nova: AbaDoDocumento) => {
+    const { pathname, search } = window.location;
+    window.history.replaceState(null, "", comAba(`${pathname}${search}`, nova));
+  };
+  return [aba, mudar] as const;
+}
+
+/** Um menu, e não um `select`: nele, passar pelas opções com as setas já abriria cada revisão. */
+const TrocarRevisao = ({ rxx, revisoes }: Pick<TelaDoDocumento, "rxx" | "revisoes">) => (
+  <DropdownMenu>
+    <DropdownMenuTrigger
+      render={<Button variant="outline" aria-label={`Revisão ${rxx}. Trocar`} className="font-mono max-md:h-11" />}
+    >
+      {rxx}
+      <ChevronDown aria-hidden />
+    </DropdownMenuTrigger>
+    <DropdownMenuContent className="w-60">
+      {revisoes.map((revisao) => (
+        <DropdownMenuItem
+          key={revisao.rxx}
+          className="min-h-11 gap-3 px-3"
+          render={<Link href={revisao.endereco!} prefetch={false} aria-current={revisao.aberta ? "true" : undefined} />}
+        >
+          <span className="font-mono font-semibold">{revisao.rxx}</span>
+          <RevisionStatusBadge estado={revisao.estado} />
+          {revisao.aberta && <Check aria-hidden className="ml-auto text-primary" />}
+        </DropdownMenuItem>
+      ))}
+    </DropdownMenuContent>
+  </DropdownMenu>
+);
+
+const Fatos = ({ rotulo, fatos }: { rotulo: string; fatos: readonly FatoNaTela[] }) => (
+  <ul aria-label={rotulo} className="grid divide-y divide-divider">
+    {fatos.map(({ quem, oQue, versao, quando }, indice) => (
+      <li key={indice} className="py-2 first:pt-0 last:pb-0">
+        <p className="wrap-anywhere">
+          <bdi className="font-semibold">{quem}</bdi> {oQue}{" "}
+          {versao && <span className="font-mono whitespace-nowrap">{versao}</span>}
+        </p>
+        <p className="text-xs text-muted-foreground tabular-nums">{quando}</p>
+      </li>
+    ))}
+  </ul>
+);
+
+const Historico = ({ eventos, acessos }: Pick<TelaDoDocumento, "eventos" | "acessos">) => (
+  <div className="grid gap-4">
+    <Fatos rotulo="Envios e mudanças de pasta" fatos={eventos} />
+    {acessos && (
+      <section className="grid gap-2 border-t border-divider pt-4">
+        <h2 className="font-semibold">Quem abriu e quem baixou</h2>
+        <p className="text-xs text-muted-foreground">Só a coordenação vê esta parte. {acessos.resumo}</p>
+        {acessos.recentes.length > 0 && <Fatos rotulo="Aberturas e downloads" fatos={acessos.recentes} />}
+      </section>
+    )}
+  </div>
+);
+
+export function Documento({ projetoId, tela }: { projetoId: string; tela: TelaDoDocumento }) {
+  const [aba, mudarAba] = useAba();
+  const { codigo, titulo, rxx, estado, vigencia, atual, pdf, arquivos } = tela;
+  const revisoes = tela.revisoes.map((revisao) => ({ ...revisao, endereco: comAba(revisao.endereco!, aba) }));
+  const fases = <FasesDaPrancha fases={tela.fases} enderecoDasFases={tela.enderecoDasFases} />;
+  const daEsquerda = "shrink-0 lg:min-h-0 lg:flex-1 lg:shrink";
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto px-4 py-4 md:px-6 md:pb-6 lg:overflow-hidden">
+      <Cartao className="grid shrink-0 gap-3 md:py-4">
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+          <div className="flex min-w-0 flex-1 basis-60 items-start gap-2">
+            <Link
+              href={tela.enderecoDaPasta}
+              aria-label="Voltar para a pasta"
+              title="Voltar para a pasta"
+              className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "-ml-2 max-md:size-11")}
+            >
+              <ChevronLeft aria-hidden className="size-5" />
+            </Link>
+            <div className="min-w-0 flex-1">
+              <CodigoDocumento codigo={codigo} copiavel />
+              <TituloDaPagina>
+                <bdi className="wrap-anywhere">{titulo}</bdi>
+              </TituloDaPagina>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <TrocarRevisao rxx={rxx} revisoes={revisoes} />
+            <RevisionStatusBadge estado={estado} />
+            {vigencia && <VigenciaBadge vigencia={vigencia} atual={atual} />}
+          </div>
+          {pdf && <Baixar projetoId={projetoId} arquivos={arquivos} />}
+        </div>
+        <div className="border-t border-divider pt-3 max-md:hidden">{fases}</div>
+      </Cartao>
+      <div className="flex flex-col gap-4 lg:min-h-0 lg:flex-1 lg:flex-row">
+        {pdf ? (
+          <PranchaViewer
+            key={pdf.id}
+            pedirEndereco={() => pedirEndereco(projetoId, pdf.id)}
+            baixar={<Baixar projetoId={projetoId} arquivos={[pdf]} />}
+            className={daEsquerda}
+          />
+        ) : (
+          <SemPrancha
+            arquivos={arquivos}
+            baixar={<Baixar projetoId={projetoId} arquivos={arquivos} />}
+            className={daEsquerda}
+          />
+        )}
+        {/* No celular, em cima, as fases tirariam a prancha da primeira tela. */}
+        <Cartao className="grid shrink-0 gap-1 pb-2 md:hidden">
+          <TituloDoCartao>Fases desta prancha</TituloDoCartao>
+          {fases}
+        </Cartao>
+        <aside
+          aria-label="Revisões e histórico"
+          className={cn(SUPERFICIE, "shrink-0 p-4 md:p-5 lg:max-h-full lg:w-90 lg:self-start lg:overflow-auto amplo:w-105")}
+        >
+          <Tabs value={aba} onValueChange={(nova: AbaDoDocumento) => mudarAba(nova)}>
+            <TabsList aria-label="Sobre o documento">
+              <TabsTrigger value="revisoes">Revisões ({revisoes.length})</TabsTrigger>
+              <TabsTrigger value="historico">Histórico</TabsTrigger>
+            </TabsList>
+            <TabsContent value="revisoes">
+              <HistoricoRevisoes
+                revisoes={revisoes}
+                baixar={(dela, de) => <Baixar projetoId={projetoId} arquivos={dela} revisao={de} />}
+              />
+            </TabsContent>
+            <TabsContent value="historico">
+              <Historico eventos={tela.eventos} acessos={tela.acessos} />
+            </TabsContent>
+          </Tabs>
+        </aside>
+      </div>
+    </div>
+  );
+}

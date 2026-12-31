@@ -1,4 +1,5 @@
 import {
+  conferirExclusaoDaDisciplina,
   conferirOrigemDaDisciplina,
   editarDisciplina,
   mesmosDadosDaDisciplina,
@@ -7,7 +8,7 @@ import {
   type DisciplinaInformada,
   type OrigemDaDisciplina,
 } from "@/core/domain/disciplina";
-import { conferirSaidaDaEquipe, type DivisaoDoProjeto } from "@/core/domain/equipe";
+import type { DivisaoDoProjeto } from "@/core/domain/equipe";
 import { naoEncontrado } from "@/core/domain/erros";
 import { acrescentarDisciplinas, retirarDisciplina } from "@/core/domain/estrutura-pastas";
 import { disciplinaAlterada, disciplinaCriada, disciplinaExcluida } from "@/core/domain/eventos";
@@ -25,6 +26,10 @@ function exigirDisciplina({ disciplinasDoProjeto }: DivisaoDoProjeto, disciplina
   if (!disciplina) throw naoEncontrado();
   return disciplina;
 }
+
+/** Depois de travar o projeto: antes disso, um envio em confirmação ainda pode criar o primeiro documento dela. */
+const temDocumentos = async ({ documentos }: Repositorios, { id, projetoId }: Disciplina): Promise<boolean> =>
+  (await documentos.semEscopo.fasesComDocumentos(projetoId)).some(({ disciplinaId }) => disciplinaId === id);
 
 /** Todas entram, ou nenhuma. */
 export const cadastrarDisciplinas = (
@@ -53,7 +58,7 @@ export const alterarDisciplina = (
     const divisao = await lerDivisao(repositorios, projeto.id);
     const antes = exigirDisciplina(divisao, dados.disciplinaId);
     conferirOrigemDaDisciplina(antes, dados.origem);
-    const depois = editarDisciplina(antes, dados, divisao);
+    const depois = editarDisciplina(antes, dados, divisao, await temDocumentos(repositorios, antes));
     if (mesmosDadosDaDisciplina(antes, depois)) return antes;
 
     await repositorios.projetos.salvarDisciplinas([depois]);
@@ -73,7 +78,7 @@ export const excluirDisciplina = (
     const { projeto, usuario } = await configurarProjeto(repositorios, contexto, dados.projetoId);
     const divisao = await lerDivisao(repositorios, projeto.id);
     const disciplina = exigirDisciplina(divisao, dados.disciplinaId);
-    conferirSaidaDaEquipe(disciplina, divisao);
+    conferirExclusaoDaDisciplina(disciplina, divisao, await temDocumentos(repositorios, disciplina));
 
     const estrutura = await projetos.estrutura(projeto.id);
     await projetos.excluirDisciplina(disciplina);

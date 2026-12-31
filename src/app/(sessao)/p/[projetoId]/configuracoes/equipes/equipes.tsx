@@ -13,6 +13,7 @@ import { ListaComPainel } from "@/components/domain/ListaComPainel";
 import type { AcaoDaEquipe, AllowedActions, EstadoDaAcao } from "@/core/domain/policies";
 import { LinkDeTexto } from "../../../../../(conta)/partes";
 import { alterarEquipe, criarEquipe, excluirEquipe } from "../actions";
+import { AvisoDaTrocaDeEquipe } from "../aviso";
 
 interface DisciplinaNaTela {
   readonly id: string;
@@ -146,6 +147,8 @@ function PainelDaEquipe({
   }));
   const [escolhidas, setEscolhidas] = useState<readonly string[]>(origem.disciplinas);
   const [recemDesmarcada, setRecemDesmarcada] = useState<string | null>(null);
+  const mudouDisciplina =
+    escolhidas.length !== origem.disciplinas.length || escolhidas.some((id) => !origem.disciplinas.includes(id));
   const concluir = (aviso: string) => {
     toast.success(aviso);
     router.refresh();
@@ -173,38 +176,41 @@ function PainelDaEquipe({
           aoConcluir={() => concluir(equipe ? "Equipe salva" : "Equipe criada")}
         >
           <Campo nome="nome" rotulo="Nome" autoComplete="off" defaultValue={origem.nome} required />
-          <GrupoDeCampos nome="disciplinas" rotulo="Disciplinas" ajuda="Cada disciplina pertence a uma só equipe.">
-            {disciplinas.map(({ id, codigo, nome, equipe: dona }) => {
-              const deOutra = dona !== null && dona.id !== equipe?.id;
-              const marcada = escolhidas.includes(id);
-              // A marcada que outra equipe recebeu depois ainda precisa poder ser desmarcada.
-              const bloqueada = deOutra && !marcada;
-              // `disabled` tiraria o foco de quem acabou de desmarcá-la: até o foco sair, só `aria-disabled`.
-              const manterFoco = id === recemDesmarcada;
-              return (
-                <label key={id} className="flex min-h-11 items-center gap-2 md:min-h-8">
-                  <input
-                    type="checkbox"
-                    disabled={bloqueada && !manterFoco}
-                    aria-disabled={bloqueada}
-                    checked={marcada}
-                    onChange={() => {
-                      if (bloqueada) return;
-                      setEscolhidas((atuais) => (marcada ? atuais.filter((d) => d !== id) : [...atuais, id]));
-                      setRecemDesmarcada(marcada ? id : null);
-                    }}
-                    onBlur={() => setRecemDesmarcada(null)}
-                    className="size-4.5 shrink-0 accent-primary"
-                  />
-                  <span className="font-mono text-xs">{codigo}</span>
-                  <span>
-                    {nome}
-                    {deOutra && <span className="text-xs text-muted-foreground"> · da equipe {dona.nome}</span>}
-                  </span>
-                </label>
-              );
-            })}
-          </GrupoDeCampos>
+          <div>
+            <GrupoDeCampos nome="disciplinas" rotulo="Disciplinas" ajuda="Cada disciplina pertence a uma só equipe.">
+              {disciplinas.map(({ id, codigo, nome, equipe: dona }) => {
+                const deOutra = dona !== null && dona.id !== equipe?.id;
+                const marcada = escolhidas.includes(id);
+                // A marcada que outra equipe recebeu depois ainda precisa poder ser desmarcada.
+                const bloqueada = deOutra && !marcada;
+                // `disabled` tiraria o foco de quem acabou de desmarcá-la: até o foco sair, só `aria-disabled`.
+                const manterFoco = id === recemDesmarcada;
+                return (
+                  <label key={id} className="flex min-h-11 items-center gap-2 md:min-h-8">
+                    <input
+                      type="checkbox"
+                      disabled={bloqueada && !manterFoco}
+                      aria-disabled={bloqueada}
+                      checked={marcada}
+                      onChange={() => {
+                        if (bloqueada) return;
+                        setEscolhidas((atuais) => (marcada ? atuais.filter((d) => d !== id) : [...atuais, id]));
+                        setRecemDesmarcada(marcada ? id : null);
+                      }}
+                      onBlur={() => setRecemDesmarcada(null)}
+                      className="size-4.5 shrink-0 accent-primary"
+                    />
+                    <span className="font-mono text-xs">{codigo}</span>
+                    <span>
+                      {nome}
+                      {deOutra && <span className="text-xs text-muted-foreground"> · da equipe {dona.nome}</span>}
+                    </span>
+                  </label>
+                );
+              })}
+            </GrupoDeCampos>
+            <AvisoDaTrocaDeEquipe mudou={mudouDisciplina} />
+          </div>
         </Formulario>
       )}
       <RodapeDoPainel>

@@ -1,0 +1,2 @@
+CREATE INDEX "evento_do_alvo" ON "cde"."evento" USING btree ("alvo_id","ocorrido_em");--> statement-breakpoint
+CREATE UNIQUE INDEX "evento_prancha_aberta_uma_vez_por_dia" ON "cde"."evento" USING btree ("ator_usuario_id",("depois" ->> 'arquivoId'),(("ocorrido_em" at time zone 'America/Sao_Paulo')::date)) WHERE "cde"."evento"."tipo" = 'PRANCHA_ABERTA';

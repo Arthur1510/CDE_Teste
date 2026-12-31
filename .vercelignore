@@ -1,0 +1,12 @@
+# `vercel deploy` não segue o .gitignore: sem isto, o banco local e os arquivos de teste iriam para a nuvem.
+.env*
+.local
+.claude
+.mcp.json
+/test-results
+/playwright-report
+/blob-report
+/coverage
+/docs
+*.tsbuildinfo
+*.pem

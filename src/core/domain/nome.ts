@@ -4,8 +4,12 @@ export const TAMANHO_MAXIMO_DO_NOME = 120;
 
 /** O PostgreSQL recusa o caractere nulo em texto, e meio par substituto em JSON. */
 const PROIBIDO = /[\p{Cc}\p{Cs}]/u;
+const PROIBIDOS = new RegExp(PROIBIDO, "gu");
 /** Ocupam lugar no texto, mas não aparecem. Entre letras são legítimos: algumas escritas e emojis os usam. */
 const INVISIVEIS = /[\p{Default_Ignorable_Code_Point}\p{Cf}\s\u2800]/gu;
+
+/** Para guardar um texto que a pessoa não escolheu agora, como o nome de um arquivo: recusá-lo não a ajudaria. */
+export const trocarProibidos = (texto: string) => texto.replace(PROIBIDOS, "\uFFFD");
 
 export const limparNome = (texto: string) => texto.trim().replace(/\s+/g, " ");
 

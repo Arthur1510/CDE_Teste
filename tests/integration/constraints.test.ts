@@ -20,7 +20,8 @@ async function inserir(tabela: string, linha: Record<string, unknown>): Promise<
 
 const novoUsuario = (nome: string) =>
   inserir("usuario", { identidade_externa: nome, email: `${nome}@exemplo.com`, nome });
-const novoProjeto = (codigo: string) => inserir("projeto", { codigo, nome: codigo, criado_em: INSTANTE });
+const novoProjeto = (codigo: string) =>
+  inserir("projeto", { codigo, nome: codigo, criado_em: INSTANTE, formatos_aceitos: ["PDF"] });
 const novaEquipe = (projeto_id: string, nome: string) => inserir("equipe", { projeto_id, nome });
 
 const novoMembro = (linha: Record<string, unknown>) =>

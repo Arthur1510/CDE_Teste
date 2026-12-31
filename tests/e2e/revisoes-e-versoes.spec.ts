@@ -139,8 +139,13 @@ test("versões e arquivadas começam recolhidas, e cada linha baixa os seus arqu
   const versoes = botao(painel, "2 versões da R00");
   await expect(versoes).toHaveAttribute("aria-expanded", "false");
   await expect(linhaDe(painel, "R00").getByRole("button", { name: /^Baixar/ })).toHaveCount(1);
-  const pelo = async (nome: string, formato: string) => {
+  // Pelo botão, e não por haver um menu à vista: o anterior ainda pode estar na animação de fechar.
+  const abrirMenu = async (nome: string) => {
     await botao(painel, nome).click();
+    await expect(botao(painel, nome)).toHaveAttribute("aria-expanded", "true");
+  };
+  const pelo = async (nome: string, formato: string) => {
+    await abrirMenu(nome);
     return baixado(page, () => page.getByRole("menuitem", { name: `Baixar ${formato}` }).click());
   };
   // A atual herda o DWG da anterior.
@@ -150,8 +155,7 @@ test("versões e arquivadas começam recolhidas, e cada linha baixa os seus arqu
   expect((await pelo("Baixar a R00 v1", "PDF")).texto).toBe("R00 v1");
 
   // O Esc que fecha o menu não fecha o painel.
-  await botao(painel, "Baixar a R00").click();
-  await expect(page.getByRole("menu")).toBeVisible();
+  await abrirMenu("Baixar a R00");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menu")).toHaveCount(0);
   await expect(botao(painel, "Baixar a R00")).toBeFocused();

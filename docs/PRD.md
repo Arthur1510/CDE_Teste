@@ -49,7 +49,7 @@ O acesso depende de **papel + equipe**, sempre dentro de um projeto.
 - Só o **administrador geral** cria projetos. Ao criar, ele indica o primeiro `COORDENADOR`: ele mesmo ou alguém convidado por e-mail.
 - O papel pertence à pessoa **naquele projeto**: ela pode ser `COORDENADOR` em um e `PROJETISTA` em outro, mas tem só um papel em cada.
 - Um projeto pode ter **vários coordenadores**, com os mesmos poderes, e, depois que o primeiro entra, precisa ter sempre ao menos um. A decisão de um deles basta; a auditoria registra quem decidiu.
-- Revisões arquivadas aparecem no histórico para a coordenação e a equipe autora. As demais equipes veem no histórico só as que chegaram a ser compartilhadas.
+- Revisões arquivadas só aparecem para a coordenação e a equipe autora. As demais equipes veem apenas o que está Compartilhado ou Publicado; quando uma revisão é substituída, deixam de abri-la.
 - A tabela mostra o que o papel permite. Uma **liberação de pasta** (seção 4) pode ampliar o que alguém vê, nunca o que pode fazer.
 
 ### Administrador geral
@@ -94,8 +94,8 @@ O menu é fixo por papel. O que a pessoa não pode usar não aparece, nem com ca
 | **Disciplina** | Especialidade do projeto (ex.: `ARQ` Arquitetura), cadastrada pela coordenação. Liga a equipe que envia, o código no nome do arquivo e a pasta. O apontamento segue a disciplina do seu documento |
 | **Equipe autora** | A equipe que responde hoje pela disciplina do documento. Se a coordenação trocar a equipe da disciplina, a nova assume tudo, inclusive o WIP, e a antiga deixa de vê-lo |
 | **Fase** | Estudo preliminar, anteprojeto, legal, pré-executivo ou executivo. Faz parte do código; mudar de fase cria outro documento, com contagem a partir de `R00`, e preserva o da fase anterior |
-| **Revisão (RXX)** | Emissão de um documento. Pode reunir um arquivo por formato: o PDF e o DWG da mesma folha formam uma só `R02` |
-| **Versão interna** | Cada reenvio da mesma revisão em WIP (`R01 v1`, `v2`...). Só a equipe autora e a coordenação a veem |
+| **Revisão (RXX)** | O número do selo da prancha. Reúne um arquivo por formato: o PDF e o DWG da mesma folha formam uma só `R02`. Um número nunca é reutilizado, e quem está fora da equipe pode ver saltos, como `R00` e depois `R03` |
+| **Versão** | Cada reenvio da mesma revisão em WIP (`R01 v1`, `v2`...), para ajustes que não mudam o selo. Quem envia decide entre nova versão e nova revisão. Só a equipe autora e a coordenação veem as versões |
 | **Estado** | Pertence à **revisão**, não ao documento: a `R02` pode estar em WIP enquanto a `R01` segue Compartilhada |
 | **Apontamento** | Problema ou pendência de projeto, registrado pela coordenação ou por um projetista em uma revisão |
 | **RFI** | Pergunta da obra sobre uma prancha publicada. Tem número próprio no projeto (ex.: `RFI 014`) |
@@ -138,7 +138,9 @@ A **fase** diz quanto o projeto amadureceu e muda poucas vezes, em uma entrega. 
 
 | De | Para | Quem | Regra |
 | :--- | :--- | :--- | :--- |
-| `WIP` | `COMPARTILHADO` | Projetista submete; coordenador aprova | A revisão fica congelada até a decisão. Ao aprovar, o RXX é consumido e o próximo envio será o seguinte |
+| `WIP` | `COMPARTILHADO` | Projetista submete; coordenador aprova | A revisão fica congelada até a decisão |
+| `WIP` | `ARQUIVADO` | Automática | Quando chega uma revisão mais nova do documento. A Compartilhada e a Publicada não mudam |
+| `ARQUIVADO` | `WIP` | A equipe autora retoma | Só uma revisão mais nova que todas as já compartilhadas. Volta com o mesmo número e os mesmos arquivos, e a que estava em WIP vai para Arquivado |
 | `COMPARTILHADO` | `PUBLICADO` | Projetista submete; coordenador aprova | O RXX não muda. O leitor pode ver `R00` e depois `R02` |
 | `COMPARTILHADO` | `ARQUIVADO` | Automática | Quando uma revisão mais nova do documento é compartilhada |
 | `PUBLICADO` | `ARQUIVADO` | Automática | Somente quando uma revisão mais nova do documento é **publicada** |
@@ -149,7 +151,7 @@ A **fase** diz quanto o projeto amadureceu e muda poucas vezes, em uma entrega. 
 - O texto não pode ser alterado depois. Para retirar a ressalva, publica-se uma nova revisão.
 
 **Devolução**, sempre com motivo:
-- Pedido de compartilhamento: a revisão volta a ser editável em WIP e recebe nova versão com o mesmo RXX.
+- Pedido de compartilhamento: a revisão volta a ser editável em WIP. A correção chega como nova versão ou nova revisão, como a equipe preferir.
 - Pedido de publicação: a revisão continua Compartilhada, e a correção exige um novo RXX.
 
 **Ao submeter para compartilhar**, a equipe pode escrever o que mudou na revisão, texto que todos os que a veem leem, e escolhe um destino para cada apontamento em aberto do documento:
@@ -221,6 +223,9 @@ A **fase** diz quanto o projeto amadureceu e muda poucas vezes, em uma entrega. 
 - **História:** Como projetista, quero enviar vários arquivos e corrigir os nomes ali mesmo, para não precisar renomear no computador e reenviar.
 - **Regras chave:**
   - Uma tabela mostra os campos lidos de cada nome e destaca os inválidos; a correção usa as listas de códigos do projeto.
+  - Em WIP, um arquivo alterado entra como nova versão da mesma revisão ou como revisão nova. O número no nome já traz a escolha, e a pessoa pode trocá-la na tela.
+  - Ao enviar uma nova versão ou revisão, a pessoa pode anotar o que mudou. Só a equipe autora e a coordenação leem essa anotação.
+  - A equipe autora pode retomar uma revisão arquivada, pela aba Revisões do documento.
   - A conferência aponta também RXX diferente do esperado, nomes repetidos, disciplina de outra equipe, fase não prevista para a disciplina, formato não aceito e tamanho acima do limite.
   - Os arquivos válidos seguem sem esperar os demais.
   - A lista principal mostra **uma linha por documento**, com a revisão vigente para quem está olhando; as outras ficam no histórico.
@@ -247,7 +252,7 @@ A **fase** diz quanto o projeto amadureceu e muda poucas vezes, em uma entrega. 
   - **Imagens:** várias por apontamento, coladas com Ctrl+V ou escolhidas no computador, na criação ou depois.
   - A lista alterna entre cards (padrão) e tabela, com os mesmos filtros; abrir um item mostra suas imagens ao lado.
   - O responsável, a equipe da disciplina ou a coordenação marca como resolvido; o autor ou a coordenação encerra.
-  - Ao surgir nova revisão, apontamentos não encerrados seguem visíveis no documento, com a revisão de origem.
+  - Ao surgir nova revisão, apontamentos não encerrados seguem visíveis no documento, com a revisão de origem. Quem não abre mais essa revisão, por estar arquivada, continua lendo o apontamento, sem a marca na prancha.
   - Apontamentos em aberto geram alerta na aprovação, mas não a bloqueiam.
 
 ### F05 — Notificações
@@ -263,7 +268,7 @@ A **fase** diz quanto o projeto amadureceu e muda poucas vezes, em uma entrega. 
   - Selo "Vigente" ou "Substituída" onde a revisão aparecer, com atalho para a atual.
   - Link permanente do documento, que abre a revisão vigente para aquele usuário.
   - Arquivo baixado com código, revisão, estado e, se houver, a indicação de ressalvas no nome.
-  - **Verificar arquivo:** compara um arquivo local com os registrados e informa se é o vigente e se tem ressalvas, sem enviá-lo. O resultado não revela a existência de revisões que o usuário não pode ver.
+  - **Verificar arquivo:** compara um arquivo local com os registrados e informa se é o vigente e se tem ressalvas, sem enviá-lo. O resultado não revela a existência de revisões que o usuário não pode ver. Exceção: uma revisão que já foi compartilhada e está arquivada responde "desatualizada" a quem podia vê-la, e não "desconhecida".
 
 ### F07 — Painel da coordenação
 - **História:** Como coordenador, quero ver em uma só tela a situação do projeto, para agir primeiro onde ele está travando.
@@ -328,6 +333,8 @@ O texto acima já adota a coluna do meio. Mudar qualquer uma delas altera a spec
 
 | Questão | Adotado neste documento | Confirmar até |
 | :--- | :--- | :--- |
+| O projetista precisa submeter, ou o envio já entra na fila da coordenação? | Submete, como na seção 4. Sugestão: entrar direto, porque os projetistas do piloto são externos e só enviam o que entregam à coordenação | Spec da F03 |
+| A coordenação pode aprovar da entrega direto para Publicado? | Não: primeiro Compartilhado, que as outras equipes veem, e depois Publicado, que a obra e o cliente também veem. Sugestão: ao aprovar, escolher entre os dois | Spec da F03 |
 | Como os RFIs entram no painel? | Ainda sem regra; no protótipo, somam com os apontamentos. Sugestão: indicador próprio, porque RFI atrasado pode parar a obra | Spec da F08 |
 | A obra também pode marcar o ponto na prancha ao abrir um RFI? | Ainda sem regra. Sugestão: sim, porque o RFI já nasce de uma prancha e usa a mesma base do apontamento | Spec da F08 |
 | Quem encerra o RFI? | A obra e a coordenação | Spec da F08 |

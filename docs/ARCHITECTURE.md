@@ -60,8 +60,8 @@ Termos do domínio em português sem acento, como no PRD (`Revisao`, `COMPARTILH
 | `LiberacaoPasta` | Entidade | Disciplina, fase e subpasta (as duas últimas opcionais), equipe **ou** membro, estados a mais (`WIP`, `COMPARTILHADO`), validade opcional e quem liberou. Remover encerra a liberação, sem apagar o registro (ADR-009) |
 | `CodigoDocumento`, `CodigoRevisao` | Value objects | Leitura e montagem do nome; ordem e próximo `RXX` |
 | `Documento` | Raiz de agregado | Reconhecido por projeto, fase e chave da prancha, nunca pelo texto do código. A equipe é a da disciplina, sem cópia; subpasta opcional. Calcula o `RXX` esperado e a chave, a mesma em todas as fases (disciplina, tipo, se houver, folha e campos extras), nunca com a descrição, a empresa ou o centro de custo |
-| `Revisao` | Entidade do agregado | Código escrito, versão do padrão, estado, versão interna atual, título, arquivos e o texto opcional do que mudou, congelado na submissão |
-| `Arquivo` | Entidade imutável | Formato, tamanho, SHA-256, chave no storage e versão interna |
+| `Revisao` | Entidade do agregado | Código escrito, versão do padrão, estado, versão atual, quando foi compartilhada, título, arquivos e o texto opcional do que mudou, congelado na submissão |
+| `Arquivo` | Entidade imutável | Formato, tamanho, SHA-256, chave no storage, versão e a anotação opcional do que mudou, só para a equipe autora e a coordenação |
 | `Envio` | Entidade | Reserva de upload: `AGUARDANDO`, `CONFIRMADO`, `RECUSADO` ou `EXPIRADO` |
 | `Submissao` | Entidade | Pedido de `COMPARTILHAMENTO` ou `PUBLICACAO`: `PENDENTE`, `APROVADA`, `DEVOLVIDA` ou `CANCELADA`. Guarda quem decidiu e, só em publicação aprovada, as ressalvas |
 | `Apontamento` | Entidade, union por `tipo`: `PROJETO` ou `RFI` (ADR-010) | Comum: revisão de origem, responsável, prazo, prioridade, pavimento, local, posição opcional em um arquivo (ADR-012), status, comentários e imagens. `PROJETO`: visibilidade (`INTERNO` ou `EQUIPES`), documentos relacionados, documento da fase seguinte e revisão em que foi resolvido. `RFI`: número no projeto e serviço parado. As imagens usam o upload em 2 fases e só são vistas por quem vê o apontamento |
@@ -70,7 +70,7 @@ Termos do domínio em português sem acento, como no PRD (`Revisao`, `COMPARTILH
 
 ### Regras que o PRD deixa implícitas
 1. **Congelamento:** a revisão submetida continua em `WIP`, com uma `Submissao` pendente. Enquanto ela existir, novos envios para a revisão são recusados.
-2. **Versão interna:** pertence à revisão. Um formato ainda ausente entra na versão atual; reenviar um formato já presente nela abre a próxima, que herda os demais. Toda devolução encerra a versão atual.
+2. **Revisão ou versão (ADR-013):** com uma revisão em `WIP`, o RXX do arquivo decide. O mesmo entra nela, na versão atual se aquele formato ainda não foi enviado nessa versão, ou abrindo a próxima, que herda os demais. O seguinte cria a revisão e arquiva a anterior em `WIP`; entre revisões, nada é herdado. Toda devolução encerra a versão atual.
 3. **Pedido superado:** se a `R01` for compartilhada com a publicação da `R00` pendente, a `R00` é arquivada e o pedido passa a `CANCELADA`.
 4. **Vigente para quem olha:** é a revisão de maior `RXX` entre as `COMPARTILHADO` e `PUBLICADO` que a pessoa pode ver. WIP nunca é "vigente": se só houver WIP, a linha aparece para quem pode vê-lo, sem selo.
 5. **Visibilidade do apontamento** é gravada nele, não deduzida do estado da revisão. Criado em WIP, nasce `INTERNO`; a passagem para `EQUIPES` é explícita e sem volta. Ao submeter, a escolha "levar para as equipes" fica na `Submissao` e só é aplicada na aprovação. `LEITOR` não vê apontamentos; `OBRA` só vê os do tipo `RFI`.
@@ -254,10 +254,17 @@ Conferido na documentação oficial em 2026-12-26. Os limites usados pelo sistem
   - `PRANCHA` (F04): arquivo, página e `x`, `y` como fração de 0 a 1 da página visível, já na rotação em que ela é exibida, a partir do canto superior esquerdo. Não depende de zoom, de tela nem de biblioteca.
   - `MODELO` (v2, só previsto): arquivo IFC, `GlobalId` dos elementos, ponto e câmera, com os conceitos do BCF, o formato aberto da buildingSMART para trocar apontamentos BIM. Os detalhes ficam para a spec do visualizador.
 - **Ligada ao arquivo, não ao documento:** o arquivo é imutável, então a marca nunca sai do lugar. Ele precisa ser da revisão de origem do apontamento.
-- **Visibilidade:** quem não pode ver o arquivo não recebe a posição, nem a indicação de que ela existe. É o caso da marca feita em uma versão interna, em um apontamento depois levado para as equipes.
+- **Visibilidade:** quem não pode ver o arquivo não recebe a posição, nem a indicação de que ela existe. É o caso da marca feita em uma versão ou revisão que ela não abre, em um apontamento depois levado para as equipes.
 - **Bibliotecas de visualização:** cada uma é importada por um só módulo de `src/components/`, que converte entre as coordenadas dela e as nossas. Não há porta: desenhar é apresentação, e nenhum caso de uso depende disso.
 - **Descartado:** gravar a marca dentro do PDF, que alteraria um arquivo imutável; coordenadas em pixels ou no formato da biblioteca; criar já as colunas do 3D, sem um visualizador que as teste.
 - **Trade-off aceito:** a marca não acompanha a nova revisão. No 3D isso poderá mudar, se o `GlobalId` se mantiver entre as exportações.
+
+### ADR-013: Quem envia escolhe entre nova versão e nova revisão
+- **Contexto:** a F02 só aceitava o RXX seguinte depois de a revisão sair do WIP. No primeiro uso real, o arquivo `R01` foi recusado; reenviado como `R00`, virou uma versão que a lista não mostrava. Na prática existem os dois casos: o ajuste pequeno, que mantém o selo, e a alteração que muda o selo, também em WIP.
+- **Decisão:** o RXX do nome decide, e a tela Enviar permite trocar. A revisão em `WIP` superada passa a `ARQUIVADO`, que só a coordenação e a equipe da disciplina veem. A equipe pode retomar uma arquivada mais nova que todas as já compartilhadas, com o número original, para não divergir do selo.
+- **Descartado:** uma revisão nova para todo arquivo, que obrigaria a mudar o selo a cada ajuste; só versões em WIP, que recusava o número escrito no selo; um quinto estado para o WIP superado; retomar com número novo.
+- **Trade-off aceito:** quem está fora da equipe vê saltos de número e deixa de abrir uma revisão compartilhada quando ela é substituída.
+- **Segurança:** `ARQUIVADO` passa a conter o que nunca saiu do WIP. Nenhuma regra pode tratá-lo como público entre projetistas.
 
 ---
 

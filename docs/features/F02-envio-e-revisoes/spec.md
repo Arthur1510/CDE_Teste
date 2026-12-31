@@ -5,6 +5,8 @@
 - **Revisão Humana Obrigatória:** Sim (pontos na seção 7), aprovada em 2026-12-29
 - **Dependências:** `F00` e `F01`, integradas na `main`. Só o Estágio 6 depende da nuvem (conta no Cloudflare R2); o resto roda em `APP_RUNTIME=local`
 
+> **Revista pela [F02B](../F02B-revisoes-e-versoes/spec.md):** quando ela for implementada, muda a seção "Revisão esperada e versão interna" e quem vê `ARQUIVADO`.
+
 ---
 
 ## 1. Resumo Técnico

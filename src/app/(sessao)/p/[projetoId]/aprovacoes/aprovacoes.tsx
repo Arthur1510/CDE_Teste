@@ -72,7 +72,7 @@ const colunasDe = (tipo: TelaDeAprovacoes["tipo"], abrir: (item: ItemNaTela) => 
       <span className="flex flex-col max-md:flex-row max-md:flex-wrap max-md:gap-x-2">
         <span>{haQuanto}</span>
         <span className="text-xs text-muted-foreground tabular-nums md:whitespace-nowrap">{quando}</span>
-        {quem && <bdi className="text-xs text-muted-foreground wrap-anywhere">{quem}</bdi>}
+        {quem && <bdi className="text-xs text-muted-foreground wrap-anywhere md:w-max md:max-w-44 md:self-end">{quem}</bdi>}
       </span>
     ),
   },

@@ -327,7 +327,7 @@ function Titulo({ descricao, ...propriedades }: PropriedadesDoTitulo) {
 
   const mensagem = mensagemDoCampo(linha, "TITULO");
   return (
-    <div className="grid gap-1 md:min-w-32">
+    <div className="grid gap-1 md:min-w-28">
       <Texto
         valor={semInverterDirecao(titulo)}
         aoConcluir={(novo) => despachar({ tipo: "CORRIGIDA", id: linha.id, campo: "TITULO", valor: novo })}
@@ -342,7 +342,7 @@ function Titulo({ descricao, ...propriedades }: PropriedadesDoTitulo) {
 }
 
 /** Das situações com mensagem: em telas amplas sobra espaço ao lado, e ela quebraria em muitas linhas curtas. */
-const COM_MENSAGEM = "md:w-37 amplo:w-64 2xl:w-96";
+const COM_MENSAGEM = "md:w-34 amplo:w-64 2xl:w-96";
 
 const TONS = {
   bom: "bg-status-publicado-bg text-status-publicado-fg",

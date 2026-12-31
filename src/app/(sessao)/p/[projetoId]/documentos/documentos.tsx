@@ -38,12 +38,12 @@ const LINK_DE_TEXTO =
   "inline-flex items-center gap-1 rounded-sm font-semibold text-primary outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring max-md:min-h-11";
 
 // Onde uma coluna não cabe, o que ela diz vai para a do estado. O inspetor tem tudo.
-const COM_REVISAO = "max-md:hidden @max-[37.5rem]/lista:hidden";
-const SEM_REVISAO = "md:@min-[37.5rem]/lista:hidden";
-const COM_VIGENCIA = "max-md:hidden @max-[44rem]/lista:hidden";
-const SEM_VIGENCIA = "md:@min-[44rem]/lista:hidden";
+const COM_REVISAO = "max-md:hidden @max-[40rem]/lista:hidden";
+const SEM_REVISAO = "md:@min-[40rem]/lista:hidden";
+const COM_VIGENCIA = "max-md:hidden @max-[47rem]/lista:hidden";
+const SEM_VIGENCIA = "md:@min-[47rem]/lista:hidden";
 /** Com o inspetor aberto e sem a coluna Vigência, a do estado é a última, e a margem do cartão é dela. */
-const ULTIMA_SEM_VIGENCIA = "md:@max-[44rem]/lista:pr-4";
+const ULTIMA_SEM_VIGENCIA = "md:@max-[47rem]/lista:pr-4";
 
 const contar = (total: number) => `${total} ${total === 1 ? "documento" : "documentos"}`;
 

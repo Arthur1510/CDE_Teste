@@ -98,6 +98,13 @@ describe("adapter do R2, sem rede externa", () => {
     expect(recebidas).toEqual([]);
   });
 
+  it("a URL de download não traz o segredo, e só vale pelo tempo pedido", async () => {
+    const url = await storage.createDownloadUrl("projetos/projeto/envio", 300);
+    expect(new URL(url).searchParams.get("X-Amz-Expires")).toBe("300");
+    expect(url).not.toMatch(/segredo-da-chave/i);
+    expect(recebidas).toEqual([]);
+  });
+
   it("lê tamanho e ETag sem aspas, e a ausência como nulo", async () => {
     responder = () => ({ status: 200, etag: ETAG });
     expect(await storage.getObjectMetadata("pendentes/envio")).toEqual({ tamanho: 7, etag: ETAG });

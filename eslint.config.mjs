@@ -82,10 +82,11 @@ const fronteira = ({ files, importacoes, sintaxe = [], regras = {}, isola = [], 
 };
 
 /**
- * Usam o que a pessoa não vê só para decidir: RXX esperado, travas, espaço e o próprio escopo (ADR-004). Os demais casos
- * de uso montam respostas e só leem documentos pelo escopo.
+ * Usam o que a pessoa não vê só para decidir: RXX esperado, travas, espaço, ocupação de uma pasta, quem ganha ou perde
+ * acesso, liberação repetida e o próprio escopo (ADR-004). Os demais casos de uso montam respostas e só leem documentos pelo escopo.
  */
 const CASOS_DE_USO_SEM_ESCOPO = [
+  "acesso-a-pasta",
   "acessar-documentos",
   "conferir-lote",
   "confirmar-envio",
@@ -95,14 +96,19 @@ const CASOS_DE_USO_SEM_ESCOPO = [
   "definir-padrao",
   "gerenciar-disciplinas",
   "iniciar-envio",
+  "mover-documento",
+  "organizar-subpastas",
 ].map((nome) => `src/core/use-cases/${nome}.ts`);
 
-const leituraSemEscopo = ["Identifier[name='semEscopo']", "Literal[value='semEscopo']"].map((selector) => ({
-  selector,
-  message:
-    "`semEscopo` traz o que a pessoa não pode ver. Leia pelo escopo de `acessarDocumentos`; se for só para decidir, " +
-    "inclua o arquivo em CASOS_DE_USO_SEM_ESCOPO, no eslint.config.mjs.",
-}));
+// `mudarDocumentos` entrega também o que serviu para montar o escopo, e isso a pessoa não pode ver inteiro.
+const leituraSemEscopo = ["semEscopo", "mudarDocumentos", "dadosDaVisibilidade"].flatMap((nome) =>
+  [`Identifier[name='${nome}']`, `Literal[value='${nome}']`].map((selector) => ({
+    selector,
+    message:
+      `\`${nome}\` traz o que a pessoa não pode ver. Leia pelo escopo de \`acessarDocumentos\`; se for só para ` +
+      "decidir, inclua o arquivo em CASOS_DE_USO_SEM_ESCOPO, no eslint.config.mjs.",
+  })),
+);
 
 const ACESSO_AO_PAPEL =
   ":matches(Identifier[name=/^(papel|role)$/], MemberExpression[property.name=/^(papel|role)$/], MemberExpression[property.value=/^(papel|role)$/])";

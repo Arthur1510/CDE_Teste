@@ -37,8 +37,9 @@ type LinhaIniciada = Pick<LinhaDoLote, "id" | "tentativa" | "nome" | "tamanho" |
 
 async function enviar(
   linha: LinhaIniciada,
-  { projetoId, arquivo, sinal, avisar }: {
+  { projetoId, pastaId, arquivo, sinal, avisar }: {
     projetoId: string;
+    pastaId: string | undefined;
     arquivo: File;
     sinal: AbortSignal;
     avisar: (evento: EventoDoLote) => void;
@@ -51,7 +52,7 @@ async function enviar(
     if (envioId === null) {
       const hashes = await calcularHashes(arquivo, sinal);
       const dados = { nome, tamanho, correcoes, titulo, ...hashes };
-      const iniciado = await exigir(iniciarEnvio({ projetoId, arquivo: dados }));
+      const iniciado = await exigir(iniciarEnvio({ projetoId, pastaId, arquivo: dados }));
       // Quem foi removido durante a espera não pode ser transferido nem confirmado.
       sinal.throwIfAborted();
       envioId = iniciado.envioId;
@@ -78,7 +79,7 @@ const emCurso = ({ etapa: { nome } }: LinhaDoLote) =>
  * Executa o que o estado do lote pede: conferências, uma por vez, e envios, até três. As actions de uma aba correm uma
  * por vez, e com poucas pendentes uma correção não espera pelo lote inteiro.
  */
-export function useLote(projetoId: string) {
+export function useLote(projetoId: string, pastaId?: string) {
   const [lote, despachar] = useReducer(reduzir, LOTE_VAZIO);
   const arquivos = useRef(new Map<number, File>());
   const ultimoId = useRef(0);
@@ -112,10 +113,10 @@ export function useLote(projetoId: string) {
       const controle = new AbortController();
       envios.current.set(linha.id, { tentativa: linha.tentativa, controle });
       const arquivo = arquivos.current.get(linha.id)!;
-      void enviar(linha, { projetoId, arquivo, sinal: controle.signal, avisar: despachar });
+      void enviar(linha, { projetoId, pastaId, arquivo, sinal: controle.signal, avisar: despachar });
     }
     for (const id of proximasDaFila(lote)) despachar({ tipo: "INICIADA", id });
-  }, [lote, projetoId]);
+  }, [lote, projetoId, pastaId]);
 
   useEffect(() => {
     const abertos = envios.current;

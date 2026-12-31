@@ -39,11 +39,11 @@
 - [x] **Checkpoint:** C45 a C57, C65 a C70, C79 e `npm run build` limpo.
 
 ## Estágio 5 — Subpastas e acesso à pasta
-- [ ] **5a.** Subpastas, mover documento e subpasta, e o cálculo de quem ganha e quem perde acesso.
-- [ ] **5b.** Consultar, liberar e remover acesso.
-- [ ] **5c.** Telas: subpastas na árvore e na lista, mover e `AcessoPastaPanel`.
-- [ ] `/revisar-frontend` e avaliador isolado. **PR da Entrega B.**
-- [ ] **Checkpoint:** C58 a C60, C71 a C73, e de novo C52 a C57, agora com as actions de pastas.
+- [x] **5a.** Subpastas, mover documento e subpasta, e o cálculo de quem ganha e quem perde acesso.
+- [x] **5b.** Consultar, liberar e remover acesso.
+- [x] **5c.** Telas: subpastas na árvore e na lista, mover e `AcessoPastaPanel`.
+- [x] `/revisar-frontend` e avaliador isolado. **PR da Entrega B.**
+- [x] **Checkpoint:** C58 a C60, C71 a C73, e de novo C52 a C57, agora com as actions de pastas.
 
 ## Estágio 6 — Nuvem e validação isolada
 - [ ] Você cria o bucket privado no Cloudflare R2 e preenche as chaves. Elas não passam pelo repositório nem pela conversa.

@@ -263,6 +263,15 @@ describe("eventos de documento", () => {
     ]);
   });
 
+  it("a exclusão diz quais liberações encerrou junto, só se houver alguma", () => {
+    expect(pastaExcluida(PASTA, POR, ["lib-1", "lib-2"])).toMatchObject({
+      tipo: "PASTA_EXCLUIDA",
+      antes: { nome: "Plantas", liberacoesEncerradas: ["lib-1", "lib-2"] },
+      depois: null,
+    });
+    expect(pastaExcluida(PASTA, POR, []).antes).not.toHaveProperty("liberacoesEncerradas");
+  });
+
   it("acesso liberado e removido", () => {
     const dados = {
       disciplinaId: "est",

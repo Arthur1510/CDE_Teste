@@ -6,7 +6,17 @@ import { situacaoDaLiberacao, type LiberacaoPasta } from "./liberacao-pasta";
 import { novoMembro, type Funcao, type Membro } from "./membro";
 import type { Pasta } from "./pasta";
 import { disciplinasQueEnvia, podeEnviar, podeVerVersoesInternas, vinculoAtivo, type AcessoAoProjeto } from "./policies";
-import { escopoDeVisibilidade, estadosAlcancados, podeVer, revisoesVisiveis, type DadosDaVisibilidade } from "./visibilidade";
+import {
+  acessoPeloPapel,
+  escopoDeVisibilidade,
+  estadosAlcancados,
+  liberacoesDoLugar,
+  podeVer,
+  revisoesVisiveis,
+  type DadosDaVisibilidade,
+  type Lugar,
+  type QuemPeloPapel,
+} from "./visibilidade";
 
 const AGORA = new Date("2027-01-10T12:00:00Z");
 const UM_MS = 1;
@@ -363,5 +373,96 @@ describe("versões internas (C15)", () => {
     expect(estadosVistos(projetista, local("arq"), { liberacoes: [liberacao()] })).toContain("WIP");
     expect(podeVerVersoesInternas(acessoDe(projetista), ARQ)).toBe(false);
     expect(disciplinasQueEnvia(acessoDe(projetista), DISCIPLINAS)).toEqual(new Set(["est"]));
+  });
+});
+
+describe("quem vê um lugar pelo papel (C60)", () => {
+  const ROTULOS = { COORDENACAO: "coord", EQUIPE: "equipe", OUTRAS_EQUIPES: "outras", LEITORES: "leitor", OBRA: "obra" };
+  const resumo = (lugar: Lugar, dados: Partial<DadosDaVisibilidade> = {}, previstas: readonly Fase[] = FASES) =>
+    acessoPeloPapel(lugar, previstas, { ...DADOS, ...dados }).map(({ quem, estados, soNasFases }) => [
+      ROTULOS[quem],
+      estados,
+      soNasFases,
+    ]);
+
+  it("em uma fase que a obra recebe, em uma que não recebe e em uma subpasta", () => {
+    const comuns = [["coord", TUDO, null], ["equipe", TUDO, null], ["outras", SEM_WIP, null], ["leitor", PUBLICADO, null]];
+    for (const pastaId of [null, "plantas"]) {
+      const naFase = (fase: Fase) => resumo({ disciplinaId: "arq", fase, pastaId });
+      expect(naFase("EXECUTIVO")).toEqual([...comuns, ["obra", PUBLICADO, null]]);
+      expect(naFase("LEGAL")).toEqual([...comuns, ["obra", NADA, null]]);
+    }
+  });
+
+  it("na disciplina inteira, diz em quais das fases previstas a obra vê", () => {
+    const obra = (previstas: readonly Fase[]) =>
+      resumo({ disciplinaId: "arq", fase: null, pastaId: null }, {}, previstas).find(([quem]) => quem === "obra");
+    expect(obra(["LEGAL", "PRE_EXECUTIVO", "EXECUTIVO"])).toEqual(["obra", PUBLICADO, ["PRE_EXECUTIVO", "EXECUTIVO"]]);
+    expect(obra(["EXECUTIVO"])).toEqual(["obra", PUBLICADO, null]);
+    expect(obra(["LEGAL"])).toEqual(["obra", NADA, null]);
+  });
+
+  it("sem equipe na disciplina, essa linha não existe; as liberações não entram", () => {
+    const liberacoes = [liberacao({ disciplinaId: "pai" })];
+    const quem = resumo({ disciplinaId: "pai", fase: "EXECUTIVO", pastaId: null }, { liberacoes });
+    expect(quem).toEqual([["coord", TUDO, null], ["outras", SEM_WIP, null], ["leitor", PUBLICADO, null], ["obra", PUBLICADO, null]]);
+  });
+
+  it("é sempre o mesmo que as consultas mostram a quem tem aquele papel", () => {
+    const MEMBROS: Record<QuemPeloPapel, (equipeId: string | null) => Membro> = {
+      COORDENACAO: () => membroDe(FUNCOES.COORDENADOR),
+      EQUIPE: (equipeId) => membroDe({ papel: "PROJETISTA", equipeId: equipeId! }),
+      OUTRAS_EQUIPES: () => membroDe({ papel: "PROJETISTA", equipeId: "eq-outra" }),
+      LEITORES: () => membroDe(FUNCOES.LEITOR),
+      OBRA: () => membroDe(FUNCOES.OBRA),
+    };
+    for (const { id: disciplinaId, equipeId } of DISCIPLINAS) {
+      for (const fase of [null, ...FASES]) {
+        for (const pastaId of fase === null ? [null] : [null, "plantas", "sala"]) {
+          for (const { quem, estados, soNasFases } of acessoPeloPapel({ disciplinaId, fase, pastaId }, FASES, DADOS)) {
+            for (const cada of fase === null ? FASES : [fase]) {
+              const vistos = estadosVistos(MEMBROS[quem](equipeId), local(disciplinaId, cada, pastaId));
+              const informados = soNasFases === null || soNasFases.includes(cada) ? estados : NADA;
+              expect(vistos, `${quem} em ${disciplinaId}, ${cada}`).toEqual(informados);
+            }
+          }
+        }
+      }
+    }
+  });
+});
+
+describe("liberações que valem em um lugar (C60)", () => {
+  const LIBERACOES = [
+    liberacao({ id: "disciplina" }),
+    liberacao({ id: "fase", fase: "EXECUTIVO" }),
+    liberacao({ id: "plantas", fase: "EXECUTIVO", pastaId: "plantas" }),
+    liberacao({ id: "terreo", fase: "EXECUTIVO", pastaId: "terreo" }),
+    liberacao({ id: "cortes", fase: "EXECUTIVO", pastaId: "cortes" }),
+    liberacao({ id: "legal", fase: "LEGAL" }),
+    liberacao({ id: "outra", disciplinaId: "est" }),
+    liberacao({ id: "excluida", fase: "EXECUTIVO", pastaId: "nenhuma" }),
+  ];
+  const idsEm = (lugar: Lugar) => liberacoesDoLugar(LIBERACOES, lugar, PASTAS).map(({ id }) => id);
+
+  it.each<[string, Lugar, string[]]>([
+    ["disciplina", { disciplinaId: "arq", fase: null, pastaId: null }, ["disciplina"]],
+    ["fase", { disciplinaId: "arq", fase: "EXECUTIVO", pastaId: null }, ["disciplina", "fase"]],
+    ["subpasta", { disciplinaId: "arq", fase: "EXECUTIVO", pastaId: "plantas" }, ["disciplina", "fase", "plantas"]],
+    ["a do fundo", { disciplinaId: "arq", fase: "EXECUTIVO", pastaId: "sala" }, ["disciplina", "fase", "plantas", "terreo"]],
+    ["outra fase", { disciplinaId: "arq", fase: "LEGAL", pastaId: null }, ["disciplina", "legal"]],
+    ["outra disciplina", { disciplinaId: "pai", fase: "EXECUTIVO", pastaId: null }, []],
+  ])("%s: as dela e as dos níveis acima, nunca as de dentro nem as do lado", (_, lugar, esperadas) => {
+    expect(idsEm(lugar)).toEqual(esperadas);
+  });
+
+  it("são exatamente as que mostram ao destinatário um documento dali", () => {
+    const projetista = membroDe(FUNCOES.PROJETISTA);
+    for (const pastaId of [null, "plantas", "terreo", "sala", "cortes"]) {
+      const comEfeito = LIBERACOES.filter((uma) =>
+        estadosVistos(projetista, local("arq", "EXECUTIVO", pastaId), { liberacoes: [uma] }).includes("WIP"),
+      );
+      expect(idsEm({ disciplinaId: "arq", fase: "EXECUTIVO", pastaId })).toEqual(comEfeito.map(({ id }) => id));
+    }
   });
 });

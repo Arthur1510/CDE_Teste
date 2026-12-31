@@ -256,6 +256,12 @@ const FORMAS_DE_LER_SEM_ESCOPO = [
   `export const x = ({ semEscopo }) => semEscopo.pastas("1");\n`,
   `export const x = ({ documentos: { semEscopo: tudo } }) => tudo;\n`,
 ];
+/** O que serviu para montar o escopo só sai por `mudarDocumentos`, que não é para consultas. */
+const FORMAS_DE_LER_O_QUE_MONTA_O_ESCOPO = [
+  `import { mudarDocumentos } from "./acessar-documentos";\nexport const x = mudarDocumentos;\n`,
+  `import { mudarDocumentos as ler } from "./acessar-documentos";\nexport const x = ler;\n`,
+  `export const x = (acessado) => acessado.dadosDaVisibilidade;\n`,
+];
 const CONSULTAS = ["listar-documentos", "abrir-documento", "obter-historico", "emitir-download", "exemplo"].map(
   (nome) => `src/core/use-cases/${nome}.ts`,
 );
@@ -314,7 +320,12 @@ describe("leituras sem escopo nos casos de uso (F02)", () => {
     expect(await errosDe(arquivo, codigo)).toContainEqual({ regra: SINTAXE, mensagem: expect.stringContaining(SEM_ESCOPO) });
   });
 
-  it.each(casos(QUE_DECIDEM, FORMAS_DE_LER_SEM_ESCOPO))("permite %s", async (_, arquivo, codigo) => {
+  it.each(casos(CONSULTAS, FORMAS_DE_LER_O_QUE_MONTA_O_ESCOPO))("recusa %s", async (_, arquivo, codigo) => {
+    const mensagem = expect.stringMatching(/`(mudarDocumentos|dadosDaVisibilidade)` traz o que a pessoa não pode ver/);
+    expect(await errosDe(arquivo, codigo)).toContainEqual({ regra: SINTAXE, mensagem });
+  });
+
+  it.each(casos(QUE_DECIDEM, [...FORMAS_DE_LER_SEM_ESCOPO, ...FORMAS_DE_LER_O_QUE_MONTA_O_ESCOPO]))("permite %s", async (_, arquivo, codigo) => {
     expect((await errosDe(arquivo, codigo)).filter(({ regra }) => regra === SINTAXE)).toEqual([]);
   });
 

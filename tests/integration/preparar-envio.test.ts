@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { consultarConfiguracoes } from "@/core/use-cases/consultar-configuracoes";
 import { definirEstruturaPastas } from "@/core/use-cases/definir-estrutura-pastas";
 import { definirPadrao } from "@/core/use-cases/definir-padrao";
+import { criarSubpasta } from "@/core/use-cases/organizar-subpastas";
 import { acoesDosDocumentos, prepararEnvio } from "@/core/use-cases/preparar-envio";
 import { codigoDoErro, type MontagemDeProjeto, type Pessoa } from "../apoio/cenario";
 import { LIMITES } from "../apoio/envio";
@@ -19,7 +20,8 @@ beforeEach(async () => {
   ana = await cenario.membro(ria, "ana", "PROJETISTA", id);
 });
 
-const preparar = (pessoa: Pessoa) => prepararEnvio({ ...pessoa.em(), limitesDeArquivos: LIMITES }, { projetoId: ria.id });
+const preparar = (pessoa: Pessoa, pastaId?: string) =>
+  prepararEnvio({ ...pessoa.em(), limitesDeArquivos: LIMITES }, { projetoId: ria.id, pastaId });
 const podeEnviar = async (pessoa: Pessoa) =>
   (await acoesDosDocumentos(pessoa.em(), { projetoId: ria.id })).enviar.permitida;
 
@@ -73,6 +75,27 @@ describe("o que a tela Enviar oferece", () => {
     expect(opcoesDe("EMPRESA")).toEqual([{ valor: "ABC", nome: null }]);
     expect(opcoesDe("EXTRA:bloco")).toEqual([{ valor: "A", nome: null }, { valor: "B", nome: null }]);
     expect(opcoesDe("DESCRICAO")).toBeNull();
+  });
+
+  it("a subpasta aberta vem com o caminho; a de outra equipe é igual à que não existe", async () => {
+    const criar = async (codigo: string, nome: string, maeId: string | null = null) => {
+      const lugar = { projetoId: ria.id, disciplinaId: ria.disciplinas[codigo], fase: "EXECUTIVO", maeId };
+      return (await criarSubpasta(ria.coordenador.em(), { ...lugar, nome })).pastaId;
+    };
+    const plantas = await criar("ARQ", "Plantas");
+    const terreo = await criar("ARQ", "Térreo", plantas);
+    const deOutraEquipe = await criar("EST", "Formas");
+    expect((await preparar(ana, terreo)).subpasta).toEqual({
+      id: terreo,
+      disciplina: { id: ria.disciplinas.ARQ, nome: "Arquitetura" },
+      fase: expect.objectContaining({ valor: "EXECUTIVO" }),
+      caminho: ["Plantas", "Térreo"],
+    });
+    const semSubpasta = await preparar(ana);
+    expect(semSubpasta).not.toHaveProperty("subpasta");
+    for (const pastaId of [deOutraEquipe, "00000000-0000-4000-8000-000000000000", "x", ""]) {
+      expect(await preparar(ana, pastaId), pastaId).toEqual(semSubpasta);
+    }
   });
 
   it("para quem não envia nada, o botão não aparece e a tela não existe", async () => {

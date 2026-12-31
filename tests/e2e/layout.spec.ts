@@ -274,6 +274,50 @@ test("em Documentos, a data fica em uma linha e a última coluna guarda a margem
   }
 });
 
+test("com o painel aberto, o código que cabe na coluna aparece inteiro", async ({ page }) => {
+  await abrirProjetoSemeado(page, 1440);
+  const documentos = page.getByRole("table", { name: "Documentos" });
+  const link = documentos.getByRole("row").nth(1).getByRole("link");
+  await link.click();
+  await expect(page.getByRole("complementary").getByRole("link", { name: "Abrir", exact: true })).toBeVisible();
+  // O tamanho dos códigos do projeto muda com a nomenclatura; 21 caracteres é o de "RIACHO-ARQ-EX-PL-F001".
+  await link.locator("bdi").evaluate((codigo) => (codigo.textContent = "RIACHO-ARQ-EX-PL-F001"));
+  for (const largura of [1280, 1440, 1920]) {
+    await page.setViewportSize({ width: largura, height: 900 });
+    const escondido = await link.locator("span[dir=rtl]").evaluate(({ scrollWidth, clientWidth }) => scrollWidth - clientWidth);
+    expect(escondido, `${largura} px`).toBe(0);
+    expect(await documentos.locator("..").evaluate(({ scrollWidth, clientWidth }) => scrollWidth - clientWidth), `${largura} px`).toBe(0);
+  }
+});
+
+test("com as ações da pasta e o painel de acesso aberto, Documentos cabe em todas as larguras, e o formulário no painel", async ({
+  page,
+}) => {
+  await abrirProjetoSemeado(page, 1920);
+  const arvore = page.getByRole("navigation", { name: "Pastas" }).filter({ visible: true });
+  await arvore.getByRole("link", { name: /^Arquitetura/ }).first().click();
+  await expect(page).toHaveURL(/disciplina=/);
+  await arvore.getByRole("link", { name: /^Executivo/ }).first().click();
+  await expect(page).toHaveURL(/fase=EXECUTIVO$/);
+  await page.getByRole("button", { name: "Acesso à pasta" }).click();
+  const formulario = page.locator("form").filter({ has: page.getByRole("button", { name: "Liberar acesso" }) });
+  await expect(formulario).toBeVisible();
+  const documentos = page.getByRole("table", { name: "Documentos" });
+  for (const largura of [1920, 1440, 1280, 1024, 768, 360]) {
+    await page.setViewportSize({ width: largura, height: 800 });
+    const painel = page.getByRole(largura < 1024 ? "dialog" : "complementary", { name: "Acesso à pasta" });
+    await expect(painel).toBeVisible();
+    expect(await sobraNaLargura(page), `${largura} px`).toBe(0);
+    const sobra = await painel.evaluate((alvo) =>
+      Math.max(...[alvo, ...alvo.querySelectorAll("div, form, section, ul, dl")].map((parte) => parte.scrollWidth - parte.clientWidth)),
+    );
+    expect(sobra, `${largura} px`).toBeLessThanOrEqual(0);
+    if (largura >= 1024) {
+      expect(await documentos.locator("..").evaluate(({ scrollWidth, clientWidth }) => scrollWidth - clientWidth), `${largura} px`).toBe(0);
+    }
+  }
+});
+
 test("em 360 px, as ações de Documentos começam junto do título, também com o botão de enviar", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 640 });
   await entrarComo(page, "Projetista · Arquitetura");

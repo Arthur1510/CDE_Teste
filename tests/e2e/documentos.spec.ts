@@ -205,7 +205,7 @@ test("obra e leitor veem só o que lhes cabe, sem sinal do que está oculto, nem
       const html = await (await dela.request.get(`/p/${id}/documentos${consulta}`)).text();
       expect(html, `${pessoa} ${consulta}`).toContain("Planta baixa do térreo");
       expect(html, `${pessoa} ${consulta}`).not.toMatch(
-        /WIP|COMPARTILHADO|Compartilhado|ARQUIVADO|Arquivado|em elaboração|R02|CT-F001|RIA-HID|RIA-ELE|Hidrossanit|porEstado|enderecoDeEnviar|versoesInternas/,
+        /WIP|COMPARTILHADO|Compartilhado|ARQUIVADO|Arquivado|em elaboração|R02|CT-F001|RIA-HID|RIA-ELE|Hidrossanit|porEstado|enderecoDeEnviar|versoesInternas|pastaAberta|destinos|Nova subpasta|Editar subpasta|Acesso à pasta/,
       );
     }
 

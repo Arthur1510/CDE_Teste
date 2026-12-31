@@ -6,7 +6,7 @@ import { revisaoExibida, type EstadoDaRevisao, type Vigencia } from "@/core/doma
 import { descreverFormato } from "@/core/domain/formato";
 import type { DocumentoDaPessoa, FaseDaPrancha, RevisaoAberta } from "@/core/use-cases/abrir-documento";
 import type { AcessoAoArquivo, EnvioNoHistorico, HistoricoDoDocumento, MudancaDeLugar } from "@/core/use-cases/obter-historico";
-import { enderecoDasFases, enderecoDoDocumento, enderecoDosDocumentos } from "../endereco";
+import { enderecoDasFases, enderecoDoDocumento, enderecoDosDocumentos, type EstadoDaTela } from "../endereco";
 import { mostrarRevisao, type ArquivoNoInspetor } from "../tela";
 
 /*
@@ -36,6 +36,8 @@ export interface TelaDoDocumento {
   /** Se a aberta foi substituída. */
   readonly atual: { readonly rxx: string; readonly endereco: string } | null;
   readonly enderecoDaPasta: string;
+  /** O de Documentos, na pasta dele e com o formulário aberto. Ausente para quem não o move. */
+  readonly enderecoDeMover?: string;
   readonly enderecoDasFases: string;
   readonly fases: readonly FaseComPrancha[];
   /** Os da revisão aberta. */
@@ -75,9 +77,14 @@ function mostrarNoHistorico(revisao: RevisaoAberta, aberta: RevisaoAberta, ender
 }
 
 /** A lista não mostra documentos só com arquivadas em "Todos": para eles, a pasta é a de Arquivado. */
-function enderecoDaPasta(projetoId: string, { disciplina, fase, pastaId, revisoes }: DocumentoDaPessoa): string {
+function enderecoDaPasta(
+  projetoId: string,
+  { disciplina, fase, pastaId, revisoes }: DocumentoDaPessoa,
+  aberto: Pick<EstadoDaTela, "documentoId" | "painel"> = {},
+): string {
   const estado = revisaoExibida(revisoes) ? undefined : "ARQUIVADO";
   return enderecoDosDocumentos(projetoId, {
+    ...aberto,
     lugar: { estado, disciplinaId: disciplina.id, fase: fase.valor, ...(pastaId && { pastaId }) },
   });
 }
@@ -143,6 +150,9 @@ export function montarPagina({
     vigencia: aberta.vigencia,
     atual: vigente ? { rxx: vigente.rxx, endereco: enderecoDoDocumento(projetoId, documentoId) } : null,
     enderecoDaPasta: enderecoDaPasta(projetoId, documento),
+    ...(documento.allowedActions.mover.permitida && {
+      enderecoDeMover: enderecoDaPasta(projetoId, documento, { documentoId, painel: "mover" }),
+    }),
     enderecoDasFases: enderecoDasFases(projetoId, documentoId),
     fases: documento.fases.flatMap((fase) => mostrarFase(projetoId, fase)),
     arquivos,

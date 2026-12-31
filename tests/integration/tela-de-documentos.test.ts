@@ -4,6 +4,7 @@ import { prerender } from "react-dom/static";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { criarContaDoConvite } from "@/app/(conta)/actions";
 import PaginaDeDocumentos, { generateMetadata } from "@/app/(sessao)/p/[projetoId]/documentos/page";
+import { criarSubpasta } from "@/core/use-cases/organizar-subpastas";
 import { encerrarContainer } from "@/infra/container";
 import { abrirBancoLocal } from "@/infra/db/conexao-local";
 import { criarUnitOfWork } from "@/infra/db/unit-of-work";
@@ -24,6 +25,10 @@ let banco: Awaited<ReturnType<typeof abrirBancoLocal>>;
 let projeto: MontagemDeProjeto;
 let publicado: DocumentoGravado;
 let emWip: DocumentoGravado;
+let subpasta: string;
+let equipe: string;
+/** Uma conta nova, com a sessão neste processo. */
+let entrar: (nome: string, papel: string, equipeId?: string) => Promise<void>;
 
 beforeAll(async () => {
   provedor = await provedorLocal();
@@ -48,10 +53,16 @@ beforeAll(async () => {
     chavePrancha: "F002",
     revisoes: [{ estado: "WIP", codigo: "RIA-F002", titulo: "Corte secreto" }],
   });
-  const { token } = await cenario.convidar(projeto, provedor.emailNovo(), "LEITOR");
-  usarNavegador();
-  expect((await criarContaDoConvite({ token: token!, nome: "Lia", senha: "senha de quem entrou" })).ok).toBe(true);
-  await terminarOQueFicouParaDepois();
+  const noExecutivo = { projetoId: projeto.id, disciplinaId: projeto.disciplinas.ARQ, fase: "EXECUTIVO", maeId: null };
+  ({ pastaId: subpasta } = await criarSubpasta(projeto.coordenador.em(), { ...noExecutivo, nome: "Reservada" }));
+  entrar = async (nome, papel, equipeId) => {
+    const { token } = await cenario.convidar(projeto, provedor.emailNovo(), papel, equipeId);
+    usarNavegador();
+    expect((await criarContaDoConvite({ token: token!, nome, senha: "senha de quem entrou" })).ok).toBe(true);
+    await terminarOQueFicouParaDepois();
+  };
+  equipe = (await cenario.equipe(projeto, "Arquitetura", ["ARQ"])).id;
+  await entrar("Lia", "LEITOR");
 });
 afterAll(async () => {
   await encerrarContainer();
@@ -93,4 +104,30 @@ it("o leitor não recebe nada do WIP, e o documento oculto é igual ao que não 
   const oculto = await abrir({ doc: emWip.documento.id });
   expect(oculto).toContain("Este documento não existe ou você não tem acesso a ele.");
   expect(oculto.replaceAll(emWip.documento.id, inexistente)).toBe(await abrir({ doc: inexistente }));
+});
+
+it("quem não organiza não recebe as ações de subpasta, nem sinal da vazia, também ao pedi-las na URL (C71)", async () => {
+  const lugar = { disciplina: projeto.disciplinas.ARQ, fase: "EXECUTIVO" };
+  const consultas: Record<string, string>[] = [
+    lugar,
+    ...["acesso", "nova-subpasta", "subpasta"].map((painel) => ({ ...lugar, painel })),
+    { doc: publicado.documento.id, painel: "mover" },
+  ];
+  for (const consulta of consultas) {
+    expect(await abrir(consulta)).not.toMatch(/Reservada|ubpasta|Mover|Acesso à pasta|Pelo papel/);
+  }
+  const daVazia = await abrir({ ...lugar, pasta: subpasta, painel: "subpasta" });
+  expect(daVazia).toContain("Esta pasta não existe ou você não tem acesso a ela.");
+  expect(daVazia).not.toContain("Reservada");
+});
+
+it("a equipe recebe as ações de subpasta, sem a de liberar acesso; a tela Enviar diz onde o documento novo entra", async () => {
+  await entrar("Ana", "PROJETISTA", equipe);
+  const lugar = { disciplina: projeto.disciplinas.ARQ, fase: "EXECUTIVO", pasta: subpasta };
+  const naSubpasta = await abrir({ ...lugar, painel: "subpasta" });
+  for (const texto of ["Reservada", "Nova subpasta", "Mover a subpasta", "Excluir subpasta", `/enviar?pasta=${subpasta}`]) {
+    expect(naSubpasta).toContain(texto);
+  }
+  expect(await abrir({ ...lugar, painel: "acesso" })).not.toMatch(/Acesso à pasta|Pelo papel/);
+  expect(await abrir({ doc: publicado.documento.id, painel: "mover" })).toContain("Mover o documento");
 });

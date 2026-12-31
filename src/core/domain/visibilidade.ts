@@ -2,7 +2,7 @@ import type { Disciplina } from "./disciplina";
 import { ESTADOS, type Documento, type EstadoDaRevisao, type Revisao } from "./documento";
 import type { Fase } from "./fase";
 import { liberacaoParaOMembro, situacaoDaLiberacao, type LiberacaoPasta } from "./liberacao-pasta";
-import type { Membro } from "./membro";
+import type { Funcao, Membro } from "./membro";
 import { comDescendentes, type Pasta } from "./pasta";
 
 /** Uma lista vazia não alcança nada: só `TODAS` quer dizer todas. */
@@ -36,15 +36,14 @@ export interface DadosDaVisibilidade {
 
 const EM_TUDO = { disciplinas: "TODAS", fases: "TODAS", pastas: "TODAS" } as const;
 
-function regrasDoPapel(
-  membro: Membro,
-  { disciplinasDoProjeto, fasesDaObra }: DadosDaVisibilidade,
-): RegraDeVisibilidade[] {
-  switch (membro.papel) {
+type DadosDoPapel = Pick<DadosDaVisibilidade, "disciplinasDoProjeto" | "fasesDaObra">;
+
+function regrasDoPapel(funcao: Funcao, { disciplinasDoProjeto, fasesDaObra }: DadosDoPapel): RegraDeVisibilidade[] {
+  switch (funcao.papel) {
     case "COORDENADOR":
       return [{ ...EM_TUDO, estados: ESTADOS }];
     case "PROJETISTA": {
-      const daEquipe = disciplinasDoProjeto.filter(({ equipeId }) => equipeId === membro.equipeId);
+      const daEquipe = disciplinasDoProjeto.filter(({ equipeId }) => equipeId === funcao.equipeId);
       return [
         { ...EM_TUDO, estados: ["COMPARTILHADO", "PUBLICADO", "ARQUIVADO"] },
         { ...EM_TUDO, estados: ["WIP"], disciplinas: daEquipe.map(({ id }) => id) },
@@ -93,19 +92,25 @@ export type LocalDoDocumento = Pick<Documento, "projetoId" | "disciplinaId" | "f
 const inclui = <T extends string>(recorte: Recorte<T>, valor: T | null): boolean =>
   recorte === "TODAS" || (valor !== null && recorte.includes(valor));
 
+/** Nulo é o nível inteiro: só o alcança a regra que não recorta aquele nível. */
+export interface Lugar {
+  readonly disciplinaId: string;
+  readonly fase: Fase | null;
+  readonly pastaId: string | null;
+}
+
+const alcancaLugar = (
+  { disciplinas, fases, pastas }: Omit<RegraDeVisibilidade, "estados">,
+  { disciplinaId, fase, pastaId }: Lugar,
+): boolean => inclui(disciplinas, disciplinaId) && inclui(fases, fase) && inclui(pastas, pastaId);
+
 export const podeVer = (
   { projetoId, regras }: EscopoDeVisibilidade,
   documento: LocalDoDocumento,
   { estado }: Pick<Revisao, "estado">,
 ): boolean =>
   projetoId === documento.projetoId &&
-  regras.some(
-    ({ estados, disciplinas, fases, pastas }) =>
-      estados.includes(estado) &&
-      inclui(disciplinas, documento.disciplinaId) &&
-      inclui(fases, documento.fase) &&
-      inclui(pastas, documento.pastaId),
-  );
+  regras.some((regra) => regra.estados.includes(estado) && alcancaLugar(regra, documento));
 
 /** As que `revisaoVigente`, `revisaoExibida` e as demais funções de `documento.ts` esperam. */
 export const revisoesVisiveis = <T extends Pick<Revisao, "estado">>(
@@ -113,3 +118,49 @@ export const revisoesVisiveis = <T extends Pick<Revisao, "estado">>(
   documento: LocalDoDocumento,
   revisoes: readonly T[],
 ): T[] => revisoes.filter((revisao) => podeVer(escopo, documento, revisao));
+
+export type QuemPeloPapel = "COORDENACAO" | "EQUIPE" | "OUTRAS_EQUIPES" | "LEITORES" | "OBRA";
+
+export interface AcessoPeloPapel {
+  readonly quem: QuemPeloPapel;
+  /** Na ordem de `ESTADOS`. Vazia: não vê nada ali. */
+  readonly estados: readonly EstadoDaRevisao[];
+  /** Nula: em todas as fases do lugar. Uma lista só aparece na disciplina inteira. */
+  readonly soNasFases: readonly Fase[] | null;
+}
+
+/**
+ * O que cada papel vê em um lugar, sem contar as liberações, pelas mesmas regras das consultas. `EQUIPE` é a da
+ * disciplina, e falta se ela está sem equipe. `previstas`: as fases da disciplina.
+ */
+export function acessoPeloPapel(lugar: Lugar, previstas: readonly Fase[], dados: DadosDoPapel): AcessoPeloPapel[] {
+  const equipeId = dados.disciplinasDoProjeto.find(({ id }) => id === lugar.disciplinaId)?.equipeId ?? null;
+  const funcoes: readonly (readonly [QuemPeloPapel, Funcao])[] = [
+    ["COORDENACAO", { papel: "COORDENADOR", equipeId: null }],
+    ...(equipeId === null ? [] : [["EQUIPE", { papel: "PROJETISTA", equipeId }] as const]),
+    // Nenhuma equipe tem este `id`: é como estar em uma que não responde pela disciplina.
+    ["OUTRAS_EQUIPES", { papel: "PROJETISTA", equipeId: "" }],
+    ["LEITORES", { papel: "LEITOR", equipeId: null }],
+    ["OBRA", { papel: "OBRA", equipeId: null }],
+  ];
+  const fases = lugar.fase === null ? previstas : [lugar.fase];
+  return funcoes.map(([quem, funcao]) => {
+    const regras = regrasDoPapel(funcao, dados);
+    const visiveisNa = (fase: Fase) =>
+      regras.filter((regra) => alcancaLugar(regra, { ...lugar, fase })).flatMap(({ estados }) => estados);
+    const comAlgo = fases.filter((fase) => visiveisNa(fase).length > 0);
+    const vistos = comAlgo.flatMap(visiveisNa);
+    return {
+      quem,
+      estados: ESTADOS.filter((estado) => vistos.includes(estado)),
+      soNasFases: comAlgo.length === 0 || comAlgo.length === fases.length ? null : comAlgo,
+    };
+  });
+}
+
+/** As do próprio lugar e as dos níveis acima. `pastas` são ao menos as do par. */
+export const liberacoesDoLugar = (
+  liberacoes: readonly LiberacaoPasta[],
+  lugar: Lugar,
+  pastas: readonly Pasta[],
+): LiberacaoPasta[] => liberacoes.filter((liberacao) => alcancaLugar(regraDaLiberacao(liberacao, pastas), lugar));

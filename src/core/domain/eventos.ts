@@ -85,6 +85,10 @@ type DadosDoEnvio = DadosDoArquivo &
   Pick<Revisao, "titulo" | "versaoDoPadrao">;
 type LugarDoDocumento = Pick<Documento, "pastaId">;
 type DadosDaPasta = Pick<Pasta, "disciplinaId" | "fase" | "maeId" | "nome">;
+type DadosDaPastaExcluida = DadosDaPasta & {
+  /** Por `id`. Ausente se não havia nenhuma em aberto. */
+  readonly liberacoesEncerradas?: readonly string[];
+};
 type DadosDaLiberacao = Pick<
   LiberacaoPasta,
   "disciplinaId" | "fase" | "pastaId" | "para" | "estados" | "validoAte"
@@ -100,7 +104,7 @@ export type EventoDeDocumento =
   | Fato<"PASTA_CRIADA", "PASTA", null, DadosDaPasta>
   | Fato<"PASTA_RENOMEADA", "PASTA", DadosDaPasta, DadosDaPasta>
   | Fato<"PASTA_MOVIDA", "PASTA", DadosDaPasta, DadosDaPasta>
-  | Fato<"PASTA_EXCLUIDA", "PASTA", DadosDaPasta, null>
+  | Fato<"PASTA_EXCLUIDA", "PASTA", DadosDaPastaExcluida, null>
   | Fato<"ACESSO_LIBERADO", "LIBERACAO_PASTA", null, DadosDaLiberacao>
   | Fato<"ACESSO_REMOVIDO", "LIBERACAO_PASTA", DadosDaLiberacao, null>
   | Fato<"FORMATOS_DEFINIDOS", "PROJETO", DadosDosFormatos, DadosDosFormatos>;
@@ -388,10 +392,15 @@ const pastaAlterada =
 export const pastaRenomeada = pastaAlterada("PASTA_RENOMEADA");
 export const pastaMovida = pastaAlterada("PASTA_MOVIDA");
 
-export const pastaExcluida = (antes: Pasta, por: Autoria): EventoDeDocumento => ({
+/** O encerramento das liberações vai no mesmo evento: é consequência da exclusão, e não uma decisão à parte. */
+export const pastaExcluida = (
+  antes: Pasta,
+  por: Autoria,
+  liberacoesEncerradas: readonly string[] = [],
+): EventoDeDocumento => ({
   tipo: "PASTA_EXCLUIDA",
   ...noProjeto("PASTA", antes, por),
-  antes: dadosDaPasta(antes),
+  antes: { ...dadosDaPasta(antes), ...(liberacoesEncerradas.length > 0 && { liberacoesEncerradas }) },
   depois: null,
 });
 

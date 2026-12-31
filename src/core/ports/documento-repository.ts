@@ -4,6 +4,7 @@ import type { FaseComDocumentos } from "@/core/domain/estrutura-pastas";
 import type { ArquivoDoDocumento } from "@/core/domain/eventos";
 import type { Fase } from "@/core/domain/fase";
 import type { Formato } from "@/core/domain/formato";
+import type { DocumentoNoLugar } from "@/core/domain/mudanca-de-acesso";
 import type { Pasta } from "@/core/domain/pasta";
 import type { EscopoDeVisibilidade } from "@/core/domain/visibilidade";
 
@@ -100,8 +101,13 @@ export interface LeiturasSemEscopo {
     projetoId: string,
     pedidas: readonly PranchaNaFase[],
   ): Promise<(PranchaNaFase & { readonly revisoes: readonly Pick<Revisao, "numero" | "estado" | "descricao">[] })[]>;
-  /** Da mais nova à mais antiga. Trave o documento antes, com `criarOuBloquear`. */
+  /** Da mais nova à mais antiga. Trave antes o documento, com `criarOuBloquear`, ou o projeto, com `bloquear`. */
   revisoes(documentoId: string): Promise<RevisaoComVersoes[]>;
+  /**
+   * Os que estão direto em uma delas, com todas as revisões, e também os que não têm nenhuma: a ocupação de uma pasta
+   * conta todos.
+   */
+  documentosDasPastas(pastas: readonly string[]): Promise<DocumentoNoLugar[]>;
   fasesComDocumentos(projetoId: string): Promise<FaseComDocumentos[]>;
   /** Sem repetir. Para `travasDoPadrao`. */
   chavesEmUso(projetoId: string): Promise<string[]>;
@@ -132,6 +138,8 @@ export interface IDocumentoRepository {
 
   /** Se a prancha já existe na fase, devolve a gravada. De um jeito ou de outro, a linha fica travada. */
   criarOuBloquear(documento: Documento): Promise<Documento>;
+  /** Só a subpasta muda. Trave o projeto antes, com `IProjetoRepository.bloquear`: o destino pode estar sendo excluído. */
+  moverDocumento(documento: Documento): Promise<void>;
   /** Insere ou atualiza pelo `id`. O documento e o RXX não mudam. */
   salvarRevisao(documento: Documento, revisao: Revisao): Promise<void>;
   /** Só acrescenta: o banco recusa mudar um arquivo. */

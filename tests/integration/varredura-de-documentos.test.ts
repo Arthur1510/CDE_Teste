@@ -9,10 +9,14 @@ import { codigoDaRevisao } from "@/core/domain/padrao-nomenclatura";
 import { novaPasta, type Pasta } from "@/core/domain/pasta";
 import type { IStorageGateway } from "@/core/ports/storage-gateway";
 import { abrirDocumento } from "@/core/use-cases/abrir-documento";
+import { consultarAcesso, liberarAcesso, removerAcesso } from "@/core/use-cases/acesso-a-pasta";
+import { acessarDocumentos } from "@/core/use-cases/acessar-documentos";
 import { removerMembro } from "@/core/use-cases/alterar-membro";
 import { abrirPrancha, emitirDownload } from "@/core/use-cases/emitir-download";
 import { listarDocumentos, type PastaDeDocumentos } from "@/core/use-cases/listar-documentos";
+import { moverDocumento } from "@/core/use-cases/mover-documento";
 import { obterHistorico } from "@/core/use-cases/obter-historico";
+import { criarSubpasta, excluirSubpasta, moverSubpasta, renomearSubpasta } from "@/core/use-cases/organizar-subpastas";
 import { AGORA, type MontagemDeProjeto, type Pessoa } from "../apoio/cenario";
 import { LIMITES } from "../apoio/envio";
 import { usarBancoDeTeste } from "./apoio/banco-de-teste";
@@ -151,7 +155,10 @@ const DE_FORA = ["administrador geral", "membro removido", "estranho"];
 let ria: MontagemDeProjeto;
 let ipe: MontagemDeProjeto;
 let ana: Pessoa;
+let equipeDeEstrutura: string;
 let pastas: Record<"plantas" | "vazia", Pasta>;
+/** A do "leitor com uma liberação", em Plantas. */
+let liberacaoId: string;
 let gravadas: Record<NomeDaPrancha, DocumentoGravado>;
 let doIpe: DocumentoGravado;
 let pessoas: Record<string, Pessoa>;
@@ -175,6 +182,7 @@ beforeEach(async () => {
   ipe = await cenario.projeto("IPE");
   const arquitetura = await cenario.equipe(ria, "Arquitetura", ["ARQ"]);
   const estrutura = await cenario.equipe(ria, "Estrutura", ["EST"]);
+  equipeDeEstrutura = estrutura.id;
   await unitOfWork.run(async ({ projetos }) => {
     const atual = await projetos.estrutura(ria.id);
     const { EST, PAI, ARQ } = ria.disciplinas;
@@ -207,10 +215,11 @@ beforeEach(async () => {
   const pasta = (nome: string) =>
     novaPasta({ projetoId: ria.id, disciplinaId: ria.disciplinas.ARQ, fase: "EXECUTIVO", maeId: null, nome }, [], AGORA);
   pastas = { plantas: pasta("Plantas"), vazia: pasta("Vazia") };
+  liberacaoId = randomUUID();
   await unitOfWork.run(async ({ documentos, projetos }) => {
     for (const nova of Object.values(pastas)) await documentos.salvarPasta(nova);
     await projetos.salvarLiberacao({
-      id: randomUUID(),
+      id: liberacaoId,
       projetoId: ria.id,
       disciplinaId: ria.disciplinas.ARQ,
       fase: "EXECUTIVO",
@@ -277,6 +286,29 @@ const listar = (pessoa: Pessoa, parametros: Record<string, string> = {}) =>
 const abrir = (pessoa: Pessoa, documentoId: string) => abrirDocumento(pessoa.em(), { projetoId: ria.id, documentoId });
 const historico = (pessoa: Pessoa, documentoId: string) =>
   obterHistorico(pessoa.em(), { projetoId: ria.id, documentoId });
+/** As três sobre uma subpasta que existe. */
+const mudancasDaPasta = (pessoa: Pessoa, pastaId: string, destinoId: string | null, projetoId = ria.id) => [
+  renomearSubpasta(pessoa.em(), { projetoId, pastaId, nome: "Outro nome" }),
+  moverSubpasta(pessoa.em(), { projetoId, pastaId, destinoId }),
+  excluirSubpasta(pessoa.em(), { projetoId, pastaId }),
+];
+/** Consultar e liberar no lugar, e remover a liberação. Tudo o mais no pedido é válido. */
+const acessoAPasta = (
+  pessoa: Pessoa,
+  lugar: { disciplinaId: string; fase: string | null; pastaId: string | null },
+  aRemover: string,
+  projetoId = ria.id,
+) => [
+  consultarAcesso(pessoa.em(), { projetoId, ...lugar }),
+  liberarAcesso(pessoa.em(), {
+    projetoId,
+    ...lugar,
+    para: { tipo: "EQUIPE", id: equipeDeEstrutura },
+    estados: ["WIP"],
+    ultimoDia: null,
+  }),
+  removerAcesso(pessoa.em(), { projetoId, liberacaoId: aRemover }),
+];
 const ENTREGAS = { baixar: emitirDownload, "abrir a prancha": abrirPrancha };
 
 const nomeDe = (documentoId: string) => NOMES.find((nome) => gravadas[nome].documento.id === documentoId);
@@ -464,7 +496,10 @@ describe("cada papel, em cada consulta (C53 a C57)", () => {
       "autorId",
       doIpe.documento.id,
     ];
-    expect([...ocultos, ...deNinguem].filter((sinal) => texto.includes(sinal))).toEqual([]);
+    // A subpasta vazia, e o motivo de não excluir a outra, só para quem as organiza.
+    const organiza = alcance.arvore.some((lugar) => lugar.includes("/Vazia "));
+    const daOrganizacao = organiza ? [] : [pastas.vazia.id, `"${pastas.vazia.nome}"`, "antes de excluir"];
+    expect([...ocultos, ...deNinguem, ...daOrganizacao].filter((sinal) => texto.includes(sinal))).toEqual([]);
     // Sem isto, a busca acima passaria com respostas vazias.
     const visiveis = NOMES.flatMap((nome) => numerosQueVe(alcance, nome).map((numero) => gravadas[nome].revisoes[numero].id));
     expect(visiveis.filter((id) => !texto.includes(id))).toEqual([]);
@@ -482,6 +517,10 @@ describe("cada papel, em cada consulta (C53 a C57)", () => {
         obterHistorico(pessoa.em(), { projetoId, documentoId }),
         emitirDownload(contextoDe(pessoa), { projetoId, arquivoId }),
         abrirPrancha(contextoDe(pessoa), { projetoId, arquivoId }),
+        moverDocumento(pessoa.em(), { projetoId, documentoId, destinoId: pastas.plantas.id }),
+        ...mudancasDaPasta(pessoa, pastas.vazia.id, pastas.plantas.id, projetoId),
+        criarSubpasta(pessoa.em(), { projetoId, disciplinaId: ria.disciplinas.ARQ, fase: "EXECUTIVO", maeId: null, nome: "Nova" }),
+        ...acessoAPasta(pessoa, { disciplinaId: ria.disciplinas.ARQ, fase: "EXECUTIVO", pastaId: pastas.plantas.id }, liberacaoId, projetoId),
       ]) {
         expect(await recusa(acao)).toEqual(INEXISTENTE);
       }
@@ -506,11 +545,212 @@ describe("cada papel, em cada consulta (C53 a C57)", () => {
         historico(coordenador, documentoId),
         emitirDownload(contextoDe(coordenador), dados),
         abrirPrancha(contextoDe(coordenador), dados),
+        moverDocumento(coordenador.em(), { projetoId: ria.id, documentoId, destinoId: null }),
+        ...mudancasDaPasta(coordenador, documentoId, null),
+        ...acessoAPasta(coordenador, { disciplinaId: ria.disciplinas.ARQ, fase: "EXECUTIVO", pastaId: documentoId }, documentoId),
       ]) {
         expect(await recusa(acao), documentoId).toEqual(INEXISTENTE);
       }
     }
     expect(await fotografar()).toEqual(antes);
+  });
+});
+
+describe("o que uma consulta recebe", () => {
+  it("o escopo já montado, sem as liberações e as subpastas que a pessoa não vê", async () => {
+    const acessado = await unitOfWork.run((repositorios) =>
+      acessarDocumentos(repositorios, pessoas.leitor.em(), ria.id),
+    );
+    expect(Object.keys(acessado).sort()).toEqual(["acesso", "disciplinas", "escopo", "estrutura", "projeto", "usuario"]);
+  });
+});
+
+describe("mover e organizar, por papel (C53)", () => {
+  /** Escritos à mão: as subpastas de Arquitetura que cada um vê e quem pode mudá-las. */
+  const VE_PLANTAS = ["coordenador", "projetista da equipe", "leitor com uma liberação"];
+  const ORGANIZA = ["coordenador", "projetista da equipe"];
+  const NEGADO = {
+    codigo: "NEGADO",
+    mensagem: "Só a equipe da disciplina e a coordenação organizam as subpastas.",
+  };
+
+  it.each(PAPEIS)("%s: o documento oculto é inexistente; o que vê e não organiza é negado; nada é gravado", async (papel) => {
+    const { ve, versoesInternasDe } = ALCANCES[papel];
+    const antes = await fotografar();
+    let recusadas = 0;
+    for (const nome of NOMES) {
+      // A equipe da disciplina e a coordenação, as mesmas que veem as versões internas.
+      if (versoesInternasDe.includes(nome)) continue;
+      const esperado = (ve[nome] ?? []).length > 0 ? NEGADO : INEXISTENTE;
+      // Quem não organiza recebe a mesma resposta para qualquer destino, exista ele ou não.
+      for (const destinoId of [null, pastas.plantas.id, pastas.vazia.id, randomUUID(), "x"]) {
+        const dados = { projetoId: ria.id, documentoId: gravadas[nome].documento.id, destinoId };
+        expect(await recusa(moverDocumento(pessoas[papel].em(), dados)), nome).toEqual(esperado);
+        recusadas += 1;
+      }
+    }
+    expect(recusadas).toBe((NOMES.length - versoesInternasDe.length) * 5);
+    expect(await fotografar()).toEqual(antes);
+  });
+
+  it.each(PAPEIS.filter((papel) => !ORGANIZA.includes(papel)))(
+    "%s: subpasta oculta ou vazia é inexistente, e a que vê é negada; nada é gravado",
+    async (papel) => {
+      const antes = await fotografar();
+      const { plantas, vazia } = pastas;
+      for (const destinoId of [null, vazia.id, randomUUID()]) {
+        for (const acao of mudancasDaPasta(pessoas[papel], plantas.id, destinoId)) {
+          expect(await recusa(acao)).toEqual(VE_PLANTAS.includes(papel) ? NEGADO : INEXISTENTE);
+        }
+        for (const acao of mudancasDaPasta(pessoas[papel], vazia.id, destinoId)) {
+          expect(await recusa(acao)).toEqual(INEXISTENTE);
+        }
+      }
+      expect(await fotografar()).toEqual(antes);
+    },
+  );
+
+  it.each(PAPEIS.filter((papel) => papel !== "coordenador"))(
+    "%s: criar em um lugar que não vê é inexistente, e onde vê sem organizar é negado",
+    async (papel) => {
+      const antes = await fotografar();
+      const { arvore } = ALCANCES[papel];
+      const dasOrganizadas = papel === "projetista da equipe" ? "ARQ" : papel === "projetista de outra equipe" ? "EST" : null;
+      const oDeFora = { disciplinaId: ipe.disciplinas.ARQ, fase: "EXECUTIVO" };
+      const inexistentes = [oDeFora, { disciplinaId: randomUUID(), fase: "EXECUTIVO" }, { disciplinaId: "x", fase: "x" }];
+      const lugares = (["ARQ", "EST", "PAI"] as const)
+        .filter((codigo) => codigo !== dasOrganizadas)
+        .flatMap((codigo) => ["ANTEPROJETO", "LEGAL", "EXECUTIVO", "OUTRA"].map((fase) => ({ codigo, fase })));
+      for (const maeId of [null, pastas.plantas.id, pastas.vazia.id, randomUUID()]) {
+        const criar = (lugar: { disciplinaId: string; fase: string }) =>
+          recusa(criarSubpasta(pessoas[papel].em(), { projetoId: ria.id, ...lugar, maeId, nome: "Nova" }));
+        for (const lugar of inexistentes) expect(await criar(lugar)).toEqual(INEXISTENTE);
+        for (const { codigo, fase } of lugares) {
+          const ve = arvore.some((linha) => linha.startsWith(`${codigo}/${fase} `));
+          const obtido = await criar({ disciplinaId: ria.disciplinas[codigo], fase });
+          expect(obtido, `${codigo}/${fase}`).toEqual(ve ? NEGADO : INEXISTENTE);
+        }
+      }
+      expect(await fotografar()).toEqual(antes);
+    },
+  );
+
+  it.each(ORGANIZA)("%s: organiza e move o que é da disciplina", async (papel) => {
+    const pessoa = pessoas[papel];
+    const { plantas, vazia } = pastas;
+    const mover = (documentoId: string, destinoId: string | null) =>
+      moverDocumento(pessoa.em(), { projetoId: ria.id, documentoId, destinoId });
+    const ganhou = [{ nome: "liberado", equipe: null, estados: ["WIP"] }];
+    expect(await mover(gravadas.A.documento.id, plantas.id)).toEqual({ ganham: ganhou, perdem: [] });
+    expect(await mover(gravadas.C.documento.id, null)).toEqual({ ganham: [], perdem: ganhou });
+    await criarSubpasta(pessoa.em(), {
+      projetoId: ria.id,
+      disciplinaId: ria.disciplinas.ARQ,
+      fase: "EXECUTIVO",
+      maeId: vazia.id,
+      nome: "Dentro",
+    });
+    await renomearSubpasta(pessoa.em(), { projetoId: ria.id, pastaId: vazia.id, nome: "Outra" });
+    await moverSubpasta(pessoa.em(), { projetoId: ria.id, pastaId: vazia.id, destinoId: plantas.id });
+    expect(achatar((await listar(pessoa)).arvore).filter((linha) => linha.includes("Plantas"))).toEqual([
+      "ARQ/EXECUTIVO/Plantas 1",
+      "ARQ/EXECUTIVO/Plantas/Outra 0",
+      "ARQ/EXECUTIVO/Plantas/Outra/Dentro 0",
+    ]);
+  });
+});
+
+describe("acesso à pasta, por papel (C53, C60)", () => {
+  it.each(PAPEIS.filter((papel) => papel !== "coordenador"))(
+    "%s: a recusa é a mesma para o que vê, o que não vê e o que não existe; nada é gravado",
+    async (papel) => {
+      const antes = await fotografar();
+      const { ARQ, EST } = ria.disciplinas;
+      const lugares = [
+        { disciplinaId: ARQ, fase: "EXECUTIVO", pastaId: pastas.plantas.id },
+        { disciplinaId: ARQ, fase: "EXECUTIVO", pastaId: pastas.vazia.id },
+        { disciplinaId: ARQ, fase: "EXECUTIVO", pastaId: randomUUID() },
+        { disciplinaId: ARQ, fase: "EXECUTIVO", pastaId: "x" },
+        { disciplinaId: ARQ, fase: "ANTEPROJETO", pastaId: null },
+        { disciplinaId: ARQ, fase: "OUTRA", pastaId: null },
+        { disciplinaId: EST, fase: null, pastaId: null },
+        { disciplinaId: ipe.disciplinas.ARQ, fase: null, pastaId: null },
+        { disciplinaId: randomUUID(), fase: null, pastaId: null },
+      ];
+      for (const lugar of lugares) {
+        for (const aRemover of [liberacaoId, randomUUID(), "x"]) {
+          for (const acao of acessoAPasta(pessoas[papel], lugar, aRemover)) {
+            expect(await recusa(acao)).toEqual({ codigo: "NEGADO", mensagem: "Só a coordenação libera o acesso a uma pasta." });
+          }
+        }
+      }
+      expect(await fotografar()).toEqual(antes);
+    },
+  );
+
+  it("a coordenação consulta, libera e remove", async () => {
+    const lugar = { disciplinaId: ria.disciplinas.ARQ, fase: "EXECUTIVO", pastaId: pastas.plantas.id };
+    const [consultado, liberado, removido] = await Promise.all(acessoAPasta(pessoas.coordenador, lugar, liberacaoId));
+    expect(consultado).toMatchObject({ liberacoes: [{ id: liberacaoId, para: { nome: "liberado" } }] });
+    expect([liberado, removido]).toEqual([{ liberacaoId: expect.any(String) }, undefined]);
+  });
+});
+
+describe("quem baixou e quem abriu (C57)", () => {
+  it("a coordenação vê os acessos gravados; para os demais, nenhuma resposta muda por causa deles", async () => {
+    const { coordenador, ...demais } = Object.fromEntries(PAPEIS.map((papel) => [papel, pessoas[papel]]));
+    const { A, C } = gravadas;
+    /** A publicada, que todos veem, e o WIP de Plantas. */
+    const abertos = [A.arquivos.find(({ revisaoId }) => revisaoId === A.revisoes[1].id)!, C.arquivos.at(-1)!];
+
+    const respostasDe = async (pessoa: Pessoa) => {
+      const respostas: unknown[] = [await listar(pessoa)];
+      for (const documentoId of [A.documento.id, C.documento.id]) {
+        respostas.push(await abrir(pessoa, documentoId).catch(() => null), await historico(pessoa, documentoId).catch(() => null));
+      }
+      return respostas;
+    };
+    const antes: Record<string, unknown> = {};
+    for (const [papel, pessoa] of Object.entries(demais)) antes[papel] = await respostasDe(pessoa);
+
+    // Pela entrega de verdade, e por quem não aparece em nenhum outro evento.
+    const visitante = await cenario.membro(ria, "visitante", "COORDENADOR");
+    const depois = new Date(AGORA.getTime() + 60_000);
+    for (const { id: arquivoId } of abertos) {
+      for (const entregar of [emitirDownload, abrirPrancha]) {
+        await entregar({ ...contextoDe(visitante), agora: depois }, { projetoId: ria.id, arquivoId });
+      }
+    }
+    const gravados = await consultar(
+      "SELECT tipo, count(*)::int AS total FROM cde.evento WHERE tipo IN ('ARQUIVO_BAIXADO', 'PRANCHA_ABERTA') AND ator_usuario_id = $1 GROUP BY tipo ORDER BY tipo",
+      [visitante.usuario.id],
+    );
+    expect(gravados).toEqual([
+      { tipo: "ARQUIVO_BAIXADO", total: 2 },
+      { tipo: "PRANCHA_ABERTA", total: 2 },
+    ]);
+
+    const acesso = (tipo: string) => ({ tipo, quem: "visitante", quando: depois, rxx: "R00", formato: "PDF", versaoInterna: 2 });
+    const daCoordenacao = await historico(coordenador, C.documento.id);
+    expect(daCoordenacao.acessos).toEqual({
+      total: 2,
+      recentes: [acesso("PRANCHA_ABERTA"), acesso("ARQUIVO_BAIXADO")],
+    });
+    expect((await historico(coordenador, A.documento.id)).acessos).toMatchObject({
+      total: 3,
+      recentes: [{ tipo: "PRANCHA_ABERTA", quem: "visitante" }, { tipo: "ARQUIVO_BAIXADO", quem: "visitante" }, { quem: "obra" }],
+    });
+    // Nem para a coordenação eles se misturam aos envios e às mudanças de lugar.
+    expect(new Set(daCoordenacao.eventos.map(({ tipo }) => tipo))).toEqual(new Set(["ARQUIVO_ENVIADO", "DOCUMENTO_MOVIDO"]));
+
+    for (const [papel, pessoa] of Object.entries(demais)) {
+      const agora = await respostasDe(pessoa);
+      expect(agora, papel).toEqual(antes[papel]);
+      expect(JSON.stringify(agora), papel).not.toMatch(/ARQUIVO_BAIXADO|PRANCHA_ABERTA|visitante|recentes/);
+      const { eventos, ...resto } = await historico(pessoa, A.documento.id);
+      expect(resto, papel).toEqual({ acessos: null });
+      expect(eventos.length, papel).toBeGreaterThan(0);
+    }
   });
 });
 

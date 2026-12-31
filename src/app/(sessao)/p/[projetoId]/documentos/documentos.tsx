@@ -5,8 +5,11 @@ import { ArrowUpDown, Check, Folder, FolderTree, Upload, X } from "lucide-react"
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useOptimistic, useState, useTransition, type ReactNode } from "react";
+import { toast } from "sonner";
 import { NavegacaoDePastas, type PastaNavegavel } from "@/components/domain/ArvorePastas";
 import { SUPERFICIE } from "@/components/domain/Cartao";
+import { ActionBar } from "@/components/domain/ActionBar";
+import { AcessoPastaPanel } from "@/components/domain/AcessoPastaPanel";
 import { CodigoDocumento } from "@/components/domain/CodigoDocumento";
 import { ACIONA_A_LINHA, DataTable, PaginasDaTabela, type Coluna } from "@/components/domain/DataTable";
 import { EstadoVazio } from "@/components/domain/EstadoVazio";
@@ -22,8 +25,12 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { liberarAcesso, removerAcesso } from "./actions";
+import type { Painel } from "./endereco";
 import { Inspetor } from "./inspetor";
-import type { LinhaNaTela, OpcaoDeOrdem, SubpastaNaTela, TelaDeDocumentos, Vazio } from "./tela";
+import { EditarSubpasta, explicar, NovaSubpasta, type MudancaExibida } from "./paineis";
+import type { AcessoNaTela } from "./acesso";
+import type { LinhaNaTela, OpcaoDeOrdem, PastaAberta, SubpastaNaTela, TelaDeDocumentos, Vazio } from "./tela";
 
 // Pela largura da área de trabalho, e não da tela: o menu lateral aberto também tira espaço da tabela.
 const CARTAO_DAS_PASTAS = `${SUPERFICIE} hidden max-h-full w-60 shrink-0 overflow-auto p-2`;
@@ -64,7 +71,7 @@ function colunasDe(
           }}
           className={cn(ACIONA_A_LINHA, "block w-fit max-w-full text-primary")}
         >
-          <CodigoDocumento codigo={linha.codigo} className={comInspetor ? "md:max-w-38" : "md:max-w-56"} />
+          <CodigoDocumento codigo={linha.codigo} className={comInspetor ? "md:max-w-[clamp(9.5rem,35cqw,14rem)]" : "md:max-w-56"} />
         </Link>
       ),
     },
@@ -288,6 +295,80 @@ const Cabecalho = ({ caminho, busca }: Pick<TelaDeDocumentos, "caminho" | "busca
   </>
 );
 
+type Aberto = Readonly<Pick<TelaDeDocumentos, "documentoId"> & { painel: Painel | null }>;
+
+function PainelDaPasta({
+  painel,
+  projetoId,
+  pasta,
+  acesso,
+  mudanca,
+  aoMover,
+  aoDispensar,
+  aoGravar,
+  aoExcluir,
+  aoMudarAcesso,
+  aoFechar,
+}: {
+  painel: Painel | null;
+  projetoId: string;
+  pasta: PastaAberta;
+  /** Nulo enquanto não chega. */
+  acesso: AcessoNaTela | null;
+  mudanca: MudancaExibida | null;
+  aoMover: (mudanca: MudancaExibida) => void;
+  aoDispensar: () => void;
+  aoGravar: () => void;
+  aoExcluir: () => void;
+  aoMudarAcesso: () => void;
+  aoFechar: () => void;
+}) {
+  switch (painel) {
+    case "acesso":
+      return (
+        <AcessoPastaPanel
+          caminho={pasta.caminho}
+          acesso={acesso}
+          liberar={(nova) =>
+            explicar(
+              liberarAcesso({ projetoId, ...pasta.lugar, ...nova, estados: [...nova.estados] }),
+              "A pasta, a equipe ou a pessoa não existe mais. Atualize a página e tente de novo.",
+            )
+          }
+          remover={(liberacaoId) =>
+            explicar(removerAcesso({ projetoId, liberacaoId }), "Este acesso já foi removido. Atualize a página.")
+          }
+          aoLiberar={() => {
+            toast.success("Acesso liberado");
+            aoMudarAcesso();
+          }}
+          aoRemover={() => {
+            toast.success("Acesso removido");
+            aoMudarAcesso();
+          }}
+          aoFechar={aoFechar}
+        />
+      );
+    case "nova-subpasta":
+      return <NovaSubpasta projetoId={projetoId} pasta={pasta} aoCriar={aoGravar} aoFechar={aoFechar} />;
+    case "subpasta":
+      return (
+        <EditarSubpasta
+          projetoId={projetoId}
+          pasta={pasta}
+          mudanca={mudanca}
+          aoRenomear={aoGravar}
+          aoMover={aoMover}
+          aoDispensar={aoDispensar}
+          aoExcluir={aoExcluir}
+          aoFechar={aoFechar}
+        />
+      );
+    default:
+      return null;
+  }
+}
+
 export function Documentos({
   projetoId,
   tela,
@@ -301,14 +382,27 @@ export function Documentos({
   const router = useRouter();
   const [, navegar] = useTransition();
   // O painel responde ao clique, e não à chegada dos dados: depois, ele tomaria o foco de quem já foi adiante.
-  const [documentoId, mostrar] = useOptimistic(tela.documentoId);
-  const irPara = (endereco: string, proximo: string | null) =>
+  const [{ documentoId, painel }, mostrar] = useOptimistic<Aberto>(tela);
+  const irPara = (endereco: string, proximo: Partial<Aberto> = {}) =>
     navegar(() => {
-      mostrar(proximo);
+      mostrar({ documentoId: null, painel: null, ...proximo });
       router.push(endereco, { scroll: false });
     });
+  /** Depois de gravar. O painel espera pelos dados novos, com o botão ocupado, e só então muda. */
+  const atualizar = (endereco?: string) => {
+    if (endereco) router.push(endereco, { scroll: false });
+    router.refresh();
+  };
+  const [mudanca, setMudanca] = useState<(MudancaExibida & { readonly alvo: string }) | null>(null);
+  const mudancaDe = (alvo: string | null) => (mudanca?.alvo === alvo ? mudanca : null);
+  const fechar = () => {
+    setMudanca(null);
+    irPara(tela.semInspetor);
+  };
 
-  const comInspetor = documentoId !== null;
+  const { pastaAberta } = tela;
+  const daPasta = documentoId === null && pastaAberta ? painel : null;
+  const comInspetor = documentoId !== null || daPasta !== null;
   const situacao = documentoId === tela.documentoId ? (tela.inspetor ?? "NAO_ENCONTRADO") : "CARREGANDO";
   const { vazio, subpastas, linhas } = tela;
   return (
@@ -324,6 +418,15 @@ export function Documentos({
               />
               <Ordenar opcoes={tela.opcoesDeOrdem} />
             </div>
+            {pastaAberta && (
+              <ActionBar
+                acoes={pastaAberta.barra.map(({ rotulo, estado, endereco, painel: dele }) => ({
+                  rotulo,
+                  estado,
+                  aoAcionar: () => irPara(endereco, { painel: dele }),
+                }))}
+              />
+            )}
             {tela.enderecoDeEnviar && (
               <Link href={tela.enderecoDeEnviar} className={cn(buttonVariants(), "h-11 max-sm:grow md:h-10")}>
                 <Upload aria-hidden />
@@ -339,21 +442,54 @@ export function Documentos({
         }
         rodape={<PaginasDaTabela {...tela.paginas} />}
         painel={
-          comInspetor && (
+          documentoId !== null ? (
             <Inspetor
               key={documentoId}
               projetoId={projetoId}
+              documentoId={documentoId}
               situacao={situacao}
               tituloDaLinha={linhas.find((linha) => linha.documentoId === documentoId)?.titulo}
-              aoFechar={() => irPara(tela.semInspetor, null)}
+              movendo={painel === "mover"}
+              mudanca={mudancaDe(documentoId)}
+              aoAbrirMover={(endereco) => {
+                setMudanca(null);
+                irPara(endereco, { documentoId, painel: "mover" });
+              }}
+              aoVoltar={(endereco) => irPara(endereco, { documentoId })}
+              aoMover={(feita, endereco) => {
+                setMudanca({ ...feita, alvo: documentoId });
+                atualizar(endereco);
+              }}
+              aoDispensar={() => setMudanca(null)}
+              aoFechar={fechar}
             />
+          ) : (
+            pastaAberta && (
+              <PainelDaPasta
+                key={`${painel} ${Object.values(pastaAberta.lugar).join(" ")}`}
+                painel={painel}
+                projetoId={projetoId}
+                pasta={pastaAberta}
+                acesso={tela.acesso ?? null}
+                mudanca={mudancaDe(pastaAberta.lugar.pastaId)}
+                aoMover={(feita) => {
+                  setMudanca({ ...feita, alvo: pastaAberta.lugar.pastaId! });
+                  atualizar();
+                }}
+                aoDispensar={() => setMudanca(null)}
+                aoGravar={() => atualizar(tela.semInspetor)}
+                aoExcluir={() => atualizar(pastaAberta.enderecoDeFora)}
+                aoMudarAcesso={() => atualizar()}
+                aoFechar={fechar}
+              />
+            )
           )
         }
       >
         {subpastas.length > 0 && <Subpastas subpastas={subpastas} />}
         <DataTable
           rotulo="Documentos"
-          colunas={colunasDe(tela, comInspetor, (linha) => irPara(linha.endereco, linha.documentoId))}
+          colunas={colunasDe(tela, comInspetor, (linha) => irPara(linha.endereco, { documentoId: linha.documentoId }))}
           itens={linhas}
           chave={(linha) => linha.documentoId}
           selecionado={documentoId}

@@ -75,6 +75,27 @@ test("menu da conta, painel e confirmação funcionam só com o teclado (C50)", 
   await expect(pessoa).toBeFocused();
 });
 
+test("o painel Acesso à pasta prende o foco e o devolve ao fechar, só com o teclado (C73)", async ({ page }) => {
+  await entrarComo(page, "Coordenador");
+  const id = await abrirDaLista(page, PROJETO_SEMEADO);
+  await page.getByRole("button", { name: "Pastas", exact: true }).click();
+  await page.getByRole("dialog", { name: "Pastas" }).getByRole("link", { name: /^Arquitetura/ }).first().click();
+  await expect(page).toHaveURL(new RegExp(`/p/${id}/documentos\\?disciplina=`));
+  const abrir = page.getByRole("button", { name: "Acesso à pasta" });
+  await abrir.focus();
+  await page.keyboard.press("Enter");
+  const painel = page.getByRole("dialog", { name: "Acesso à pasta" });
+  await expect(painel.getByRole("button", { name: "Liberar acesso" })).toBeVisible();
+  const controles = painel.locator("button:visible, select:visible, input:visible");
+  for (let passo = 0; passo < (await controles.count()) + 1; passo += 1) {
+    await page.keyboard.press("Tab");
+    expect(await painel.evaluate((elemento) => elemento.contains(document.activeElement))).toBe(true);
+  }
+  await page.keyboard.press("Escape");
+  await expect(painel).toHaveCount(0);
+  await expect(abrir).toBeFocused();
+});
+
 test("Configurações também cabe em 360 px, com e sem o painel aberto", async ({ page }) => {
   await entrarComo(page, "Coordenador");
   const id = await abrirDaLista(page, PROJETO_SEMEADO);

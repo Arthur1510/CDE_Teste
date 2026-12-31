@@ -125,7 +125,16 @@ export function Documento({ projetoId, tela }: { projetoId: string; tela: TelaDo
             <RevisionStatusBadge estado={estado} />
             {vigencia && <VigenciaBadge vigencia={vigencia} atual={atual} />}
           </div>
-          {pdf && <Baixar projetoId={projetoId} arquivos={arquivos} />}
+          {(pdf || tela.enderecoDeMover) && (
+            <div className="flex flex-wrap items-start gap-2">
+              {pdf && <Baixar projetoId={projetoId} arquivos={arquivos} />}
+              {tela.enderecoDeMover && (
+                <Link href={tela.enderecoDeMover} prefetch={false} className={cn(buttonVariants({ variant: "outline" }), "max-md:h-11")}>
+                  Mover
+                </Link>
+              )}
+            </div>
+          )}
         </div>
         <div className="border-t border-divider pt-3 max-md:hidden">{fases}</div>
       </Cartao>

@@ -3,6 +3,7 @@
 import { cn } from "cn";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { ActionBar } from "@/components/domain/ActionBar";
 import { CodigoDocumento } from "@/components/domain/CodigoDocumento";
 import { HistoricoRevisoes } from "@/components/domain/HistoricoRevisoes";
 import { InspectorPanel } from "@/components/domain/InspectorPanel";
@@ -12,6 +13,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Baixar } from "./baixar";
+import { AvisoDeAcesso, MoverDocumento, type MudancaExibida } from "./paineis";
 import type { DocumentoNoInspetor, RevisaoNoInspetor } from "./tela";
 
 const Situacao = ({ rxx, estado, vigencia, atual }: Omit<RevisaoNoInspetor, "arquivos" | "data"> & Partial<Pick<DocumentoNoInspetor, "atual">>) => (
@@ -59,14 +61,30 @@ const Detalhes = ({ documento }: { documento: DocumentoNoInspetor }) => {
 
 export function Inspetor({
   projetoId,
+  documentoId,
   situacao,
   tituloDaLinha,
+  movendo,
+  mudanca,
+  aoAbrirMover,
+  aoVoltar,
+  aoMover,
+  aoDispensar,
   aoFechar,
 }: {
   projetoId: string;
+  documentoId: string;
   situacao: DocumentoNoInspetor | "CARREGANDO" | "NAO_ENCONTRADO";
   /** Para o painel já abrir com o nome, antes da resposta do servidor. */
   tituloDaLinha?: string;
+  /** O formulário toma o lugar das abas. */
+  movendo: boolean;
+  /** A que a pessoa acabou de fazer e ainda não dispensou. */
+  mudanca: MudancaExibida | null;
+  aoAbrirMover: (endereco: string) => void;
+  aoVoltar: (endereco: string) => void;
+  aoMover: (mudanca: MudancaExibida, endereco: string) => void;
+  aoDispensar: () => void;
   aoFechar: () => void;
 }) {
   if (situacao === "CARREGANDO") {
@@ -88,7 +106,7 @@ export function Inspetor({
       </InspectorPanel>
     );
   }
-  const { endereco, codigo, titulo, exibida, atual, revisoes } = situacao;
+  const { endereco, codigo, titulo, exibida, atual, revisoes, mover } = situacao;
   return (
     <InspectorPanel
       titulo={titulo}
@@ -102,11 +120,27 @@ export function Inspetor({
               Abrir
             </Link>
             <Baixar projetoId={projetoId} arquivos={exibida.arquivos} />
+            {mover && !movendo && (
+              <ActionBar
+                acoes={[{ rotulo: "Mover", estado: mover.estado, aoAcionar: () => aoAbrirMover(mover.endereco) }]}
+              />
+            )}
           </div>
         </>
       }
     >
-      <Tabs defaultValue="detalhes">
+      <AvisoDeAcesso mudanca={mudanca} aoDispensar={aoDispensar} />
+      {mover && movendo && (
+        <MoverDocumento
+          projetoId={projetoId}
+          documentoId={documentoId}
+          destinos={mover.destinos}
+          aoVoltar={() => aoVoltar(mover.enderecoDeVolta)}
+          aoMover={(feita) => aoMover(feita, mover.enderecoDeVolta)}
+        />
+      )}
+      {/* Escondidas, e não desmontadas: quem desiste de mover volta à aba em que estava. */}
+      <Tabs defaultValue="detalhes" hidden={movendo}>
         <TabsList aria-label="Sobre o documento">
           <TabsTrigger value="detalhes">Detalhes</TabsTrigger>
           <TabsTrigger value="revisoes">Revisões</TabsTrigger>

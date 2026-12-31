@@ -1,0 +1,22 @@
+/** `AAAA-MM-DD`, para comparar como texto. */
+const FORMATO = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "America/Sao_Paulo",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+const HORA = 60 * 60 * 1000;
+
+/** Como `2027-01-15`, no horário de Brasília. */
+export const diaDoBrasil = (instante: Date): string => FORMATO.format(instante);
+
+/** O primeiro instante depois daquele dia, em Brasília. Nulo se `dia` não é um dia do calendário, como `2027-01-15`. */
+export function fimDoDia(dia: string): Date | null {
+  const inicioEmUtc = /^\d{4}-\d{2}-\d{2}$/.test(dia) ? Date.parse(dia) : NaN;
+  // Um dia que não existe, como 30 de fevereiro, pode ser lido como outro.
+  if (Number.isNaN(inicioEmUtc) || !new Date(inicioEmUtc).toISOString().startsWith(dia)) return null;
+  // Hora a hora, em vez de somar três: vale também com horário de verão.
+  const seguintes = Array.from({ length: 24 }, (_, hora) => new Date(inicioEmUtc + (24 + hora) * HORA));
+  return seguintes.find((instante) => diaDoBrasil(instante) > dia) ?? null;
+}

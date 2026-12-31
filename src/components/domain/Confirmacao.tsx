@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import type { ResultadoDaAction } from "@/core/domain/erros";
 import { useFocoEmprestado } from "../hooks/use-foco-emprestado";
@@ -27,8 +27,13 @@ export function Confirmacao<T>({
 }) {
   const id = useId();
   const cabecalho = useFocoEmprestado<HTMLHeadingElement>();
+  const caixa = useRef<HTMLElement>(null);
+  // O foco só traz o título à vista: no fim de um painel que rola, os botões ficariam escondidos.
+  useEffect(() => {
+    caixa.current?.scrollIntoView({ block: "nearest" });
+  }, []);
   return (
-    <section aria-labelledby={id} className="grid gap-3 rounded-lg border p-4">
+    <section ref={caixa} aria-labelledby={id} className="grid scroll-my-4 gap-3 rounded-lg border p-4">
       <h3 id={id} ref={cabecalho} tabIndex={-1} className="font-bold outline-none wrap-anywhere">
         {titulo}
       </h3>

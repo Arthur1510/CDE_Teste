@@ -1,15 +1,21 @@
 import type { DocumentosListados, LugarDosDocumentos, ParametrosDaLista } from "@/core/use-cases/listar-documentos";
 
+/** Os da pasta aberta e, com um documento no inspetor, o de movê-lo. */
+export const PAINEIS_DA_PASTA = ["acesso", "nova-subpasta", "subpasta"] as const;
+export type PainelDaPasta = (typeof PAINEIS_DA_PASTA)[number];
+export type Painel = PainelDaPasta | "mover";
+
 /** O que a URL guarda. O que está no padrão não aparece nela. */
 export interface EstadoDaTela extends Partial<Pick<DocumentosListados, "busca" | "ordem" | "sentido" | "pagina">> {
   readonly lugar?: LugarDosDocumentos;
   /** O do inspetor. */
   readonly documentoId?: string;
+  readonly painel?: Painel;
 }
 
 export function enderecoDosDocumentos(
   projetoId: string,
-  { lugar = {}, busca, ordem = "CODIGO", sentido = "CRESCENTE", pagina = 1, documentoId }: EstadoDaTela = {},
+  { lugar = {}, busca, ordem = "CODIGO", sentido = "CRESCENTE", pagina = 1, documentoId, painel }: EstadoDaTela = {},
 ): string {
   const parametros: readonly (readonly [string, string | undefined | false])[] = [
     ["estado", lugar.estado],
@@ -21,10 +27,15 @@ export function enderecoDosDocumentos(
     ["sentido", sentido !== "CRESCENTE" && sentido],
     ["pagina", pagina > 1 && String(pagina)],
     ["doc", documentoId],
+    ["painel", painel],
   ];
   const consulta = new URLSearchParams(parametros.flatMap(([nome, valor]) => (valor ? [[nome, valor]] : [])));
   return `/p/${projetoId}/documentos${consulta.size > 0 ? `?${consulta}` : ""}`;
 }
+
+/** `pastaId`: a aberta, que recebe os documentos novos. */
+export const enderecoDeEnviar = (projetoId: string, pastaId?: string): string =>
+  `/p/${projetoId}/enviar${pastaId ? `?${new URLSearchParams({ pasta: pastaId })}` : ""}`;
 
 export const ABAS_DO_DOCUMENTO = ["revisoes", "historico"] as const;
 export type AbaDoDocumento = (typeof ABAS_DO_DOCUMENTO)[number];

@@ -1,15 +1,18 @@
 import type { Disciplina } from "@/core/domain/disciplina";
 import { ESTADOS, vigenciaDaRevisao, wipMaisNovo, type EstadoDaRevisao, type Vigencia } from "@/core/domain/documento";
 import type { Equipe } from "@/core/domain/equipe";
-import { previaDaArvore, type EstruturaPastas, type PastaDaArvore } from "@/core/domain/estrutura-pastas";
+import { previaDaArvore, type PastaDaArvore } from "@/core/domain/estrutura-pastas";
 import { descreverFase, FASES, type DescricaoDaFase, type Fase } from "@/core/domain/fase";
 import type { Formato } from "@/core/domain/formato";
 import { codigoDaRevisao, lerDescricao } from "@/core/domain/padrao-nomenclatura";
-import { comDescendentes, type Pasta } from "@/core/domain/pasta";
+import { comDescendentes, destinosDaPasta, type OcupacaoDaPasta, type Pasta } from "@/core/domain/pasta";
 import {
+  allowedActionsDaPasta,
   allowedActionsDoDocumento,
+  allowedActionsDoNivelGeral,
   allowedActionsDosDocumentos,
   disciplinasQueEnvia,
+  type AcaoDaPasta,
   type AcaoDoDocumento,
   type AcaoDosDocumentos,
   type AllowedActions,
@@ -49,6 +52,8 @@ export interface PastaDeDocumentos extends Omit<PastaDaArvore, "pastas"> {
   readonly contagem: Contagem;
   /** Falso: some onde a contagem é zero. */
   readonly apareceVazia: boolean;
+  /** Os níveis gerais só têm algumas, e uma fase que reúne disciplinas, nenhuma: não é lugar de uma só. */
+  readonly allowedActions: Partial<AllowedActions<AcaoDaPasta>>;
   readonly pastas: readonly PastaDeDocumentos[];
 }
 
@@ -97,6 +102,8 @@ export interface DocumentosListados extends PaginaPedida {
   /** Vazia depois da última página. */
   readonly linhas: readonly LinhaDeDocumento[];
   readonly allowedActions: AllowedActions<AcaoDosDocumentos>;
+  /** Para onde a subpasta aberta pode ir. Nulo: direto na fase. Vazia também para quem não a organiza. */
+  readonly destinosDaAberta: readonly (string | null)[];
 }
 
 const somar = (contagens: readonly Contagem[]): Contagem => ({
@@ -107,18 +114,29 @@ const somar = (contagens: readonly Contagem[]): Contagem => ({
 });
 
 function montarArvore(
-  { ordem, fasesPorDisciplina }: EstruturaPastas,
-  disciplinas: readonly Disciplina[],
+  { acesso, disciplinas, estrutura: { ordem, fasesPorDisciplina } }: DocumentosAcessados,
   organizadas: readonly string[],
   { contagens, pastas }: ArvoreVisivel,
 ): PastaDeDocumentos[] {
+  const disciplinaDe = ({ disciplinaId }: LugarDosDocumentos) => disciplinas.find(({ id }) => id === disciplinaId);
+  const ocupacaoDe = ({ id }: Pasta): OcupacaoDaPasta => ({
+    // Quem organiza vê todos. Um só com arquivadas não conta em `todos`, mas também ocupa.
+    documentos: Math.max(
+      0,
+      ...contagens
+        .filter(({ pastaId }) => pastaId === id)
+        .flatMap(({ todos, porEstado }) => [todos, ...Object.values(porEstado)]),
+    ),
+    subpastas: pastas.filter(({ maeId }) => maeId === id).length,
+  });
   const doPar = ({ disciplinaId, fase }: LugarDosDocumentos) =>
     contagens.filter((contagem) => contagem.disciplinaId === disciplinaId && contagem.fase === fase);
 
   const subpastas = (lugar: LugarDosDocumentos, maeId: string | null): PastaDeDocumentos[] =>
     pastas
       .filter((pasta) => pasta.maeId === maeId && pasta.disciplinaId === lugar.disciplinaId && pasta.fase === lugar.fase)
-      .map(({ id, nome }) => {
+      .map((pasta) => {
+        const { id, nome } = pasta;
         const filhas = subpastas(lugar, id);
         const diretos = doPar(lugar).filter(({ pastaId }) => pastaId === id);
         return {
@@ -127,6 +145,7 @@ function montarArvore(
           lugar: { ...lugar, pastaId: id },
           contagem: somar([...diretos, ...filhas.map(({ contagem }) => contagem)]),
           apareceVazia: organizadas.includes(lugar.disciplinaId!),
+          allowedActions: allowedActionsDaPasta(acesso, disciplinaDe(lugar)!, { pasta, pastas, ocupacao: ocupacaoDe(pasta) }),
           pastas: filhas,
         };
       });
@@ -151,14 +170,17 @@ function montarArvore(
         lugar,
         contagem: somar(doPar(lugar)),
         apareceVazia: organizadas.includes(lugar.disciplinaId!),
+        allowedActions: allowedActionsDoNivelGeral(acesso, disciplinaDe(lugar)!, lugar.fase!),
         pastas: subpastas(lugar, null),
       };
     });
+    const disciplina = disciplinaDe(lugarGeral);
     return {
       ...geral,
       lugar: lugarGeral,
       contagem: somar(filhas.map(({ contagem }) => contagem)),
       apareceVazia: filhas.some(({ apareceVazia }) => apareceVazia),
+      allowedActions: disciplina ? allowedActionsDoNivelGeral(acesso, disciplina, null) : {},
       pastas: filhas,
     };
   });
@@ -265,11 +287,11 @@ export const listarDocumentos = (
   contexto.unitOfWork.run(async (repositorios) => {
     const { projetos, documentos } = repositorios;
     const acessado = await acessarDocumentos(repositorios, contexto, dados.projetoId);
-    const { projeto, acesso, escopo, disciplinas, estrutura } = acessado;
+    const { projeto, acesso, escopo, disciplinas } = acessado;
 
     const organizadas = disciplinasQueOrganiza(acessado);
     const visivel = await documentos.arvore(escopo, organizadas);
-    const arvore = montarArvore(estrutura, disciplinas, organizadas, visivel);
+    const arvore = montarArvore(acessado, organizadas, visivel);
     const estados = estadosAlcancados(escopo);
 
     const ler = leitorDe(dados.parametros ?? {});
@@ -280,6 +302,7 @@ export const listarDocumentos = (
       ? await documentos.listar(escopo, filtrosDe(lugar, busca, visivel.pastas), pagina)
       : { total: 0, linhas: [] };
     const equipes = await projetos.equipes(projeto.id);
+    const aberta = visivel.pastas.find(({ id }) => id === lugar?.pastaId);
     return {
       ...pagina,
       estados,
@@ -291,6 +314,8 @@ export const listarDocumentos = (
       total,
       linhas: linhas.map((linha) => mostrarLinha(linha, acessado, equipes)),
       allowedActions: allowedActionsDosDocumentos(acesso, disciplinas),
+      destinosDaAberta:
+        aberta && organizadas.includes(aberta.disciplinaId) ? destinosDaPasta(aberta, visivel.pastas) : [],
     };
   });
 

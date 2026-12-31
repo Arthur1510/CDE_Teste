@@ -4,8 +4,10 @@ import { formatarDataHora } from "@/components/lib/data-hora";
 import { formatarTamanho, semInverterDirecao } from "@/components/lib/texto-exibido";
 import type { EstadoDaRevisao, Vigencia } from "@/core/domain/documento";
 import { descreverFase } from "@/core/domain/fase";
+import type { AcaoDaPasta, AllowedActions, EstadoDaAcao } from "@/core/domain/policies";
 import type { OrdemDaLista } from "@/core/ports/documento-repository";
 import type { DocumentoDaPessoa, RevisaoAberta } from "@/core/use-cases/abrir-documento";
+import type { AcessoDaPasta } from "@/core/use-cases/acesso-a-pasta";
 import type {
   Contagem,
   DocumentosListados,
@@ -13,7 +15,16 @@ import type {
   LugarDosDocumentos,
   PastaDeDocumentos,
 } from "@/core/use-cases/listar-documentos";
-import { enderecoDoDocumento, enderecoDosDocumentos, type EstadoDaTela } from "./endereco";
+import { mostrarAcesso, type AcessoNaTela } from "./acesso";
+import {
+  enderecoDeEnviar,
+  enderecoDoDocumento,
+  enderecoDosDocumentos,
+  PAINEIS_DA_PASTA,
+  type EstadoDaTela,
+  type Painel,
+  type PainelDaPasta,
+} from "./endereco";
 
 /*
  * Tudo o que está aqui chega ao navegador. O que a pessoa não vê não pode ir nem como campo nulo: o nome dele já diria
@@ -90,6 +101,47 @@ export interface DocumentoNoInspetor {
   /** Nula se está solto na fase. */
   readonly subpasta: string | null;
   readonly revisoes: readonly RevisaoNoInspetor[];
+  /** Ausente para quem não o move. */
+  readonly mover?: {
+    readonly estado: EstadoDaAcao;
+    readonly endereco: string;
+    /** O deste mesmo documento, sem o formulário. */
+    readonly enderecoDeVolta: string;
+    readonly destinos: readonly DestinoNaTela[];
+  };
+}
+
+export interface DestinoNaTela {
+  /** Nulo: direto na fase. */
+  readonly id: string | null;
+  readonly nome: string;
+}
+
+/** O lugar aberto, só para quem pode fazer algo nele. */
+export interface PastaAberta {
+  readonly nome: string;
+  /** Da disciplina a ela, sem o estado. */
+  readonly caminho: string;
+  /** Como as actions o esperam. */
+  readonly lugar: LugarDaPasta;
+  readonly barra: readonly {
+    readonly painel: PainelDaPasta;
+    readonly rotulo: string;
+    readonly estado: EstadoDaAcao;
+    readonly endereco: string;
+  }[];
+  /** Só as permitidas. */
+  readonly acoes: Partial<AllowedActions<AcaoDaPasta>>;
+  /** Para onde a subpasta pode ir. */
+  readonly destinos: readonly DestinoNaTela[];
+  /** O do lugar em que ela está, para depois de excluí-la. */
+  readonly enderecoDeFora: string;
+}
+
+export interface LugarDaPasta {
+  readonly disciplinaId: string;
+  readonly fase: string | null;
+  readonly pastaId: string | null;
 }
 
 export interface TelaDeDocumentos {
@@ -109,6 +161,13 @@ export interface TelaDeDocumentos {
   readonly documentoId: string | null;
   /** Nulo também quando o da URL não existe para esta pessoa. */
   readonly inspetor: DocumentoNoInspetor | null;
+  /** O da URL, se a pessoa pode usá-lo. */
+  readonly painel: Painel | null;
+  /** Ausente para quem não organiza nem libera acesso ali. */
+  readonly pastaAberta?: PastaAberta;
+  /** Só com o painel dele aberto. */
+  readonly acesso?: AcessoNaTela;
+  /** Sem inspetor nem painel. */
   readonly semInspetor: string;
 }
 
@@ -117,6 +176,10 @@ interface Consulta {
   readonly listados: DocumentosListados;
   /** O da URL, com o que foi lido dele. */
   readonly pedido: { readonly documentoId: string; readonly aberto: DocumentoDaPessoa | null } | null;
+  /** O da URL, sem conferir. */
+  readonly painel?: string;
+  /** O de `lugarDoAcesso`, com esse painel aberto. */
+  readonly acesso?: AcessoDaPasta | null;
 }
 
 const NUMERO = new Intl.NumberFormat("pt-BR");
@@ -270,6 +333,87 @@ function listarSubpastas(
     }));
 }
 
+const nomearCaminho = (pastas: readonly PastaDeDocumentos[]) =>
+  pastas.map(({ nome }) => semInverterDirecao(nome)).join(" / ");
+
+const PROIBIDA: EstadoDaAcao = { permitida: false, motivoDoBloqueio: null };
+const LIVRE: EstadoDaAcao = { permitida: true, motivoDoBloqueio: null };
+
+/** Vazio nos lugares que não são de uma só disciplina, onde a lista é um filtro e não uma pasta. */
+function caminhoDaAberta({ arvore }: DocumentosListados, lugar: LugarDosDocumentos | null) {
+  const semEstado = { ...lugar, estado: undefined };
+  return lugar?.disciplinaId ? caminhoAte((pasta) => mesmoLugar(semEstado, pasta.lugar), arvore) : [];
+}
+
+const comoAAction = ({ disciplinaId, fase, pastaId }: LugarDosDocumentos): LugarDaPasta => ({
+  disciplinaId: disciplinaId!,
+  fase: fase ?? null,
+  pastaId: pastaId ?? null,
+});
+
+/** O lugar cujo acesso a pessoa pode consultar. Nulo: o painel não existe para ela, ou ali. */
+export function lugarDoAcesso(listados: DocumentosListados): LugarDaPasta | null {
+  const aberta = caminhoDaAberta(listados, lerLugar(listados)).at(-1);
+  return aberta?.allowedActions.liberarAcesso?.permitida ? comoAAction(aberta.lugar) : null;
+}
+
+/** Todos os lugares da fase, na ordem da árvore: ela mesma e as suas subpastas. Só para quem vê todas. */
+function lugaresDaFase({ disciplinaId, fase }: LugarDosDocumentos, arvore: readonly PastaDeDocumentos[]): DestinoNaTela[] {
+  const daFase = caminhoAte((pasta) => mesmoLugar({ disciplinaId, fase }, pasta.lugar), arvore).at(-1);
+  const subpastas = (pastas: readonly PastaDeDocumentos[], acima: readonly PastaDeDocumentos[]): DestinoNaTela[] =>
+    pastas.flatMap((pasta) => {
+      const caminho = [...acima, pasta];
+      return [{ id: pasta.lugar.pastaId!, nome: nomearCaminho(caminho) }, ...subpastas(pasta.pastas, caminho)];
+    });
+  return [{ id: null, nome: `${descreverFase(fase!).nome}, fora das subpastas` }, ...subpastas(daFase?.pastas ?? [], [])];
+}
+
+function mostrarPastaAberta(
+  listados: DocumentosListados,
+  lugar: LugarDosDocumentos | null,
+  { enderecoDoPainel, enderecoDaPasta }: {
+    enderecoDoPainel: (painel: PainelDaPasta) => string;
+    enderecoDaPasta: (lugar: LugarDosDocumentos) => string;
+  },
+): PastaAberta | null {
+  const caminho = caminhoDaAberta(listados, lugar);
+  const aberta = caminho.at(-1);
+  if (!aberta) return null;
+
+  const destinos = lugaresDaFase(aberta.lugar, aberta.lugar.pastaId ? listados.arvore : []).filter(({ id }) =>
+    listados.destinosDaAberta.includes(id),
+  );
+  const { mover = PROIBIDA, ...outras } = aberta.allowedActions;
+  const semDestino = mover.permitida && destinos.length === 0;
+  const acoes = Object.fromEntries(
+    Object.entries({
+      ...outras,
+      mover: semDestino ? { ...mover, motivoDoBloqueio: "Nenhum outro lugar desta fase pode recebê-la." } : mover,
+    }).filter(([, { permitida }]) => permitida),
+  ) as PastaAberta["acoes"];
+
+  const { renomear, mover: moverAPasta, excluir, criarSubpasta = PROIBIDA, liberarAcesso = PROIBIDA } = acoes;
+  const botoes: Readonly<Record<PainelDaPasta, { rotulo: string; estado: EstadoDaAcao }>> = {
+    acesso: { rotulo: "Acesso à pasta", estado: liberarAcesso },
+    "nova-subpasta": { rotulo: "Nova subpasta", estado: criarSubpasta },
+    subpasta: { rotulo: "Editar subpasta", estado: renomear || moverAPasta || excluir ? LIVRE : PROIBIDA },
+  };
+  const barra = PAINEIS_DA_PASTA.map((painel) => ({ painel, ...botoes[painel], endereco: enderecoDoPainel(painel) })).filter(
+    ({ estado }) => estado.permitida,
+  );
+  if (barra.length === 0) return null;
+  const noEstado = lugar?.estado && { estado: lugar.estado };
+  return {
+    nome: semInverterDirecao(aberta.nome),
+    caminho: nomearCaminho(caminho),
+    lugar: comoAAction(aberta.lugar),
+    barra,
+    acoes,
+    destinos,
+    enderecoDeFora: enderecoDaPasta({ ...noEstado, ...caminho.at(-2)?.lugar }),
+  };
+}
+
 function mostrarLinha(linha: LinhaDeDocumento, emPastaDeEstado: boolean, endereco: string): LinhaNaTela {
   const { wipMaisNovo, outrosEstados } = linha;
   const outras = emPastaDeEstado
@@ -306,7 +450,7 @@ export const mostrarRevisao = ({ rxx, estado, vigencia, criadaEm, arquivos }: Re
 });
 
 function mostrarInspetor(
-  { documentoId, disciplina, fase, equipe, pastaId, revisoes, numeroExibido }: DocumentoDaPessoa,
+  { documentoId, disciplina, fase, equipe, pastaId, revisoes, numeroExibido, allowedActions }: DocumentoDaPessoa,
   { arvore }: DocumentosListados,
   { lugar, ...estadoDaTela }: EstadoDaTela,
   projetoId: string,
@@ -320,6 +464,12 @@ function mostrarInspetor(
     (pasta) => pasta.lugar.pastaId,
   );
   const rxx = exibida.numero === numeroExibido ? undefined : exibida.rxx;
+  const { mover } = allowedActions;
+  const destinos = mover.permitida
+    ? lugaresDaFase({ disciplinaId: disciplina.id, fase: fase.valor }, arvore).filter(({ id }) => id !== pastaId)
+    : [];
+  const semDestino = "Ainda não há subpastas nesta fase para onde mover.";
+  const nestaTela: EstadoDaTela = { ...estadoDaTela, lugar, documentoId };
   return {
     endereco: enderecoDoDocumento(projetoId, documentoId, { rxx }),
     codigo: exibida.codigo,
@@ -336,6 +486,14 @@ function mostrarInspetor(
     equipe: equipe ?? "Sem equipe",
     subpasta: subpastas.map(({ nome }) => semInverterDirecao(nome)).join(" / ") || null,
     revisoes: revisoes.map(mostrarRevisao),
+    ...(mover.permitida && {
+      mover: {
+        estado: destinos.length > 0 ? mover : { ...mover, motivoDoBloqueio: mover.motivoDoBloqueio ?? semDestino },
+        endereco: enderecoDosDocumentos(projetoId, { ...nestaTela, painel: "mover" }),
+        enderecoDeVolta: enderecoDosDocumentos(projetoId, nestaTela),
+        destinos,
+      },
+    }),
   };
 }
 
@@ -353,7 +511,19 @@ const OPCOES_DE_ORDEM = [
   { nome: "Mais antigos", ordem: "DATA", sentido: "CRESCENTE" },
 ] as const;
 
-export function montarTela({ projetoId, listados, pedido }: Consulta): TelaDeDocumentos {
+/** O pedido na URL, se a pessoa pode usá-lo agora. O bloqueado continua atrás do botão, que diz o motivo. */
+function abrirPainel(
+  pedido: string | undefined,
+  documentoId: string | undefined,
+  { inspetor, pastaAberta, acesso }: Pick<TelaDeDocumentos, "inspetor" | "pastaAberta" | "acesso">,
+): Painel | null {
+  if (documentoId) return pedido === "mover" && inspetor?.mover?.estado.motivoDoBloqueio === null ? "mover" : null;
+  const botao = pastaAberta?.barra.find(({ painel }) => painel === pedido);
+  if (!botao || botao.estado.motivoDoBloqueio !== null || (botao.painel === "acesso" && !acesso)) return null;
+  return botao.painel;
+}
+
+export function montarTela({ projetoId, listados, pedido, painel, acesso }: Consulta): TelaDeDocumentos {
   const { busca, ordem, sentido, pagina, porPagina, total, linhas } = listados;
   const lugar = lerLugar(listados);
   const atual: EstadoDaTela = { lugar: lugar ?? {}, busca, ordem, sentido, pagina };
@@ -383,7 +553,20 @@ export function montarTela({ projetoId, listados, pedido }: Consulta): TelaDeDoc
     return emTudo ? { motivo: "PASTA", enderecoDeTudo: emTudo } : { motivo: "PROJETO" };
   })();
 
+  const pastaAberta = mostrarPastaAberta(listados, lugar, {
+    enderecoDoPainel: (daPasta) => enderecoCom({ painel: daPasta }),
+    enderecoDaPasta,
+  });
+  const paineis = {
+    inspetor: pedido?.aberto ? mostrarInspetor(pedido.aberto, listados, atual, projetoId) : null,
+    ...(pastaAberta && { pastaAberta }),
+    ...(acesso && { acesso: mostrarAcesso(acesso) }),
+  };
+  const naSubpasta = pastaAberta?.acoes.renomear && pastaAberta.lugar.pastaId;
+
   return {
+    ...paineis,
+    painel: abrirPainel(painel, documentoId, paineis),
     caminho: descreverCaminho(lugar, listados),
     pastas: montarArvore(listados, lugar, enderecoDaPasta),
     subpastas,
@@ -404,9 +587,10 @@ export function montarTela({ projetoId, listados, pedido }: Consulta): TelaDeDoc
       anterior: lugar && pagina > 1 && mostradas.length > 0 ? enderecoCom({ pagina: pagina - 1 }) : null,
       proxima: lugar && pagina * porPagina < total ? enderecoCom({ pagina: pagina + 1 }) : null,
     },
-    ...(listados.allowedActions.enviar.permitida && { enderecoDeEnviar: `/p/${projetoId}/enviar` }),
+    ...(listados.allowedActions.enviar.permitida && {
+      enderecoDeEnviar: enderecoDeEnviar(projetoId, naSubpasta || undefined),
+    }),
     documentoId: documentoId ?? null,
-    inspetor: pedido?.aberto ? mostrarInspetor(pedido.aberto, listados, atual, projetoId) : null,
     semInspetor: enderecoCom({}),
   };
 }

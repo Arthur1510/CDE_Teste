@@ -1,12 +1,12 @@
 "use client";
 
 import { X } from "lucide-react";
-import { useId, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useConsultaDeMidia } from "../hooks/use-consulta-de-midia";
-import { useFocoEmprestado } from "../hooks/use-foco-emprestado";
+import { focoDeReserva, podeReceberDeVolta, useFocoEmprestado } from "../hooks/use-foco-emprestado";
 import { SUPERFICIE } from "./Cartao";
 
 const TELA_LARGA = "(min-width: 1024px)";
@@ -41,7 +41,7 @@ function PainelFixo({ titulo, aoFechar, topo, children }: Propriedades) {
       className={cn(SUPERFICIE, "flex max-h-full w-90 shrink-0 flex-col max-lg:hidden amplo:w-105")}
     >
       <div className="flex items-start justify-between gap-2 pt-4 pr-3 pb-2 pl-5">
-        <h2 id={id} ref={cabecalho} tabIndex={-1} className={TITULO}>
+        <h2 id={id} ref={cabecalho} tabIndex={-1} data-foco-reserva className={TITULO}>
           {titulo}
         </h2>
         <Button variant="ghost" size="icon" aria-label="Fechar" onClick={aoFechar}>
@@ -55,14 +55,16 @@ function PainelFixo({ titulo, aoFechar, topo, children }: Propriedades) {
 }
 
 function PainelSobreposto({ titulo, aoFechar, topo, children }: Propriedades) {
+  const [anterior] = useState(() => document.activeElement);
   return (
     <Sheet open onOpenChange={(aberto) => !aberto && aoFechar()}>
       <SheetContent
         showCloseButton={false}
+        finalFocus={() => podeReceberDeVolta(anterior) || focoDeReserva()}
         className="gap-0 data-[side=right]:w-full data-[side=right]:max-w-none data-[side=right]:sm:max-w-110"
       >
         <div className="flex items-start justify-between gap-2 px-4 pt-3 pb-2">
-          <SheetTitle className={TITULO}>{titulo}</SheetTitle>
+          <SheetTitle tabIndex={-1} data-foco-reserva className={TITULO}>{titulo}</SheetTitle>
           <Button variant="ghost" className="size-11" aria-label="Fechar" onClick={aoFechar}>
             <X />
           </Button>

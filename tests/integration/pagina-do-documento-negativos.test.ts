@@ -3,8 +3,10 @@ import { drizzle } from "drizzle-orm/pglite";
 import type { ReactElement } from "react";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { criarContaDoConvite } from "@/app/(conta)/actions";
+import PaginaDeDocumentos, { generateMetadata as metadadosDosDocumentos } from "@/app/(sessao)/p/[projetoId]/documentos/page";
 import PaginaDeFases, { generateMetadata as metadadosDasFases } from "@/app/(sessao)/p/[projetoId]/documentos/[documentoId]/fases/page";
 import PaginaDoDocumento, { generateMetadata } from "@/app/(sessao)/p/[projetoId]/documentos/[documentoId]/page";
+import PaginaDeEnvio, { generateMetadata as metadadosDoEnvio } from "@/app/(sessao)/p/[projetoId]/enviar/page";
 import { novaPasta } from "@/core/domain/pasta";
 import { removerMembro } from "@/core/use-cases/alterar-membro";
 import { concederAdministrador } from "@/core/use-cases/conceder-administrador";
@@ -153,6 +155,34 @@ describe("quem não chega à página do documento nem a Fases e estados", () => 
     expect(await pagina(navegador, { documentoId: prancha.documento.id })).toContain("Planta do térreo");
     await removerMembro(ria.coordenador.em(), { projetoId: ria.id, membroId });
     expect(await recusasDe(navegador, { documentoId: prancha.documento.id })).toEqual(TUDO_NAO_ENCONTRADO);
+  });
+
+  it("nem encontra Documentos ou Enviar, também com uma subpasta e um painel no endereço (C55)", async () => {
+    const lugar = { disciplina: ria.disciplinas.ARQ, fase: "EXECUTIVO", pasta: pastaId };
+    const recusas = async (consulta: Record<string, string>) => {
+      const dados = { params: Promise.resolve({ projetoId: ria.id }), searchParams: Promise.resolve(consulta) };
+      return [
+        await digestDe(metadadosDosDocumentos(dados)),
+        await digestDe(PaginaDeDocumentos(dados)),
+        await digestDe(metadadosDoEnvio(dados)),
+        await digestDe(PaginaDeEnvio(dados)),
+      ];
+    };
+    const enderecos: Record<string, string>[] = [
+      {},
+      ...["acesso", "nova-subpasta", "subpasta"].map((painel) => ({ ...lugar, painel })),
+      { doc: prancha.documento.id, painel: "mover" },
+    ];
+    const daEquipe = await entrar("PROJETISTA", equipes.arquitetura);
+    const administrador = (await entrar("LEITOR")) as Awaited<ReturnType<typeof entrar>> & { email: string };
+    await concederAdministrador({ unitOfWork, agora: AGORA }, administrador.email);
+    await removerMembro(ria.coordenador.em(), { projetoId: ria.id, membroId: administrador.membroId });
+    for (const consulta of enderecos) {
+      usarNavegador(daEquipe.navegador);
+      expect(await recusas(consulta)).toEqual(Array(4).fill("SEM ERRO"));
+      usarNavegador(administrador.navegador);
+      expect(await recusas(consulta), JSON.stringify(consulta)).toEqual(TUDO_NAO_ENCONTRADO);
+    }
   });
 
   it("quem é de outro projeto não o abre por nenhum dos dois endereços (C53)", async () => {

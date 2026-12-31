@@ -27,6 +27,7 @@ import type { Envio, PranchaNaFase } from "@/core/domain/envio";
 import type { FaseComDocumentos } from "@/core/domain/estrutura-pastas";
 import type { ArquivoDoDocumento } from "@/core/domain/eventos";
 import { FASES } from "@/core/domain/fase";
+import type { DocumentoNoLugar } from "@/core/domain/mudanca-de-acesso";
 import { falhaDoTexto, formaComparavel } from "@/core/domain/nome";
 import { lerDescricao } from "@/core/domain/padrao-nomenclatura";
 import type { Pasta } from "@/core/domain/pasta";
@@ -212,6 +213,18 @@ class LeiturasSemEscopoNoBanco implements LeiturasSemEscopo {
       .where(eq(tabelaDeRevisoes.documentoId, documentoId))
       .orderBy(desc(tabelaDeRevisoes.numero));
     return juntarArquivos(this.banco, revisoes);
+  }
+
+  async documentosDasPastas(pastas: readonly string[]): Promise<DocumentoNoLugar[]> {
+    const linhas = await this.banco
+      .select({ documento: tabelaDeDocumentos, id: tabelaDeRevisoes.id, estado: tabelaDeRevisoes.estado })
+      .from(tabelaDeDocumentos)
+      .leftJoin(tabelaDeRevisoes, eq(tabelaDeRevisoes.documentoId, tabelaDeDocumentos.id))
+      .where(inArray(tabelaDeDocumentos.pastaId, [...pastas]));
+    return [...Map.groupBy(linhas, ({ documento }) => documento.id).values()].map((doDocumento) => ({
+      documento: doDocumento[0].documento,
+      revisoes: doDocumento.flatMap(({ id, estado }) => (id && estado ? [{ id, estado }] : [])),
+    }));
   }
 
   fasesComDocumentos(projetoId: string): Promise<FaseComDocumentos[]> {
@@ -440,6 +453,10 @@ export class DocumentoRepository implements IDocumentoRepository {
       )
       .for("update");
     return gravado;
+  }
+
+  async moverDocumento({ id, pastaId }: Documento): Promise<void> {
+    await this.banco.update(tabelaDeDocumentos).set({ pastaId }).where(eq(tabelaDeDocumentos.id, id));
   }
 
   async salvarRevisao({ projetoId }: Documento, revisao: Revisao): Promise<void> {

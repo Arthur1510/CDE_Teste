@@ -24,7 +24,11 @@ interface ProjetoNaLista {
   readonly nome: string;
   readonly papel: string | null;
   readonly endereco: string;
+  readonly pendencia: { readonly rotulo: string; readonly endereco: string } | null;
 }
+
+const ETIQUETA_PENDENCIA =
+  "relative z-1 inline-flex w-fit items-center rounded bg-highlight px-2 py-0.5 text-xs font-semibold text-highlight-foreground tabular-nums outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring";
 
 const COLUNAS: readonly Coluna<ProjetoNaLista>[] = [
   {
@@ -46,13 +50,23 @@ const COLUNAS: readonly Coluna<ProjetoNaLista>[] = [
     ordenarPor: ({ papel }) => papel ?? "",
     celula: ({ papel }) => papel ?? <span className="text-muted-foreground">Não é membro</span>,
   },
+  {
+    titulo: "Pendentes",
+    semRotuloNaLista: true,
+    celula: ({ pendencia }) =>
+      pendencia && (
+        <Link href={pendencia.endereco} className={ETIQUETA_PENDENCIA}>
+          {pendencia.rotulo}
+        </Link>
+      ),
+  },
 ];
 
 const CARTOES = "grid grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),1fr))] gap-4";
 
 const Cartoes = ({ projetos }: { projetos: readonly ProjetoNaLista[] }) => (
   <ul aria-label="Meus projetos" className={CARTOES}>
-    {projetos.map(({ id, codigo, nome, papel, endereco }) => (
+    {projetos.map(({ id, codigo, nome, papel, endereco, pendencia }) => (
       <li key={id} className={cn(SUPERFICIE, "relative overflow-hidden hover:shadow-md")}>
         <DesenhoDoProjeto codigo={codigo} />
         <div className="grid gap-1 p-4 md:p-5">
@@ -62,6 +76,11 @@ const Cartoes = ({ projetos }: { projetos: readonly ProjetoNaLista[] }) => (
           <p className="text-muted-foreground">
             <span className="font-mono text-xs">{codigo}</span> · {papel ?? "Não é membro"}
           </p>
+          {pendencia && (
+            <Link href={pendencia.endereco} className={cn(ETIQUETA_PENDENCIA, "mt-2")}>
+              {pendencia.rotulo}
+            </Link>
+          )}
         </div>
       </li>
     ))}

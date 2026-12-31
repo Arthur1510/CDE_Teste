@@ -39,7 +39,7 @@
 ## Entrega B — Auditoria e o que espera por você
 
 ### Estágio 5 — Auditoria e Meus projetos
-- [ ] **5a.** `consultarAuditoria`, com filtros, páginas e a descrição de todos os tipos de evento.
-- [ ] **5b.** Tela Auditoria e o que espera por você em Meus projetos.
-- [ ] `/revisar-frontend` e avaliador isolado sobre a Entrega B.
+- [x] **5a.** `consultarAuditoria`, com filtros, páginas e a descrição de todos os tipos de evento.
+- [x] **5b.** Tela Auditoria e o que espera por você em Meus projetos.
+- [x] `/revisar-frontend` e avaliador isolado sobre a Entrega B.
 - [ ] **Checkpoint:** C43 a C48.

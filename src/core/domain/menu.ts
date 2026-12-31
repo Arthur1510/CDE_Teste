@@ -39,7 +39,7 @@ export const MENU_COMPLETO: Readonly<Record<Papel, readonly Tela[]>> = {
 };
 
 /** Cada feature acrescenta aqui a tela que entrega. */
-export const TELAS_ENTREGUES: readonly Tela[] = ["DOCUMENTOS", "APROVACOES", "CONFIGURACOES"];
+export const TELAS_ENTREGUES: readonly Tela[] = ["DOCUMENTOS", "APROVACOES", "AUDITORIA", "CONFIGURACOES"];
 
 export function menuExibido(
   acesso: AcessoAoProjeto,

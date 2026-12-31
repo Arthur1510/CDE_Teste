@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { diaDoBrasil, diasEntre, fimDoDia } from "./dia";
+import { diaDoBrasil, diasEntre, fimDoDia, inicioDoDia, inicioDoPeriodo } from "./dia";
 
 describe("dia do Brasil", () => {
   it.each([
@@ -55,5 +55,29 @@ describe("dias entre dois instantes", () => {
     expect(ate31("2026-12-30T03:00:00Z")).toBe(1);
     expect(ate31("2026-12-30T02:59:00Z")).toBe(2);
     expect(ate31("2027-01-02T12:00:00Z")).toBe(-2);
+  });
+});
+
+describe("início do dia e do período em Brasília", () => {
+  it.each([
+    ["2027-01-15", "2027-01-15T03:00:00.000Z"],
+    ["2026-12-31", "2026-12-31T03:00:00.000Z"],
+    ["2018-12-01", "2018-12-01T02:00:00.000Z"],
+  ])("%s começa em %s", (dia, instante) => {
+    const inicio = inicioDoDia(dia)!;
+    expect(inicio.toISOString()).toBe(instante);
+    expect(diaDoBrasil(inicio)).toBe(dia);
+    expect(diaDoBrasil(new Date(inicio.getTime() - 1))).not.toBe(dia);
+  });
+
+  it("rejeita dias inexistentes em inicioDoDia", () => {
+    expect(inicioDoDia("2027-02-29")).toBeNull();
+    expect(inicioDoDia("invalido")).toBeNull();
+  });
+
+  it("inicioDoPeriodo vira à meia-noite de Brasília", () => {
+    expect(inicioDoPeriodo(new Date("2026-12-31T02:59:59.999Z"), 7).toISOString()).toBe("2026-12-24T03:00:00.000Z");
+    expect(inicioDoPeriodo(new Date("2026-12-31T03:00:00.000Z"), 7).toISOString()).toBe("2026-12-25T03:00:00.000Z");
+    expect(inicioDoPeriodo(new Date("2026-12-31T15:00:00.000Z"), 1).toISOString()).toBe("2026-12-31T03:00:00.000Z");
   });
 });

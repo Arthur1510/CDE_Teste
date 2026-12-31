@@ -67,11 +67,11 @@
 - [x] **C50** `[e2e]`: com a `R01` compartilhada, a equipe envia a `R02`, que é devolvida, corrigida e aprovada. A outra equipe vê a `R01` até a aprovação e a `R02` depois dela. Na aba Publicar, a `R01` traz o aviso da `R02` na lista, na mesa e na confirmação.
 
 ### Auditoria e Meus projetos (Entrega B)
-- [ ] **C43** `[integration]`: a auditoria traz todos os tipos de evento do projeto, com quem, ação e alvo legíveis, também de pessoa que saiu e de equipe, disciplina ou subpasta excluída, e nenhum de outro projeto.
-- [ ] **C44** `[integration]`: filtros de pessoa, grupo e período se somam; o dia vira à meia-noite de Brasília; as páginas não repetem nem pulam eventos do mesmo instante.
-- [ ] **C45** `[integration]`: projetista, obra, leitor e administrador geral não membro recebem `NAO_ENCONTRADO` em Auditoria e Aprovações, e o menu deles não as mostra.
-- [ ] **C46** `[e2e]`: o coordenador filtra a auditoria, encontra a devolução com o motivo e a publicação com as ressalvas, e o endereço reproduz a tela.
-- [ ] **C47** `[e2e]`: Meus projetos mostra à coordenação os pedidos para decidir e ao projetista as devolvidas da sua equipe; o link abre a lista filtrada, com o mesmo total. Os demais não veem contagem.
+- [x] **C43** `[integration]`: a auditoria traz todos os tipos de evento do projeto, com quem, ação e alvo legíveis, também de pessoa que saiu e de equipe, disciplina ou subpasta excluída, e nenhum de outro projeto.
+- [x] **C44** `[integration]`: filtros de pessoa, grupo e período se somam; o dia vira à meia-noite de Brasília; as páginas não repetem nem pulam eventos do mesmo instante.
+- [x] **C45** `[integration]`: projetista, obra, leitor e administrador geral não membro recebem `NAO_ENCONTRADO` em Auditoria e Aprovações, e o menu deles não as mostra.
+- [x] **C46** `[e2e]`: o coordenador filtra a auditoria, encontra a devolução com o motivo e a publicação com as ressalvas, e o endereço reproduz a tela.
+- [x] **C47** `[e2e]`: Meus projetos mostra à coordenação os pedidos para decidir e ao projetista as devolvidas da sua equipe; o link abre a lista filtrada, com o mesmo total. Os demais não veem contagem.
 
 ## 5. Critérios Não-Funcionais
 

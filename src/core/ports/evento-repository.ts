@@ -1,3 +1,9 @@
+import type {
+  EventoDoProjeto,
+  IdsParaAuditoria,
+  NomesParaAuditoria,
+  TipoDeEventoDoProjeto,
+} from "@/core/domain/auditoria";
 import type { EventoAuditavel, EventoDeDocumento, EventoDeFluxo, EventoDeRevisao } from "@/core/domain/eventos";
 
 export type TipoDoHistorico =
@@ -23,6 +29,35 @@ export interface HistoricoLido<T extends TipoDoHistorico> {
   readonly eventos: readonly EventoDoHistorico<T>[];
 }
 
+export type EventoAuditado = EventoDoProjeto & {
+  readonly id: number;
+  /** O nome de quem fez, também se a pessoa já saiu do projeto. */
+  readonly autor: string;
+};
+
+export interface ConsultaDeAuditoria {
+  readonly projetoId: string;
+  readonly atorUsuarioId?: string;
+  readonly tipos?: readonly TipoDeEventoDoProjeto[];
+  /** Primeiro instante incluído (meia-noite de Brasília). Ausente: todo o histórico. */
+  readonly desde?: Date;
+  /** A partir de 1. */
+  readonly pagina: number;
+  readonly porPagina: number;
+}
+
+export interface PessoaDaAuditoria {
+  readonly id: string;
+  readonly nome: string;
+}
+
+export interface PaginaDeAuditoria {
+  /** De todas as páginas, com os mesmos filtros. */
+  readonly total: number;
+  /** Do mais novo ao mais antigo, desempatado por `id` decrescente. */
+  readonly eventos: readonly EventoAuditado[];
+}
+
 export interface IEventoRepository {
   /** `PRANCHA_ABERTA` repetida pela mesma pessoa, no mesmo arquivo e dia do Brasil, é ignorada, sem erro. */
   registrar(eventos: readonly EventoAuditavel[]): Promise<void>;
@@ -32,4 +67,10 @@ export interface IEventoRepository {
     tipos: readonly T[],
     limite?: number,
   ): Promise<HistoricoLido<T>>;
+  /** Só depois de `podeVerAuditoria`. */
+  consultarAuditoria(consulta: ConsultaDeAuditoria): Promise<PaginaDeAuditoria>;
+  /** Quem é ou já foi membro ou autor de eventos no projeto, ordenado por nome. */
+  pessoasDoProjeto(projetoId: string): Promise<PessoaDaAuditoria[]>;
+  /** Resolve nomes atuais e históricos (inclusive de entidades excluídas) para os IDs da página. */
+  nomesDaAuditoria(projetoId: string, ids: IdsParaAuditoria): Promise<NomesParaAuditoria>;
 }

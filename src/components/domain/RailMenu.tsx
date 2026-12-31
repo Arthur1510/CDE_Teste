@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "cn";
-import { CircleCheck, FileText, SlidersHorizontal, type LucideIcon } from "lucide-react";
+import { CircleCheck, FileText, History, SlidersHorizontal, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import type { Ref } from "react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -11,6 +11,7 @@ import type { ItemDeMenu, Tela } from "@/core/domain/menu";
 const DESTINOS: Partial<Record<Tela, { caminho: string; Icone: LucideIcon }>> = {
   DOCUMENTOS: { caminho: "documentos", Icone: FileText },
   APROVACOES: { caminho: "aprovacoes", Icone: CircleCheck },
+  AUDITORIA: { caminho: "auditoria", Icone: History },
   CONFIGURACOES: { caminho: "configuracoes/projeto", Icone: SlidersHorizontal },
 };
 

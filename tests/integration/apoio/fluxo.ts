@@ -172,6 +172,9 @@ export function caindoNoEvento(unitOfWork: IUnitOfWork, cai: (chamada: number) =
           ...repositorios,
           eventos: {
             doDocumento: repositorios.eventos.doDocumento.bind(repositorios.eventos),
+            consultarAuditoria: repositorios.eventos.consultarAuditoria.bind(repositorios.eventos),
+            pessoasDoProjeto: repositorios.eventos.pessoasDoProjeto.bind(repositorios.eventos),
+            nomesDaAuditoria: repositorios.eventos.nomesDaAuditoria.bind(repositorios.eventos),
             async registrar(eventos) {
               chamadas += 1;
               if (cai(chamadas)) throw new Error("caiu: relation cde.evento");

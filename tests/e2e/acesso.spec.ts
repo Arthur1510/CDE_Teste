@@ -66,7 +66,7 @@ async function conferirNaoEncontrado(page: Page, projetoId: string, telas: reado
 
 for (const [papel, menu] of [
   // Com o número de pedidos à espera.
-  ["Coordenador", ["Documentos", /^Aprovações\d+$/, "Configurações"]],
+  ["Coordenador", ["Documentos", /^Aprovações\d+$/, "Auditoria", "Configurações"]],
   ["Projetista · Estrutura", ["Documentos"]],
   ["Obra", ["Documentos"]],
   ["Leitor", ["Documentos"]],
@@ -86,7 +86,7 @@ for (const papel of ["Projetista · Estrutura", "Obra", "Leitor"]) {
   test(`${papel} que digita o endereço de Configurações recebe 404 (C45)`, async ({ page }) => {
     const id = await idDoProjetoSemeado(page);
     await entrarComo(page, papel);
-    await conferirNaoEncontrado(page, id, ["aprovacoes", ...CONFIGURACOES]);
+    await conferirNaoEncontrado(page, id, ["aprovacoes", "auditoria", ...CONFIGURACOES]);
   });
 }
 
@@ -95,7 +95,7 @@ test("quem não é membro recebe 404 em qualquer tela do projeto (C45)", async (
   const email = emailNovo();
   await cadastrarPelaTela(page, email);
   await criarSenhaPelaTela(page, email);
-  await conferirNaoEncontrado(page, id, ["documentos", "aprovacoes", ...CONFIGURACOES]);
+  await conferirNaoEncontrado(page, id, ["documentos", "aprovacoes", "auditoria", ...CONFIGURACOES]);
 });
 
 test("sem sessão, o endereço do projeto leva ao login e depois de volta a ele", async ({ page }) => {
@@ -122,7 +122,7 @@ test("o administrador que não é membro usa Projeto, Equipes e Membros e não t
     expect((await page.goto(`/p/${id}/configuracoes/${aba}`))?.status()).toBe(200);
     await expect(esperado).toBeEnabled();
   }
-  await conferirNaoEncontrado(page, id, ["documentos", "aprovacoes", "configuracoes/permissoes"]);
+  await conferirNaoEncontrado(page, id, ["documentos", "aprovacoes", "auditoria", "configuracoes/permissoes"]);
 });
 
 test("mudar o papel ou remover vale já na requisição seguinte da pessoa (C29)", async ({ browser }) => {
@@ -133,7 +133,7 @@ test("mudar o papel ou remover vale já na requisição seguinte da pessoa (C29)
   const bruno = await outraPessoa(browser);
   await criarContaPeloLink(bruno, link!, "Bruno");
   await abrirDaLista(bruno, nome);
-  await expect(itensDoMenu(bruno)).toHaveText(["Documentos", "Aprovações", "Configurações"]);
+  await expect(itensDoMenu(bruno)).toHaveText(["Documentos", "Aprovações", "Auditoria", "Configurações"]);
 
   await coordenador.reload();
   await coordenador.getByRole("button", { name: "Bruno" }).click();

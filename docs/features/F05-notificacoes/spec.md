@@ -220,5 +220,5 @@ registrarEventos ─▶ evento (auditoria)          ▼
 - **Desempenho:** `notificar` roda dentro da trava do projeto, e um lote de 50 a repete 50 vezes. Eventos sem aviso, como download e abertura de prancha, saem antes de qualquer consulta. O contador só monta o escopo se houver algo não lido.
 - **Rota sem sessão:** é a primeira. Só aceita o segredo, comparado em tempo constante, e a resposta traz apenas totais.
 - **Senha do Gmail:** trocar a senha da conta Google [revoga as senhas de aplicativo](https://support.google.com/accounts/answer/185833), e o login por e-mail pararia junto. Registrar em `nuvem.md`.
-- **Antes de publicar:** o contrato da F04 segue com quase todos os critérios desmarcados, e o repositório não diz se a migração `0010` está na nuvem. Conferir antes de aplicar a `0011`.
+- **Base da F04:** a migração `0010` já está na nuvem (confirmado pelo Arthur em 2027-01-01), mas o contrato da F04 segue com quase todos os critérios desmarcados. Um defeito dela pode aparecer como defeito dos avisos.
 - **Em paralelo com F06 e F07:** se outra delas criar migração, quem integrar depois refaz a sua sobre a `main`. As três mexem na moldura do projeto.

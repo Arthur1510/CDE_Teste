@@ -26,7 +26,7 @@
 - [ ] **Checkpoint:** C28 a C33 e C48.
 
 ### Publicação da Entrega A
-- [ ] Conferir se a migração `0010` (F04) está na nuvem.
+- [x] Conferir se a migração `0010` (F04) está na nuvem. Aplicada, confirmado pelo Arthur em 2027-01-01.
 - [ ] Com autorização do Arthur, aplicar a `0011` **antes** do merge.
 
 ## Entrega B — E-mails

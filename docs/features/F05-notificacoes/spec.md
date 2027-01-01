@@ -84,7 +84,7 @@ A visibilidade é conferida de novo ao listar, contar e enviar (ADR-005), na pr�
 
 ### Leitura
 
-Abrir um aviso marca o grupo como lido. "Marcar todos como lidos" alcança só os que existiam quando a página carregou. Lido não volta a não lido.
+A leitura só vem de um ato da pessoa: abrir um aviso ou "Marcar todos como lidos". Abrir um aviso marca os itens do grupo que estavam na página carregada, e não só o item aberto. "Marcar todos" alcança só os que existiam quando a página carregou. Item que chegou depois, ou que a pessoa não pode ver, continua não lido (decisão do Arthur em 2027-01-01). Lido não volta a não lido.
 
 ### Resumo diário
 
@@ -218,6 +218,7 @@ registrarEventos ─▶ evento (auditoria)          ▼
 **Riscos**
 - **Vazamento:** aviso é um caminho novo até o WIP. A varredura por papel da F03 e da F04 passa a incluir lista, contador e e-mail.
 - **Desempenho:** `notificar` roda dentro da trava do projeto, e um lote de 50 a repete 50 vezes. Eventos sem aviso, como download e abertura de prancha, saem antes de qualquer consulta. O contador só monta o escopo se houver algo não lido.
+- **Gravações simultâneas (aceito pelo Arthur em 2027-01-01):** as ações em apontamentos travam o projeto em modo compartilhado. Dois comentários quase simultâneos podem abrir dois grupos, e "Marcar todos" pode, em uma janela de milissegundos, alcançar um aviso que ainda não estava gravado quando a página carregou. Evitar isso exigiria uma trava exclusiva a cada comentário.
 - **Rota sem sessão:** é a primeira. Só aceita o segredo, comparado em tempo constante, e a resposta traz apenas totais.
 - **Senha do Gmail:** trocar a senha da conta Google [revoga as senhas de aplicativo](https://support.google.com/accounts/answer/185833), e o login por e-mail pararia junto. Registrar em `nuvem.md`.
 - **Base da F04:** a migração `0010` já está na nuvem (confirmado pelo Arthur em 2027-01-01), mas o contrato da F04 segue com quase todos os critérios desmarcados. Um defeito dela pode aparecer como defeito dos avisos.

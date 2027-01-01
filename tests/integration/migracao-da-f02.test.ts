@@ -107,9 +107,11 @@ describe("migração de um banco da F01 com projetos (C25)", () => {
 
     await migrate(drizzle(pglite), MIGRACOES);
 
-    const { projeto: depois, ...resto } = await fotografar(tabelas);
-    const { projeto: projetosAntes, ...restoAntes } = antes;
+    const { projeto: depois, usuario: contas, ...resto } = await fotografar(tabelas);
+    const { projeto: projetosAntes, usuario: contasAntes, ...restoAntes } = antes;
     expect(resto).toEqual(restoAntes);
+    // Da F05, que roda na mesma migração.
+    expect(contas).toEqual(contasAntes.map((linha) => ({ ...(linha as object), resumo_por_email: true })));
     expect(depois).toHaveLength(3);
     expect(depois).toEqual(
       projetosAntes.map((linha) => ({ ...(linha as object), formatos_aceitos: [...FORMATOS_INICIAIS] })),
@@ -154,6 +156,6 @@ describe("migração de um banco da F01 com projetos (C25)", () => {
   it("também se aplica a um banco sem projetos, e repetir não muda nada", async () => {
     await migrate(drizzle(pglite), MIGRACOES);
     await migrate(drizzle(pglite), MIGRACOES);
-    expect(await linhas("SELECT count(*)::int AS total FROM drizzle.__drizzle_migrations")).toEqual([{ total: 11 }]);
+    expect(await linhas("SELECT count(*)::int AS total FROM drizzle.__drizzle_migrations")).toEqual([{ total: 12 }]);
   });
 });

@@ -5,7 +5,7 @@ export default function LayoutDeSessao({ children }: LayoutProps<"/">) {
   return (
     <>
       {children}
-      <Toaster position="bottom-center" mobileOffset={{ bottom: "4.5rem" }} containerAriaLabel="Avisos" />
+      <Toaster position="bottom-center" mobileOffset={{ bottom: "4.5rem" }} containerAriaLabel="Confirmações" />
     </>
   );
 }

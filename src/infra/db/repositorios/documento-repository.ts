@@ -239,6 +239,11 @@ class LeiturasSemEscopoNoBanco implements LeiturasSemEscopo {
       .orderBy(sql`${tabelaDePastas.nome} collate "und-x-icu"`, asc(tabelaDePastas.id));
   }
 
+  async documento(documentoId: string): Promise<Documento | null> {
+    const [achado] = await this.banco.select().from(tabelaDeDocumentos).where(eq(tabelaDeDocumentos.id, documentoId));
+    return achado ?? null;
+  }
+
   async pranchas(projetoId: string, pedidas: readonly PranchaNaFase[]) {
     if (pedidas.length === 0) return [];
     const porFase = [...Map.groupBy(pedidas, ({ fase }) => fase)].map(([fase, daFase]) =>

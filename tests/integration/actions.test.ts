@@ -83,8 +83,8 @@ interface Alvo {
 const CONFIGURACOES = "app/(sessao)/p/[projetoId]/configuracoes/actions.ts";
 
 /**
- * Todas as demais, menos as de envio, de documentos, de revisões, de subpastas, de acesso, de pedidos e de decisões: uma
- * entrada válida para o projeto recebido. Toda action nova precisa entrar em uma das dez listas, ou o teste falha. Na
+ * Todas as demais, menos as de envio, de documentos, de revisões, de subpastas, de acesso, de pedidos, de decisões, de
+ * apontamentos e de avisos: uma entrada válida para o projeto recebido. Toda action nova precisa entrar em uma das doze listas, ou o teste falha. Na
  * ordem em que podem ser executadas uma depois da outra.
  */
 const DE_PROJETO: Record<string, (alvo: Alvo) => unknown> = {
@@ -318,6 +318,18 @@ const DE_APONTAMENTOS: Record<string, (alvo: Alvo) => unknown> = {
   [`${APONTAMENTOS}#listarApontamentosAction`]: ({ id }) => ({ projetoId: id }),
 };
 
+const AVISOS = "app/(sessao)/p/[projetoId]/avisos/actions.ts";
+
+/** De todo membro. Os avisos de verdade estão em tela-de-avisos.test.ts. */
+const DE_AVISOS: Record<string, (alvo: Alvo) => unknown> = {
+  [`${AVISOS}#marcarAvisoLido`]: ({ id, submissaoId }) => ({
+    projetoId: id,
+    grupo: submissaoId,
+    ultimoId: submissaoId,
+  }),
+  [`${AVISOS}#marcarTodosOsAvisosLidos`]: ({ id, submissaoId }) => ({ projetoId: id, ultimoId: submissaoId }),
+};
+
 const COM_PROJETO = {
   ...DE_PROJETO,
   ...DE_ENVIO,
@@ -328,6 +340,7 @@ const COM_PROJETO = {
   ...DE_PEDIDOS,
   ...DE_DECISOES,
   ...DE_APONTAMENTOS,
+  ...DE_AVISOS,
 };
 
 let provedor: Awaited<ReturnType<typeof provedorLocal>>;

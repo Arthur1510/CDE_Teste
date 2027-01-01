@@ -17,6 +17,7 @@ import {
   exigirVerApontamentos,
   exigirVerAprovacoes,
   exigirVerAuditoria,
+  exigirVerAvisos,
   exigirVerDocumentos,
   type AcaoDaEquipe,
   type AcaoDoConvite,
@@ -27,6 +28,7 @@ import {
 import type { Projeto } from "@/core/domain/projeto";
 import type { MembroComPessoa } from "@/core/ports/projeto-repository";
 import { contarApontamentosDoMenu } from "./contar-apontamentos";
+import { contarAvisos } from "./contar-avisos";
 import { mostrarConvite, type ConviteVisivel } from "./convidar-membro";
 import { contarPedidosADecidir } from "./contar-pedidos";
 import { acessarProjeto, type Contexto } from "./contexto";
@@ -37,11 +39,13 @@ export interface ProjetoAberto {
   /** Nulo para o administrador geral que não é membro. */
   readonly papel: DescricaoDoPapel | null;
   readonly menu: readonly ItemDeMenu[];
+  /** O do sino. Nulo para quem não é membro, que não tem sino. */
+  readonly avisosNaoLidos: number | null;
   readonly abas: readonly AbaDeConfiguracoes[];
   readonly allowedActions: AllowedActions<AcaoDoProjeto>;
 }
 
-type Tela = "DOCUMENTOS" | "APROVACOES" | "APONTAMENTOS" | "AUDITORIA" | AbaDeConfiguracoes;
+type Tela = "DOCUMENTOS" | "APROVACOES" | "APONTAMENTOS" | "AUDITORIA" | "AVISOS" | AbaDeConfiguracoes;
 
 /** Porta de entrada de toda rota `/p/[projetoId]`: tela fora do alcance é inexistente, e não negada. */
 export const abrirProjeto = (
@@ -55,11 +59,13 @@ export const abrirProjeto = (
     else if (tela === "APROVACOES") exigirVerAprovacoes(acesso);
     else if (tela === "APONTAMENTOS") exigirVerApontamentos(acesso);
     else if (tela === "AUDITORIA") exigirVerAuditoria(acesso);
+    else if (tela === "AVISOS") exigirVerAvisos(acesso);
     else if (tela) exigirAba(acesso, tela);
 
-    const [pedidosPendentes, apontamentosPendentes] = await Promise.all([
+    const [pedidosPendentes, apontamentosPendentes, avisosNaoLidos] = await Promise.all([
       contarPedidosADecidir(repositorios, acesso),
       contarApontamentosDoMenu(repositorios, acesso),
+      contarAvisos(repositorios, contexto, acesso),
     ]);
 
     return {
@@ -70,6 +76,7 @@ export const abrirProjeto = (
         APROVACOES: pedidosPendentes,
         APONTAMENTOS: apontamentosPendentes,
       }),
+      avisosNaoLidos,
       abas: abasDeConfiguracoes(acesso),
       allowedActions: allowedActionsDoProjeto(acesso),
     };

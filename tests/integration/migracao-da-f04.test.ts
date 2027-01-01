@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { MIGRACOES } from "@/infra/db/banco";
 import { criarUnitOfWork } from "@/infra/db/unit-of-work";
 import { criarCenario, type MontagemDeProjeto, type Pessoa } from "../apoio/cenario";
+import { montarEmBancoAntigo } from "./apoio/banco-antigo";
 
 const INSTANTE = "2027-01-10T12:00:00+00:00";
 const HASH = "a".repeat(64);
@@ -35,13 +36,15 @@ beforeEach(async () => {
   pglite = new PGlite();
   await migrate(drizzle(pglite), { migrationsFolder: pasta });
 
-  const cenario = criarCenario(criarUnitOfWork(drizzle(pglite)));
-  ria = await cenario.projeto("RIA");
-  ipe = await cenario.projeto("IPE");
-  equipeArqId = (await cenario.equipe(ria, "Arquitetura", ["ARQ"])).id;
-  equipeEstId = (await cenario.equipe(ria, "Estrutura", ["EST"])).id;
-  ana = await cenario.membro(ria, "ana", "PROJETISTA", equipeArqId);
-  bruno = await cenario.membro(ria, "bruno", "PROJETISTA", equipeEstId);
+  await montarEmBancoAntigo(pglite, async () => {
+    const cenario = criarCenario(criarUnitOfWork(drizzle(pglite)));
+    ria = await cenario.projeto("RIA");
+    ipe = await cenario.projeto("IPE");
+    equipeArqId = (await cenario.equipe(ria, "Arquitetura", ["ARQ"])).id;
+    equipeEstId = (await cenario.equipe(ria, "Estrutura", ["EST"])).id;
+    ana = await cenario.membro(ria, "ana", "PROJETISTA", equipeArqId);
+    bruno = await cenario.membro(ria, "bruno", "PROJETISTA", equipeEstId);
+  });
 });
 
 afterEach(async () => {

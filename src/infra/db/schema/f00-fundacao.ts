@@ -38,6 +38,7 @@ export const usuario = cde
       nome: text().notNull(),
       emailConfirmadoEm: instante("email_confirmado_em"),
       adminGeral: boolean("admin_geral").notNull().default(false),
+      resumoPorEmail: boolean("resumo_por_email").notNull().default(true),
     },
     (t) => [
       unique("usuario_identidade_unica").on(t.identidadeExterna),

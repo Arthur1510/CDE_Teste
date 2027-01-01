@@ -15,6 +15,9 @@ const NOMES = {
 
 export type Tela = keyof typeof NOMES;
 
+/** Avisos não está no menu: abre-se pelo sino. */
+export type TelaDoProjeto = Tela | "AVISOS";
+
 export interface ItemDeMenu {
   readonly tela: Tela;
   readonly nome: string;

@@ -145,6 +145,7 @@ export interface SubmissaoAlcancada {
 export interface LeiturasSemEscopo {
   /** As não excluídas. */
   pastas(projetoId: string): Promise<Pasta[]>;
+  documento(documentoId: string): Promise<Documento | null>;
   /** As que existem entre as pedidas. Os `arquivos` são só os enviados na versão atual. */
   pranchas(projetoId: string, pedidas: readonly PranchaNaFase[]): Promise<ContextoDaConferencia["documentos"]>;
   /** O documento da mesma `chavePrancha` na fase anterior mais próxima (ordem de `FASES`), ou nulo se não houver. */

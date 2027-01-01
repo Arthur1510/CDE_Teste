@@ -12,6 +12,7 @@ import {
   projetoComVizinha,
   tornarCoordenador,
 } from "../e2e/apoio/aprovacoes";
+import { projetoComComentarios } from "../e2e/apoio/avisos";
 import { emailNovo } from "../e2e/apoio/conta";
 import { pdf } from "../e2e/apoio/pagina-do-documento";
 import { linhaDoDocumento, pastas } from "../e2e/apoio/documentos";
@@ -380,6 +381,75 @@ test("aprovações com revisão mais nova, conteúdo próprio, devolução anter
   await expect(mesa(pedro, "2 aprovados, 1 não")).toBeVisible();
   await fotografarEmTodas(pedro, "aprovacoes-lote-resultado");
   await expect(abaDaFila(pedro, /^Pedidos/)).toHaveText("Pedidos (0)");
+});
+
+test("avisos", async ({ browser }) => {
+  test.setTimeout(240_000);
+  const { codigo, coordenador, projetista, prancha, em } = await projetoComVizinha(browser);
+  await coordenador.goto(em("avisos"));
+  await expect(coordenador.getByText("Ainda não há avisos")).toBeVisible();
+  await fotografarEmTodas(coordenador, "avisos-vazio");
+
+  const daEstrutura = `${codigo}-EST-EX-PL-F001`;
+  const doLote = ["F001", "F002", "F003"].map(prancha);
+  await enviarEPedir(projetista, em("enviar"), [...doLote, daEstrutura].map((uma) => `${uma}-R00.dwg`));
+  await coordenador.setViewportSize({ width: 1440, height: 900 });
+  await coordenador.goto(em("aprovacoes"));
+  await abrirItem(coordenador, daEstrutura);
+  const pedido = mesa(coordenador, "Planta F001, R00");
+  await botao(pedido, "Devolver").click();
+  await pedido.getByLabel("O que precisa ser corrigido").fill("Falta a cota do eixo B, e o selo ainda é o antigo.");
+  await botao(pedido, "Devolver").click();
+  await expect(abaDaFila(coordenador, /^Pedidos/)).toHaveText("Pedidos (3)");
+  for (const uma of doLote) await caixa(coordenador, uma).check();
+  await botao(mesa(coordenador, "3 pedidos no lote"), "Aprovar 3").click();
+  await botao(dialogo(coordenador, "Aprovar 3 pedidos?"), "Aprovar 3").click();
+  await expect(abaDaFila(coordenador, /^Pedidos/)).toHaveText("Pedidos (0)");
+
+  await projetista.goto(em("avisos"));
+  await expect(projetista.getByText("devolveu o pedido de")).toBeVisible();
+  await fotografarEmTodas(projetista, "avisos");
+  await fotografarEmTodas(projetista, "avisos-grupo-aberto", async () => {
+    await projetista.goto(em("avisos"));
+    await projetista.getByRole("button", { name: /aprovou 3 pedidos/ }).click();
+    await expect(projetista.getByRole("link", { name: prancha("F003") })).toBeVisible();
+  });
+  // Um lido e outro não.
+  await projetista.getByRole("link", { name: /devolveu o pedido de/ }).click();
+  await expect(projetista).toHaveURL(/\?rev=R00$/);
+  await projetista.goto(em("avisos?filtro=todos"));
+  await expect(projetista.getByText("2 avisos", { exact: true })).toBeVisible();
+  await fotografarEmTodas(projetista, "avisos-todos");
+  await botao(projetista, "Marcar todos como lidos").click();
+  await expect(botao(projetista, "Marcar todos como lidos")).toHaveCount(0);
+  await projetista.goto(em("avisos"));
+  await expect(projetista.getByText("Nenhum aviso não lido")).toBeVisible();
+  await fotografarEmTodas(projetista, "avisos-sem-nao-lidos");
+});
+
+test("avisos em páginas, e um grupo já aberto em outra aba", async ({ browser }) => {
+  test.setTimeout(240_000);
+  const { projetista: page, em } = await projetoComComentarios(browser, 21);
+  await fotografarEmTodas(page, "avisos-em-paginas", async () => {
+    await page.goto(em("avisos"));
+    await expect(page.getByText("1 a 20 de 22 avisos")).toBeVisible();
+  });
+  await fotografarEmTodas(page, "avisos-em-paginas-fim", async () => {
+    await page.goto(em("avisos"));
+    await page.getByRole("link", { name: "Próxima página" }).scrollIntoViewIfNeeded();
+    await page.getByRole("main").getByRole("list").last().hover();
+    await page.mouse.wheel(0, 5_000);
+    await expect(page.getByText("1 a 20 de 22 avisos")).toBeInViewport({ ratio: 1 });
+  });
+  await page.goto(em("avisos"));
+  await page.getByRole("button", { name: /21 apontamentos/ }).click();
+  const [aba] = await Promise.all([
+    page.context().waitForEvent("page"),
+    page.getByRole("link", { name: "“Item 21”" }).last().click({ modifiers: ["ControlOrMeta"] }),
+  ]);
+  await aba.close();
+  await expect(page.getByRole("button", { name: /^21 apontamentos/ })).toBeVisible();
+  await fotografarEmTodas(page, "avisos-grupo-lido", () => page.getByRole("button", { name: /^21 apontamentos/ }).scrollIntoViewIfNeeded());
 });
 
 test("espaço usado acima de 80%", async ({ browser }) => {

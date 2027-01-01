@@ -14,13 +14,14 @@ export function ListaComPainel({
   emCartoes,
   semCartaoNaLista,
   topoRolaNoCelular,
+  rodapeRolaNoCelular,
   children,
 }: {
   titulo?: ReactNode;
   acoes?: ReactNode;
   /** Outro cartão, antes da lista. */
   lateral?: ReactNode;
-  /** Dentro do cartão da lista e acima dela, sempre à vista. Só com `rodape`. */
+  /** Dentro do cartão da lista e acima dela, sempre à vista. */
   topo?: ReactNode;
   /** Dentro do cartão da lista, sempre à vista. */
   rodape?: ReactNode;
@@ -33,6 +34,8 @@ export function ListaComPainel({
   semCartaoNaLista?: boolean;
   /** Em telas estreitas, `topo` rola junto com o conteúdo para não esmagar a lista. */
   topoRolaNoCelular?: boolean;
+  /** Em telas estreitas, `rodape` vem depois do último item. Só na lista com o seu cartão. */
+  rodapeRolaNoCelular?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -62,7 +65,7 @@ export function ListaComPainel({
       </div>
       <div className="flex min-h-0 flex-1 items-start gap-4">
         {lateral}
-        {rodape ? (
+        {rodape || topo ? (
           semCartaoNaLista ? (
             <div
               className={cn(
@@ -92,10 +95,16 @@ export function ListaComPainel({
               )}
             >
               {topo}
-              <div className={cn(topoRolaNoCelular ? "md:min-h-0 md:overflow-auto" : "min-h-0 overflow-auto")}>
-                {children}
+              <div className={rodapeRolaNoCelular ? "max-md:min-h-0 max-md:overflow-auto md:contents" : "contents"}>
+                <div
+                  className={cn(
+                    topoRolaNoCelular || rodapeRolaNoCelular ? "md:min-h-0 md:overflow-auto" : "min-h-0 overflow-auto",
+                  )}
+                >
+                  {children}
+                </div>
+                {rodape}
               </div>
-              {rodape}
             </div>
           )
         ) : (

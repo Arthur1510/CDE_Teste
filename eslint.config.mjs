@@ -102,6 +102,7 @@ const CASOS_DE_USO_SEM_ESCOPO = [
   "gerenciar-disciplinas",
   "iniciar-envio",
   "mover-documento",
+  "notificar",
   "organizar-subpastas",
   "pedir-aprovacao",
   "preparar-decisao",

@@ -31,7 +31,7 @@ export interface ProjetoComFluxo {
 
 /** Tudo pelos casos de uso, do envio à publicação. O projeto é montado de novo em cada teste. */
 export function usarFluxo({ consultar, unitOfWork, cenario }: ReturnType<typeof usarBancoDeTeste>) {
-  const { enviar, transferido, confirmar } = usarArmazenamento();
+  const { enviar, transferido, confirmar, contextoDe } = usarArmazenamento();
   let montado: ProjetoComFluxo;
 
   beforeEach(async () => {
@@ -150,6 +150,7 @@ export function usarFluxo({ consultar, unitOfWork, cenario }: ReturnType<typeof 
     mandar,
     transferido,
     confirmar,
+    contextoDe,
     pedir,
     cancelar,
     aprovar,
@@ -175,6 +176,7 @@ export function caindoNoEvento(unitOfWork: IUnitOfWork, cai: (chamada: number) =
             consultarAuditoria: repositorios.eventos.consultarAuditoria.bind(repositorios.eventos),
             pessoasDoProjeto: repositorios.eventos.pessoasDoProjeto.bind(repositorios.eventos),
             nomesDaAuditoria: repositorios.eventos.nomesDaAuditoria.bind(repositorios.eventos),
+            ultimasRevisoesBaixadas: repositorios.eventos.ultimasRevisoesBaixadas.bind(repositorios.eventos),
             async registrar(eventos) {
               chamadas += 1;
               if (cai(chamadas)) throw new Error("caiu: relation cde.evento");

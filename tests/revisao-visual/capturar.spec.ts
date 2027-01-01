@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
-import { abaDaFila, abrirSoComOEsqueleto, botao, cairNaAbaPublicar, dialogo, itemDaFila, mesa } from "../e2e/apoio/aprovacoes";
+import { abaDaFila, abrirSoComOEsqueleto, botao, cairEmTodosOsAvisos, cairNaAbaPublicar, dialogo, itemDaFila, mesa } from "../e2e/apoio/aprovacoes";
+import { contarMaisDe99, sino } from "../e2e/apoio/avisos";
 import { abrirCampo, adicionarCampo } from "../e2e/apoio/nomenclatura";
 import { esperarDesenho } from "../e2e/apoio/pagina-do-documento";
 import { abrirDaLista, entrarComo, PROJETO_SEMEADO } from "../e2e/apoio/projeto";
@@ -355,6 +356,35 @@ const DA_COORDENACAO: readonly TelaCapturada[] = [
   {
     nome: "aprovacoes-carregando",
     caminho: "aprovacoes",
+    preparar: async (page) => {
+      await abrirSoComOEsqueleto(page, new URL(page.url()).pathname);
+      await expect(page.getByRole("status").filter({ hasText: "Carregando…" })).toBeVisible();
+    },
+  },
+  // O sino com contagem na barra; os outros estados estão em em-projeto-proprio.spec.ts, porque ler grava.
+  { nome: "avisos-semeados", caminho: "avisos", comMenuAberto: true },
+  {
+    nome: "avisos-mais-de-99",
+    caminho: "documentos",
+    preparar: async (page) => {
+      await contarMaisDe99(page);
+      await sino(page).click();
+      await expect(sino(page)).toHaveAccessibleName("Avisos, 120 não lidos");
+      await expect(page.getByRole("button", { name: "Marcar todos como lidos" })).toBeVisible();
+    },
+  },
+  {
+    nome: "avisos-erro",
+    caminho: "avisos",
+    preparar: async (page) => {
+      await cairEmTodosOsAvisos(page);
+      await page.getByRole("navigation", { name: "Filtro dos avisos" }).getByRole("link", { name: "Todos" }).click();
+      await expect(botao(page, "Tentar de novo")).toBeVisible();
+    },
+  },
+  {
+    nome: "avisos-carregando",
+    caminho: "avisos",
     preparar: async (page) => {
       await abrirSoComOEsqueleto(page, new URL(page.url()).pathname);
       await expect(page.getByRole("status").filter({ hasText: "Carregando…" })).toBeVisible();

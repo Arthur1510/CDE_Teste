@@ -24,6 +24,28 @@ const abreEmOutroLugar = (clique: MouseEvent, { target }: HTMLAnchorElement) =>
   (target !== "" && target !== "_self");
 
 /**
+ * Se a pessoa sair da tela a partir de agora, mesmo que a outra ainda esteja a caminho e esta continue montada.
+ * `origem`: o link que ela acionou, no qual clicar de novo não é sair.
+ */
+export function observarSaida(origem: HTMLElement) {
+  const endereco = location.href;
+  const controle = new AbortController();
+  const { signal } = controle;
+  const sair = () => controle.abort();
+  window.addEventListener(
+    "click",
+    (clique) => {
+      const link = linkDoClique(clique);
+      if (link && link !== origem && !abreEmOutroLugar(clique, link)) sair();
+    },
+    { signal, capture: true },
+  );
+  // A busca, que vai a Documentos.
+  window.addEventListener("submit", sair, { signal, capture: true });
+  return { saiu: () => signal.aborted || location.href !== endereco, parar: sair };
+}
+
+/**
  * Enquanto houver `aviso`, sair da tela pede confirmação: fechar ou recarregar a aba, seguir um link e voltar no
  * histórico. O navegador escolhe o texto do primeiro caso; nos outros, aparece `aviso`.
  */

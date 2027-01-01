@@ -59,6 +59,9 @@ export const podeConfigurarPadroes = (acesso: AcessoAoProjeto): boolean =>
 /** Ser administrador geral não conta aqui (ADR-011). */
 export const podeVerDocumentos = (acesso: AcessoAoProjeto): boolean => vinculoAtivo(acesso) !== null;
 
+/** Os avisos são do vínculo: o administrador geral que não é membro não tem nenhum. */
+export const podeVerAvisos = (acesso: AcessoAoProjeto): boolean => vinculoAtivo(acesso) !== null;
+
 type DisciplinaDoAcesso = Pick<Disciplina, "id" | "projetoId" | "equipeId">;
 
 const coordena = (acesso: AcessoAoProjeto) => vinculoAtivo(acesso)?.papel === "COORDENADOR";
@@ -160,7 +163,11 @@ export function exigirPublicar(acesso: AcessoAoProjeto): void {
   if (!podePublicar(acesso)) throw negado("Só a coordenação publica uma revisão.");
 }
 
-/** Nas duas abaixo, para os demais, a tela não existe. */
+/** Nas três abaixo, para os demais, a tela não existe. */
+export function exigirVerAvisos(acesso: AcessoAoProjeto): void {
+  if (!podeVerAvisos(acesso)) throw naoEncontrado();
+}
+
 export function exigirVerAprovacoes(acesso: AcessoAoProjeto): void {
   if (!podeVerAprovacoes(acesso)) throw naoEncontrado();
 }

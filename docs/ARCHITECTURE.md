@@ -13,7 +13,7 @@
 | Banco | PostgreSQL do Supabase, acessado com Drizzle (driver `postgres.js`) |
 | Login | Supabase Auth |
 | Arquivos | Cloudflare R2 (API S3), bucket privado |
-| E-mail | Supabase Auth, com SMTP de um Gmail do sistema no início; Resend a partir da F05 (ADR-006) |
+| E-mail | SMTP de um Gmail do sistema: pelo Supabase Auth, as mensagens de login; pelo CDE, a partir da F05, o convite e o resumo diário (ADR-006) |
 | Desenvolvimento e testes | Modo local, sem nuvem e sem Docker (ADR-003) |
 
 ```text
@@ -23,7 +23,7 @@ src/
 │   ├── ports/            # Interfaces
 │   └── use-cases/        # Um arquivo por caso de uso
 ├── infra/
-│   ├── cloud/            # Supabase Auth, R2, Resend
+│   ├── cloud/            # Supabase Auth, R2, e-mail por SMTP
 │   ├── local/            # Login simulado, arquivos em disco, e-mail em arquivo
 │   ├── db/               # Schema, migrações e repositórios Drizzle (usados nos dois modos)
 │   └── container.ts      # Único ponto que escolhe os adapters
@@ -107,12 +107,12 @@ Quem muda o estado de uma revisão trava antes de lê-lo: a linha do `Projeto` e
 | `IProjetoRepository` | Projetos, disciplinas, equipes, membros, convites, padrão de nomes, estrutura de pastas e liberações | Drizzle | O mesmo |
 | `IDocumentoRepository` | `bloquear`, `salvar`, `listar(escopo, filtros)`, `arvorePastas(escopo)`, subpastas, envios e submissões | Drizzle | O mesmo |
 | `IApontamentoRepository` (F04) | `salvar`, `listar(escopo, filtros)`, `contarAbertos`, `seguirParaFase`; `proximoNumeroRfi` (F08) | Drizzle | O mesmo |
-| `IEventoRepository` | `registrar(eventos)`, `consultarAuditoria`, `downloadsDaRevisao` | Drizzle | O mesmo |
-| `INotificacaoRepository` (F05) | `criar`, `listar`, `marcarLida`, `pendentesDeResumo` | Drizzle | O mesmo |
+| `IEventoRepository` | `registrar(eventos)`, `consultarAuditoria`, `ultimasRevisoesBaixadas(documentoId)`, uma por pessoa (F05) | Drizzle | O mesmo |
+| `INotificacaoRepository` (F05) | `gruposRecentes`, `criar`, `temNaoLidos`, `contarNaoLidos(escopo)`, `listar(escopo, filtro)`, `marcarGrupoLido` e `marcarTodosLidos` (os dois só até o último aviso da página carregada); o resumo por e-mail acrescenta os seus na Entrega B | Drizzle | O mesmo |
 | `IPainelRepository` (F07) | `consultar(projetoId, filtros)`: somente leitura (ADR-008) | Drizzle | O mesmo |
 | `IStorageGateway` | `createUploadTicket`, `getObjectMetadata`, `promoteObject`, `createDownloadUrl`, `discardObject` | R2 | Servidor de arquivos local |
 | `IAuthProvider` | `getCurrentUser`, `cadastrar`, `criarConta`, `entrar`, `sair`, `criarSenhaPorCodigo`, `pedirRecuperacao`, `alterarSenha` | Supabase Auth | Contas em arquivo e atalho para os usuários de teste |
-| `IEmailGateway` (F05) | `enviar` | Resend | Grava em `.local/emails/` |
+| `IEmailGateway` (F05) | `enviar` | SMTP do Gmail (`nodemailer`) | Grava em `.local/emails/` |
 
 Não crie outras portas sem ADR. Data atual entra como argumento (`agora`), sem porta própria.
 
@@ -127,7 +127,7 @@ Não crie outras portas sem ADR. Data atual entra como argumento (`agora`), sem 
 | **F02** | `conferirLote`, `iniciarEnvio`, `confirmarEnvio`, `listarDocumentos`, `obterHistorico`, `emitirDownload`, `organizarSubpastas`, `moverDocumento`, `abrirDocumento`, `liberarAcessoPasta`, `removerAcessoPasta` |
 | **F03** | `pedirAprovacao`, `cancelarPedido`, `aprovar`, `devolver`, `publicar`, `listarFila`, `consultarAuditoria` |
 | **F04** | `criarApontamento`, `atualizarApontamento`, `vincularPranchaApontamento`, `alterarVisibilidadeApontamento`, `alterarStatusApontamento`, `comentarApontamento`, `iniciarEnvioImagem`, `confirmarEnvioImagem`, `removerImagemApontamento`, `listarApontamentos`, `abrirApontamento`, `prepararNovoApontamento`, `contarApontamentos`; estende `pedirAprovacao`, `aprovar`, `prepararDecisao` e `listarFila` (F03), `confirmarEnvio` e `abrirDocumento` (F02) |
-| **F05** | `notificar` (consome eventos), `listarNotificacoes`, `enviarResumoDiario` |
+| **F05** | `notificar` (interno, chamado só por `registrarEventos`), `listarAvisos`, `contarAvisos`, `marcarAvisosLidos`, `enviarResumoDiario`, `enviarConvite`; estende `abrirProjeto`, `alterarPerfil` e `consultarPerfil` (F00) |
 | **F06** | `resolverLinkPermanente`, `verificarArquivo` |
 | **F07** | `consultarPainel` |
 | **F08** | `abrirRfi`, `encaminharRfi`, `responderRfi`, `devolverRfi`, `encerrarRfi` |
@@ -159,13 +159,13 @@ Conferido na documentação oficial em 2026-12-26. Os limites usados pelo sistem
 | :--- | :--- | :--- |
 | Corpo de requisição e resposta de 4,5 MB | [Vercel Functions](https://vercel.com/docs/functions/limitations) | Envio e download diretos entre browser e R2 |
 | Uso só pessoal ou não comercial no plano Hobby | [Termos da Vercel](https://vercel.com/legal/terms), seção 4 | **Pendência 1** (seção 9) |
-| Cron no máximo diário, em qualquer minuto da hora marcada | [Vercel Cron](https://vercel.com/docs/cron-jobs/usage-and-pricing) | Uma única rotina diária e idempotente: resumo, envios vencidos e uso do espaço |
+| Cron no máximo diário, em qualquer minuto da hora marcada | [Vercel Cron](https://vercel.com/docs/cron-jobs/usage-and-pricing) | Uma única rotina diária e idempotente, só com o resumo por e-mail. O uso do espaço aparece na tela, e a reserva de envio vencida deixa de contar sozinha |
 | 10 GB grátis; envio simples de até 5 GiB; download sem custo de tráfego | [R2 preços](https://developers.cloudflare.com/r2/pricing/) e [limites](https://developers.cloudflare.com/r2/platform/limits/) | Tetos iniciais: 500 MB por arquivo e 10 GB no total, com alerta em 80%. O R2 **cobra** o excedente, então o sistema recusa envios ao atingir o teto |
 | Browser só acessa URL assinada com CORS configurado | [R2 CORS](https://developers.cloudflare.com/r2/buckets/cors/) | Política por origem, versionada no repositório |
 | 500 MB de banco, 2 projetos ativos, pausa após 1 semana sem uso, sem backup | [Supabase](https://supabase.com/pricing) | Desenvolvimento em modo local; **Pendência 3** |
 | Pooler em modo transação não aceita *prepared statements* | [Supabase Postgres](https://supabase.com/docs/guides/database/connecting-to-postgres) | `DATABASE_URL` no pooler com `prepare: false`; `DIRECT_URL` só para migrações |
 | E-mail embutido: 2 por hora e só para membros da conta Supabase | [Supabase SMTP](https://supabase.com/docs/guides/auth/auth-smtp) | ADR-006 |
-| 100 e-mails por dia e 3.000 por mês | [Resend](https://resend.com/pricing) | No máximo um resumo por pessoa por dia; o excedente fica para o dia seguinte |
+| Cerca de 500 mensagens por dia, somadas às de login | [Gmail](https://support.google.com/mail/answer/22839) | No máximo um resumo por pessoa por dia e 200 por execução, valor configurável; quem ficou de fora vem primeiro no dia seguinte |
 
 ---
 
@@ -199,20 +199,21 @@ Conferido na documentação oficial em 2026-12-26. Os limites usados pelo sistem
 
 ### ADR-005: Um evento alimenta auditoria e notificações
 - **Contexto:** a F05 depende da F03 e da F04, e não deve reabrir os casos de uso delas.
-- **Decisão:** todo caso de uso que altera dados chama `registrarEventos` na mesma transação. A F00 grava a auditoria; a F05 acrescenta ali a criação das notificações. E-mails saem depois, na rotina diária.
-- **Trade-off aceito:** sem fila de mensagens; o resumo por e-mail sai uma vez ao dia. A visibilidade é conferida de novo ao exibir e ao enviar.
+- **Decisão:** todo caso de uso que altera dados chama `registrarEventos` na mesma transação. A F00 grava a auditoria; a F05 acrescenta ali a criação dos avisos, por uma tabela pura e exaustiva de evento para destinatários (`aviso.ts`). O resumo por e-mail sai depois, na rotina diária.
+- **Trade-off aceito:** sem fila de mensagens; o resumo por e-mail sai uma vez ao dia, e um defeito ao criar avisos desfaz a ação de origem. A visibilidade é conferida de novo ao exibir e ao enviar.
 
 ### ADR-006: Cadastro aberto e convite por link
 - **Revisão de 2026-12-27:** a versão anterior não tinha cadastro aberto e enviava o convite pelo e-mail do Supabase.
+- **Revisão de 2027-01-01:** a F05 usa o SMTP do Gmail, e não o Resend, para o convite e o resumo.
 - **Contexto:** o custo deve ser zero, mas o e-mail embutido do Supabase só alcança membros da conta e só envia mensagens de autenticação. Ele não serve para o resumo da F05.
 - **Decisão:** qualquer pessoa cria conta. Há dois caminhos para entrar em um projeto:
   1. **E-mail confirmado:** os convites pendentes para aquele e-mail são aceitos sozinhos, ao confirmar, ao entrar ou no momento do convite, se a conta já existir.
-  2. **Link do convite:** o coordenador copia e envia o link. Quem o abre cria a conta ali mesmo ou entra com a que tem, desde que o e-mail seja o do convite. Vale só para aquele convite.
+  2. **Link do convite:** vai por e-mail a partir da F05 e também fica na tela, para o coordenador copiar e enviar. Quem o abre cria a conta ali mesmo ou entra com a que tem, desde que o e-mail seja o do convite. Vale só para aquele convite.
 - **Por que dois:** sem confirmar o e-mail, qualquer um se cadastraria com o endereço de outra pessoa e entraria nos projetos dela. Conta criada por link **não** conta como e-mail confirmado; do contrário, um coordenador poderia criar a conta de um terceiro e entrar com ela em outro projeto.
 - **Senha:** no cadastro aberto, só é criada depois de abrir o link do e-mail. Assim, quem usa o endereço de outra pessoa nunca fica com a senha da conta que ela confirmar.
-- **E-mail:** até a F04, o Supabase envia só confirmação e recuperação, pelo SMTP de um Gmail criado para o sistema, e o convite não vai por e-mail. O SMTP próprio é necessário já na F00: o embutido não alcança pessoas de fora da conta e, em projeto novo gratuito, não deixa editar os modelos. Na F05 entra o Resend, para o convite e o resumo (`IEmailGateway`) e como SMTP do Supabase Auth.
+- **E-mail:** até a F04, o Supabase envia só confirmação e recuperação, pelo SMTP de um Gmail criado para o sistema, e o convite não vai por e-mail. O SMTP próprio é necessário já na F00: o embutido não alcança pessoas de fora da conta e, em projeto novo gratuito, não deixa editar os modelos. Na F05, o mesmo Gmail passa a enviar também o convite e o resumo diário, agora pelo CDE (`IEmailGateway`). Resend e domínio próprio ficam para depois: trocar de provedor altera um adapter e a configuração do Supabase.
 - **Descartado:** `inviteUserByEmail` do Supabase, que cria a conta antes de a pessoa se cadastrar e conflita com o cadastro aberto; Outlook como remetente, porque a Microsoft está encerrando o SMTP com senha.
-- **Trade-off aceito:** até o Resend entrar, as mensagens saem de um endereço `@gmail.com`, com limite diário do Gmail. A troca é só configuração no Supabase.
+- **Trade-off aceito:** sem domínio próprio, as mensagens saem de um endereço `@gmail.com`, com mais risco de cair em spam, e o limite diário do Gmail é dividido entre login, convites e resumos.
 
 ### ADR-007: Pastas de estado são calculadas, não gravadas
 - **Revisão de 2026-12-27:** a versão anterior descartava pastas por estado e permissão por pasta. As pastas por estado são familiares a quem usa outros CDEs, e a coordenação precisa liberar acessos pontuais.
@@ -311,7 +312,7 @@ Partir de `eslint.boundaries.snippet.mjs` e acrescentar na F00:
 | # | Pendência | Resolver até |
 | :--- | :--- | :--- |
 | 1 | O piloto com cliente e obra se enquadra em "não comercial"? Se não, a Vercel exige o plano Pro (US$ 20/mês) ou outra hospedagem | Antes do piloto |
-| 2 | Domínio próprio, para enviar e-mails a pessoas de fora da conta | Antes da F05 |
+| 2 | Domínio próprio e provedor de e-mail dedicado, para sair do limite e do endereço do Gmail | Quando o Gmail não bastar |
 | 3 | Rotina de cópia do banco e dos arquivos, com teste de restauração | Antes do piloto |
 | 4 | Nome do arquivo no download (F06): a documentação do R2 não menciona `response-content-disposition`. A F02 não depende disso, porque grava o nome na cópia definitiva; a F06, que põe o estado no nome, sim. Testar; se falhar, o browser baixa o conteúdo e define o nome | Estágio 6 da F02 |
 | 5 | Para o projetista, uma `R00` publicada com `R01` compartilhada aparece como "Substituída", embora siga vigente para a obra. Confirmar o texto do selo | Spec da F06 |

@@ -99,7 +99,7 @@ Os fundos dos badges são claros demais para barras e linhas. Os gráficos usam 
 
 ```text
 ┌──────────────────────────────────────────────────────────────┐
-│ ☰ CDE Projeto ▾  Buscar código ou título     Alertas   Conta │ 56 px
+│ ☰ CDE Projeto ▾  Buscar código ou título      Avisos   Conta │ 56 px
 ├────┬─────────────────────────────────────────────────────────┤
 │Menu│ Título da página                          Ação principal│
 │64px│ ╭──────────╮ ╭──────────────────────────╮ ╭────────────╮│
@@ -132,14 +132,15 @@ Os fundos dos badges são claros demais para barras e linhas. Os gráficos usam 
 - **Botão de enviar formulário:** tem a largura do texto e fica à esquerda. Nas telas de conta e abaixo de 768 px, ocupa a largura toda. Em Nomenclatura e Pastas, que são longas, continua visível durante a rolagem, a partir de 768 px. O que só testa ou confere é secundário.
 - **Abas:** quando não cabem, rolam, e a atual sempre aparece.
 - **Pastas:** "Todos os documentos" no topo; depois, uma pasta por estado que a pessoa vê, com o ícone e a cor do estado. Dentro, ícone cheio nos níveis gerais e contornado nas subpastas. Para o projetista, a pasta de WIP se chama "WIP da minha equipe", salvo se ele tiver recebido acesso ao de outra. Quem só vê um estado não vê esse nível.
+- **Avisos:** sino à esquerda da conta, só dentro de um projeto. É um link para a página Avisos, com o contador de não lidos daquele projeto, no mesmo desenho dos contadores do menu, e o nome "Avisos, 3 não lidos". Cabe na barra a partir de 360 px. Atualiza a cada navegação.
 - **Conta:** iniciais, nome e papel no projeto, sempre com seta. No celular, só as iniciais e a seta. O menu traz Meus projetos, Meu perfil e senha, Avisos por e-mail e Sair.
-- **URL como estado:** `?estado=&disciplina=&fase=&pasta=&q=&pedido=&doc=` em Documentos, `?rev=&aba=&apontamento=` na página do documento, `?aba=&disciplina=&item=&pagina=` em Aprovações e `?visao=&status=&disciplina=&prioridade=&responsavel=&visibilidade=&vinculo=&q=&apontamento=&pagina=` em Apontamentos. Recarregar ou compartilhar o endereço reproduz a tela.
+- **URL como estado:** `?estado=&disciplina=&fase=&pasta=&q=&pedido=&doc=` em Documentos, `?rev=&aba=&apontamento=` na página do documento, `?aba=&disciplina=&item=&pagina=` em Aprovações, `?filtro=&pagina=` em Avisos e `?visao=&status=&disciplina=&prioridade=&responsavel=&visibilidade=&vinculo=&q=&apontamento=&pagina=` em Apontamentos. Recarregar ou compartilhar o endereço reproduz a tela.
 
 | Tela | Rota | Layout | Feature |
 | :--- | :--- | :--- | :--- |
 | Entrar, criar conta, criar a senha pelo link do e-mail, recuperar senha e aceitar convite | `/entrar`, `/cadastro`, `/confirmar`, `/recuperar`, `/convite/[token]` | Cartão central de até 420 px, com "CDE" acima, sem shell | F00 |
 | Meus projetos | `/projetos` | Um cartão por projeto: desenho decorativo, nome, código, seu papel e, a partir da F03, o que espera por você. O administrador geral vê todos em tabela, com "Novo projeto" | F00 |
-| Meu perfil | `/perfil` | Cartões "Seus dados" e "Senha" | F00 |
+| Meu perfil | `/perfil` | Cartões "Seus dados", "Senha" e, a partir da F05, "Avisos por e-mail" | F00, F05 |
 | **Painel** | `/p/[projetoId]/painel` | Indicadores + gráficos em cartões; tela inicial da coordenação | F07 |
 | **Documentos** | `/p/[projetoId]/documentos` | Pastas + tabela + inspetor | F02 |
 | **Página do documento** | `/p/[projetoId]/documentos/[documentoId]` | Prancha + painel com abas | F02 |
@@ -147,6 +148,7 @@ Os fundos dos badges são claros demais para barras e linhas. Os gráficos usam 
 | **Enviar** | `/p/[projetoId]/enviar` | Página inteira: área de soltar + tabela de conferência | F02 |
 | **Aprovações** | `/p/[projetoId]/aprovacoes` | Lista (45%) + mesa de decisão (55%) | F03 |
 | Apontamentos | `/p/[projetoId]/apontamentos` | Cards, tabela ou Kanban + inspetor | F04 |
+| Avisos | `/p/[projetoId]/avisos` | Lista em cartão, separada por dia | F05 |
 | RFIs (obra) | `/p/[projetoId]/rfis` | A mesma tela, só com RFIs | F08 |
 | Auditoria | `/p/[projetoId]/auditoria` | Tabela com filtros | F03 |
 | Configurações | `/p/[projetoId]/configuracoes/*` | Abas: Projeto, Disciplinas, Equipes, Membros, Permissões, Nomenclatura, Pastas | F00, F01 |
@@ -179,6 +181,8 @@ Na mesa, as ações ficam no rodapé, sempre à vista, e os formulários tomam o
 
 O detalhe sempre tem a linha "Quem vê" e, para a equipe da disciplina e a coordenação (fora de `WIP` e enquanto não encerrado), o seletor de equipes visíveis (`SeletorDeEquipesVisiveis`, permitindo alternar entre Interno, Equipes escolhidas e Todas as equipes). O formulário suporta modo avulso (disciplina obrigatória) ou ligado a prancha (documento e revisão, com visibilidade travada em Interno quando em `WIP`), seguindo esta ordem: disciplina / documento e revisão, quem vê, imagens, título, descrição, pavimento e local, responsável, prazo e prioridade, documento relacionado. O botão secundário é "Criar e adicionar outro". Itens resolvidos ou encerrados têm o botão "Reabrir".
 
+**Avisos.** Filtro "Não lidos" e "Todos", do mais novo ao mais antigo, com um título por dia e 20 avisos por página. Cada um diz o que houve, quem fez e há quanto tempo, e leva ao item. O não lido tem texto em negrito e um ponto em `--primary`, para não depender só da cor. Com mais de um item, o aviso se expande e mostra um link por item; os de mesmo horário seguem a ordem do código. Abaixo de 768 px, o rodapé rola com a lista, para ela não parecer acabar antes do fim; sem avisos, não há rodapé. "Marcar todos como lidos" é ação secundária. "Ainda não há avisos" e "nenhum não lido" são textos diferentes. O texto diz "aviso", nunca "notificação" nem "alerta".
+
 **RFIs.** Usam os mesmos cards, com o número na imagem e "Serviço parado" em destaque. O detalhe mostra a conversa: pergunta, resposta com barra lateral em `--primary` e novas dúvidas, e uma frase com o próximo passo. O campo de resposta avisa que a obra verá o texto e o nome. O formulário da obra é curto: fotos, pergunta, detalhes, pavimento e local, prazo da resposta e "O serviço está parado?".
 
 **Painel.** Filtros de período e disciplina no topo; quatro indicadores; apontamentos por semana e em aberto por disciplina; documentos por estado, pedidos devolvidos e os pedidos mais antigos. Cada cartão diz se mostra "Hoje" ou o período. Referência: `docs/prototipos/painel-coordenacao.html`. Até a F07 existir, a coordenação entra em Documentos.
@@ -186,7 +190,7 @@ O detalhe sempre tem a linha "Quem vê" e, para a equipe da disciplina e a coord
 **Configurações.** Disciplinas, Equipes e Membros usam lista + painel lateral. Disciplinas permite cadastrar várias de uma vez, com sugestões, e avisa quais estão sem equipe. O convite resume em frases o que a pessoa poderá fazer. Depois de criado, o link aparece uma única vez, com o botão de copiar; para vê-lo de novo, gera-se outro. Permissões é só consulta, porque os papéis são fixos. O administrador geral que não é membro só vê, no projeto, as abas Projeto, Equipes e Membros. Nomenclatura mostra o nome em campos clicáveis, que se arrastam para mudar a ordem; abaixo, só os ajustes do campo aberto; ao lado, um exemplo e o teste de nome. Um só botão, com menu, acrescenta campos. Pastas tem a ordem dos níveis, a grade disciplina × fase, as fases que a obra recebe e a prévia da árvore.
 
 ### Telas estreitas
-Obra e cliente consultam pelo celular. **Entrar, criar conta e aceitar convite, Meus projetos, Documentos, Página do documento, RFIs, Verificar arquivo e Link permanente** funcionam a partir de 360 px: tabela vira lista, pastas, filtros e inspetor abrem em `Sheet`. Na página do documento, a prancha tem a altura da folha, até 60% da tela; depois dela vêm as fases, com título, e o painel. Ela some enquanto se preenche um formulário. No RFI, "Tirar foto" abre a câmera. As demais são projetadas para 1280 px ou mais.
+Obra e cliente consultam pelo celular. **Entrar, criar conta e aceitar convite, Meus projetos, Documentos, Página do documento, Avisos, RFIs, Verificar arquivo e Link permanente** funcionam a partir de 360 px: tabela vira lista, pastas, filtros e inspetor abrem em `Sheet`. Na página do documento, a prancha tem a altura da folha, até 60% da tela; depois dela vêm as fases, com título, e o painel. Ela some enquanto se preenche um formulário. No RFI, "Tirar foto" abre a câmera. As demais são projetadas para 1280 px ou mais.
 
 ---
 
@@ -204,6 +208,8 @@ Obra e cliente consultam pelo celular. **Entrar, criar conta e aceitar convite, 
 | `ListaComPainel` | Título e ação, a lista no seu cartão e o painel ao lado |
 | `Abas` | Abas de uma tela, com a atual sempre à vista |
 | `UserMenu` | Menu da conta na barra superior |
+| `SinoDeAvisos` | Link da barra superior com o contador de não lidos |
+| `ListaDeAvisos` | Avisos por dia, com grupos que se expandem e a marca de não lido |
 | `InspectorPanel` | Cartão ao lado da lista; vira `Sheet` em telas estreitas |
 | `Confirmacao` | Confirma, no próprio painel, o que não tem volta |
 | `ConfirmacaoEmDialogo` | A mesma confirmação em `AlertDialog`, só para publicar e decidir em lote |

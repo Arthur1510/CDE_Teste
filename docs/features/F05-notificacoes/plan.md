@@ -6,23 +6,23 @@
 ## Entrega A — Avisos no sistema
 
 ### Estágio 1 — Domínio
-- [ ] **1a.** Ajustar PRD, arquitetura, ADR-006 e design system (lista na seção 3 da spec).
-- [ ] **1b.** `aviso.ts`: tipos, destinatários por evento, prioridade e revisão substituída. Exaustivo sobre `EventoAuditavel`.
-- [ ] **1c.** `aviso.ts`: chave e janela do grupo; textos no singular e no plural.
-- [ ] **Checkpoint:** C01 a C09.
+- [x] **1a.** Ajustar PRD, arquitetura, ADR-006 e design system (lista na seção 3 da spec).
+- [x] **1b.** `aviso.ts`: tipos, destinatários por evento, prioridade e revisão substituída. Exaustivo sobre `EventoAuditavel`.
+- [x] **1c.** `aviso.ts`: chave e janela do grupo; textos no singular e no plural.
+- [x] **Checkpoint:** C01 a C09.
 
 ### Estágio 2 — Banco e casos de uso
-- [ ] **2a.** Migração das duas tabelas e da preferência, testada sobre um banco com dados da F00 à F04.
-- [ ] **2b.** `INotificacaoRepository` e consulta da última revisão baixada.
-- [ ] **2c.** `notificar` dentro de `registrarEventos`; conferir `db:semear` e `db:semear:demo`.
-- [ ] **2d.** Listar, contar e marcar como lido, com o escopo na consulta.
-- [ ] **2e.** Varredura por papel com avisos de todos os tipos. Revisor de acesso isolado sobre o diff.
-- [ ] **Checkpoint:** C10 a C27.
+- [x] **2a.** Migração das duas tabelas e da preferência, testada sobre um banco com dados da F00 à F04.
+- [x] **2b.** `INotificacaoRepository` e consulta da última revisão baixada.
+- [x] **2c.** `notificar` dentro de `registrarEventos`; conferir `db:semear` e `db:semear:demo`.
+- [x] **2d.** Listar, contar e marcar como lido, com o escopo na consulta.
+- [x] **2e.** Varredura por papel com avisos de todos os tipos. Revisor de acesso isolado sobre o diff.
+- [x] **Checkpoint:** C10 a C27.
 
 ### Estágio 3 — Telas
-- [ ] **3a.** Sino na barra superior e contador em `abrirProjeto`.
-- [ ] **3b.** Página Avisos: filtro, grupos, destinos, leitura e os quatro estados.
-- [ ] **3c.** E2E, `/revisar-frontend` (1280 e 360 px) e avaliador isolado sobre a Entrega A.
+- [x] **3a.** Sino na barra superior e contador em `abrirProjeto`.
+- [x] **3b.** Página Avisos: filtro, grupos, destinos, leitura e os quatro estados.
+- [x] **3c.** E2E, `/revisar-frontend` (1280 e 360 px) e avaliador isolado sobre a Entrega A.
 - [ ] **Checkpoint:** C28 a C33 e C48.
 
 ### Publicação da Entrega A

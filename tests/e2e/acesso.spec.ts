@@ -66,8 +66,8 @@ async function conferirNaoEncontrado(page: Page, projetoId: string, telas: reado
 
 for (const [papel, menu] of [
   // Com o número de pedidos à espera.
-  ["Coordenador", ["Documentos", /^Aprovações\d+$/, "Auditoria", "Configurações"]],
-  ["Projetista · Estrutura", ["Documentos"]],
+  ["Coordenador", ["Documentos", /^Aprovações\d+$/, /^Apontamentos\d*$/, "Auditoria", "Configurações"]],
+  ["Projetista · Estrutura", ["Documentos", /^Apontamentos\d*$/]],
   ["Obra", ["Documentos"]],
   ["Leitor", ["Documentos"]],
 ] as const) {
@@ -133,7 +133,7 @@ test("mudar o papel ou remover vale já na requisição seguinte da pessoa (C29)
   const bruno = await outraPessoa(browser);
   await criarContaPeloLink(bruno, link!, "Bruno");
   await abrirDaLista(bruno, nome);
-  await expect(itensDoMenu(bruno)).toHaveText(["Documentos", "Aprovações", "Auditoria", "Configurações"]);
+  await expect(itensDoMenu(bruno)).toHaveText(["Documentos", "Aprovações", "Apontamentos", "Auditoria", "Configurações"]);
 
   await coordenador.reload();
   await coordenador.getByRole("button", { name: "Bruno" }).click();

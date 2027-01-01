@@ -1,10 +1,11 @@
 "use client";
 
 import { cn } from "cn";
-import { FileText, Maximize2, Minimize2, Minus, Plus, TriangleAlert } from "lucide-react";
-import { useEffect, useEffectEvent, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { flushSync } from "react-dom";
+import { FileText, MapPin, Maximize2, Minimize2, Minus, Plus, TriangleAlert } from "lucide-react";
+import { useEffect, useEffectEvent, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
+import { createPortal, flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
+import type { StatusDoApontamento } from "@/core/domain/apontamento";
 import { avisoDaFalha, type AvisoDaPrancha } from "../lib/falha-da-prancha";
 import type { FalhaDoLeitor, Leitor, Zoom } from "../lib/leitor-de-pdf";
 import { SUPERFICIE } from "./Cartao";
@@ -12,6 +13,24 @@ import { SUPERFICIE } from "./Cartao";
 export type EnderecoDaPrancha =
   | { readonly url: string }
   | { readonly recusa: AvisoDaPrancha };
+
+export interface MarcaNaPrancha {
+  readonly id: string;
+  readonly numero: number;
+  readonly titulo: string;
+  readonly pagina: number;
+  readonly x: number;
+  readonly y: number;
+  readonly status?: StatusDoApontamento;
+}
+
+export interface PontoNaPrancha {
+  readonly pagina: number;
+  readonly x: number;
+  readonly y: number;
+}
+
+const limitar = (valor: number) => Math.round(Math.min(1, Math.max(0, valor)) * 10_000) / 10_000;
 
 type Situacao =
   | { readonly etapa: "ABRINDO"; readonly fracao: number | null; readonly demorando: boolean }
@@ -90,12 +109,28 @@ export function PranchaViewer({
   pedirEndereco,
   baixar,
   cabecalhoTelaCheia,
+  marcas = [],
+  marcaAtivaId = null,
+  aoSelecionarMarca,
+  modoMarcarPonto = false,
+  marcaProvisoria = null,
+  aoMarcarPonto,
+  aoCancelarMarcacao,
   className,
 }: {
   pedirEndereco: () => Promise<EnderecoDaPrancha>;
   baixar: ReactNode;
   /** Exibido no topo quando o visualizador está em tela cheia (ex.: código, revisão e aviso de ressalva). */
   cabecalhoTelaCheia?: ReactNode;
+  /** Marcas de apontamentos visíveis cujo arquivo corresponde ao PDF aberto. */
+  marcas?: readonly MarcaNaPrancha[];
+  marcaAtivaId?: string | null;
+  aoSelecionarMarca?: (id: string) => void;
+  /** Quando verdadeiro, clicar sobre qualquer folha captura `(pagina, x, y)` em `[0, 1]`. */
+  modoMarcarPonto?: boolean;
+  marcaProvisoria?: PontoNaPrancha | null;
+  aoMarcarPonto?: (ponto: PontoNaPrancha) => void;
+  aoCancelarMarcacao?: () => void;
   className?: string;
 }) {
   const moldura = useRef<HTMLElement>(null);
@@ -145,6 +180,18 @@ export function PranchaViewer({
   }, [situacao]);
 
   useEffect(() => {
+    if (!modoMarcarPonto || !aoCancelarMarcacao) return;
+    const aoTeclar = (evento: KeyboardEvent) => {
+      if (evento.key !== "Escape") return;
+      evento.preventDefault();
+      evento.stopPropagation();
+      aoCancelarMarcacao();
+    };
+    window.addEventListener("keydown", aoTeclar, true);
+    return () => window.removeEventListener("keydown", aoTeclar, true);
+  }, [modoMarcarPonto, aoCancelarMarcacao]);
+
+  useEffect(() => {
     if (!telaCheia) return;
     const aoTeclar = (evento: KeyboardEvent) => {
       if (evento.key !== "Escape") return;
@@ -165,6 +212,25 @@ export function PranchaViewer({
   };
   const comAviso = situacao.etapa === "FALHOU" || (situacao.etapa === "ABRINDO" && situacao.demorando);
   const leitor = situacao.etapa === "PRONTA" ? situacao.leitor : null;
+
+  const marcaAtiva = marcaAtivaId ? (marcas.find((item) => item.id === marcaAtivaId) ?? null) : null;
+  useEffect(() => {
+    if (!leitor || !marcaAtiva) return;
+    leitor.rolarParaMarca(marcaAtiva.pagina, marcaAtiva.x, marcaAtiva.y);
+  }, [leitor, marcaAtiva]);
+
+  const clicarNaFolha = (pagina: number, evento: MouseEvent<HTMLDivElement>) => {
+    if (!modoMarcarPonto || !aoMarcarPonto) return;
+    const rect = evento.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    evento.preventDefault();
+    evento.stopPropagation();
+    aoMarcarPonto({
+      pagina,
+      x: limitar((evento.clientX - rect.left) / rect.width),
+      y: limitar((evento.clientY - rect.top) / rect.height),
+    });
+  };
   return (
     <section
       ref={moldura}
@@ -196,6 +262,85 @@ export function PranchaViewer({
         >
           <div className="pdfViewer flex min-h-full flex-col justify-center" />
         </div>
+        {leitor && modoMarcarPonto && (
+          <div
+            role="status"
+            className="absolute top-3 left-1/2 z-20 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-wrap items-center gap-2 rounded-lg border border-primary/40 bg-selected/95 px-3 py-1.5 text-xs text-foreground shadow-barra backdrop-blur-sm"
+          >
+            <MapPin aria-hidden className="size-4 shrink-0 text-primary" />
+            <span className="font-semibold">
+              {marcaProvisoria
+                ? `Ponto marcado na pág. ${marcaProvisoria.pagina}. Clique em outro lugar para ajustar.`
+                : "Clique na prancha para marcar o ponto"}
+            </span>
+            {aoCancelarMarcacao && (
+              <Button type="button" variant="outline" size="xs" onClick={aoCancelarMarcacao} className="bg-card">
+                Cancelar
+              </Button>
+            )}
+          </div>
+        )}
+        {leitor &&
+          Array.from(leitor.camadasDeMarcas.entries()).map(([pagina, camada]) => {
+            const marcasDaPagina = marcas.filter((item) => item.pagina === pagina);
+            const provisoriaNaPagina = marcaProvisoria?.pagina === pagina ? marcaProvisoria : null;
+            if (!modoMarcarPonto && marcasDaPagina.length === 0 && !provisoriaNaPagina) return null;
+            return createPortal(
+              <div
+                data-pagina-marcas={pagina}
+                onClick={modoMarcarPonto ? (evento) => clicarNaFolha(pagina, evento) : undefined}
+                className={cn(
+                  "absolute inset-0 select-none",
+                  modoMarcarPonto ? "pointer-events-auto cursor-crosshair" : "pointer-events-none",
+                )}
+              >
+                {marcasDaPagina.map((marca) => {
+                  const ativa = marca.id === marcaAtivaId;
+                  const encerrado = marca.status === "ENCERRADO";
+                  return (
+                    <button
+                      key={marca.id}
+                      type="button"
+                      tabIndex={-1}
+                      data-marca-id={marca.id}
+                      aria-label={`Apontamento ${marca.numero}: ${marca.titulo}`}
+                      aria-pressed={ativa}
+                      title={`${marca.numero}. ${marca.titulo}`}
+                      onClick={(evento) => {
+                        if (modoMarcarPonto) return;
+                        evento.stopPropagation();
+                        aoSelecionarMarca?.(marca.id);
+                      }}
+                      style={{ left: `${marca.x * 100}%`, top: `${marca.y * 100}%` }}
+                      className={cn(
+                        "absolute flex size-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-card text-xs font-bold tabular-nums shadow-barra outline-none transition-transform focus-visible:ring-3 focus-visible:ring-ring",
+                        modoMarcarPonto ? "pointer-events-none opacity-65" : "pointer-events-auto cursor-pointer hover:scale-110",
+                        ativa
+                          ? "z-20 scale-125 bg-highlight text-highlight-foreground ring-4 ring-primary/40"
+                          : encerrado
+                            ? "z-10 bg-status-arquivado-fg text-card opacity-85"
+                            : "z-10 bg-primary text-primary-foreground",
+                      )}
+                    >
+                      {marca.numero}
+                    </button>
+                  );
+                })}
+                {provisoriaNaPagina && (
+                  <span
+                    aria-label={`Ponto provisório na página ${pagina}`}
+                    data-marca-provisoria
+                    style={{ left: `${provisoriaNaPagina.x * 100}%`, top: `${provisoriaNaPagina.y * 100}%` }}
+                    className="pointer-events-none absolute z-30 flex size-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-card bg-highlight text-highlight-foreground shadow-barra ring-4 ring-primary/50"
+                  >
+                    <MapPin aria-hidden className="size-4" />
+                  </span>
+                )}
+              </div>,
+              camada,
+              `marcas-p-${pagina}`,
+            );
+          })}
         {leitor && (
           <div
             role="group"

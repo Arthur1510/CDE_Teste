@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { EstadoDaRevisao } from "@/core/domain/documento";
 import { descreverFase, FASES, type Fase } from "@/core/domain/fase";
-import type { DocumentoDaPessoa, FaseDaPrancha, RevisaoAberta } from "@/core/use-cases/abrir-documento";
+import type { ApontamentoNoDocumento, DocumentoDaPessoa, FaseDaPrancha, RevisaoAberta } from "@/core/use-cases/abrir-documento";
 import type { AcessoAoArquivo, HistoricoDoDocumento } from "@/core/use-cases/obter-historico";
 import { montarFases } from "./fases/tela";
 import { montarPagina } from "./tela";
@@ -63,6 +63,7 @@ const documento = (mudancas: Partial<DocumentoDaPessoa> = {}): DocumentoDaPessoa
   revisoes: [revisao(2, "WIP"), PUBLICADA, ANTIGA],
   numeroExibido: 1,
   fases: FASES.map((fase) => naFase(fase)),
+  apontamentos: null,
   allowedActions: { enviarRevisao: NEGADA, mover: NEGADA },
   ...mudancas,
 });
@@ -376,4 +377,103 @@ it("nenhum texto de pessoas inverte a direção do que está em volta", () => {
   const retomada = { ...comum, tipo: "REVISAO_RETOMADA", arquivada: null, motivo: "a\u202Eb" } as const;
   const telas = [montar("", aberto, { eventos: [mudanca, envio, retomada] }), montarFases("p", documento(aberto))];
   expect(JSON.stringify(telas)).not.toMatch(/[\u202A-\u202E\u2066-\u2069]/);
+});
+
+describe("aba de apontamentos na página do documento (F04)", () => {
+  const SEM_ACOES_APONT: ApontamentoNoDocumento["allowedActions"] = {
+    editar: NEGADA,
+    vincularPrancha: NEGADA,
+    editarPosicao: NEGADA,
+    anexarImagem: NEGADA,
+    removerImagem: NEGADA,
+    gerirVisibilidade: NEGADA,
+    iniciar: NEGADA,
+    resolver: NEGADA,
+    encerrar: NEGADA,
+    reabrir: NEGADA,
+    comentar: NEGADA,
+  };
+
+  const apontamentoNoDoc = (
+    id: string,
+    mudancas: Partial<ApontamentoNoDocumento> = {},
+  ): ApontamentoNoDocumento => ({
+    id,
+    disciplinaId: "arq",
+    documentoId: "d1",
+    revisaoId: "r1",
+    revisaoOrigemRxx: "R01",
+    documentoOrigemCodigo: "RIA-ARQ-EX-PL-F001",
+    relacao: "ORIGEM",
+    visibilidade: "TODAS_EQUIPES",
+    equipesVisiveis: [],
+    titulo: "Conferir shaft",
+    pavimento: "Térreo",
+    local: null,
+    prioridade: "MEDIA",
+    status: "ABERTO",
+    prazo: "2027-02-20",
+    estaEmAberto: true,
+    estaVencido: false,
+    responsavel: { id: "u1", nome: "Ana" },
+    autor: { id: "u1", nome: "Ana" },
+    posicao: { tipo: "PRANCHA", arquivoId: "a1", pagina: 1, x: 0.4, y: 0.6 },
+    totalComentarios: 1,
+    totalImagens: 2,
+    allowedActions: SEM_ACOES_APONT,
+    ...mudancas,
+  });
+
+  it("omite o campo apontamentos quando o servidor retorna nulo (OBRA e LEITOR, C49)", () => {
+    const tela = montar("", { apontamentos: null })!;
+    expect(tela).not.toHaveProperty("apontamentos");
+    expect(tela.podeCriarApontamento).toBe(false);
+  });
+
+  it("numera pinos, gera link da revisão de origem e respeita podeCriarApontamento", () => {
+    const apAtual = apontamentoNoDoc("ap1");
+    const apOutraRev = apontamentoNoDoc("ap2", {
+      revisaoId: "r0",
+      revisaoOrigemRxx: "R00",
+      posicao: { tipo: "PRANCHA", arquivoId: "a0", pagina: 1, x: 0.2, y: 0.3 },
+    });
+    const apPropagado = apontamentoNoDoc("ap3", {
+      relacao: "FASE_SEGUINTE",
+      documentoId: "d-ap",
+      revisaoOrigemRxx: "R02",
+      documentoOrigemCodigo: "RIA-ARQ-AP-PL-F001",
+      posicao: null,
+    });
+    const tela = montar("", {
+      revisoes: [revisao(2, "WIP"), PUBLICADA, ANTIGA],
+      apontamentos: [apAtual, apOutraRev, apPropagado],
+      revisoesParaCriarApontamento: ["r2", "r1"],
+    })!;
+    expect(tela.podeCriarApontamento).toBe(true);
+    expect(tela.apontamentos).toHaveLength(3);
+    expect(tela.apontamentos![0]).toMatchObject({ id: "ap1", numero: 1, enderecoDaRevisaoDeOrigem: null });
+    expect(tela.apontamentos![1]).toMatchObject({
+      id: "ap2",
+      numero: 2,
+      enderecoDaRevisaoDeOrigem: "/p/p/documentos/d1?rev=R00&aba=apontamentos&apontamento=ap2",
+    });
+    expect(tela.apontamentos![2]).toMatchObject({
+      id: "ap3",
+      numero: 3,
+      relacao: "FASE_SEGUINTE",
+      revisaoOrigemRxx: "R02",
+      documentoOrigemCodigo: "RIA-ARQ-AP-PL-F001",
+    });
+  });
+
+  it("bloqueia criação em versão interna anterior mesmo quando a revisão permitiria", () => {
+    const v2 = versao(2, true, arquivo("v2"));
+    const v1 = versao(1, false, arquivo("v1"));
+    const wip = revisao(2, "WIP", {
+      versoesInternas: [v2, v1],
+      arquivos: v2.arquivos,
+    });
+    expect(montar("R02", { revisoes: [wip], apontamentos: [], revisoesParaCriarApontamento: ["r2"] }, {}, "1")!.podeCriarApontamento).toBe(false);
+    expect(montar("R02", { revisoes: [wip], apontamentos: [], revisoesParaCriarApontamento: ["r2"] }, {}, "")!.podeCriarApontamento).toBe(true);
+  });
 });

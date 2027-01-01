@@ -1,6 +1,12 @@
+import {
+  normalizarVisibilidade,
+  validarResponsavelDoApontamento,
+  type ApontamentoDeProjeto,
+} from "./apontamento";
 import { arquivosDaVersao, type Arquivo, type Revisao } from "./documento";
 import { conflito, conflitoComDecisaoAnterior, invalido } from "./erros";
 import type { Autoria } from "./eventos";
+import type { Membro } from "./membro";
 import { exigirTextoLongo, lerTextoLongo } from "./nome";
 import { codigoDaRevisao } from "./padrao-nomenclatura";
 
@@ -158,3 +164,87 @@ export const temConteudoProprio = (
 ): boolean =>
   submissao?.pedidaPor === usuarioId ||
   arquivosDaVersao(arquivos, versaoAtual).some(({ autorId }) => autorId === usuarioId);
+
+/** Destino agendado no pedido de aprovação; só é aplicado atomicamente quando a coordenação aprova. */
+export type DestinoDeApontamentoNoPedido =
+  | {
+      readonly apontamentoId: string;
+      readonly destino: "RESOLVER";
+    }
+  | {
+      readonly apontamentoId: string;
+      readonly destino: "LIBERAR_VISIBILIDADE";
+      readonly novaVisibilidade: "EQUIPES_SELECIONADAS" | "TODAS_EQUIPES";
+      readonly novasEquipesIds: readonly string[];
+      readonly novoResponsavelId: string | null;
+    };
+
+export interface ContextoDestinosNoPedido {
+  readonly projetoId: string;
+  readonly equipeDaDisciplinaId: string | null;
+  readonly apontamentosEmAberto: readonly Pick<ApontamentoDeProjeto, "id" | "status" | "visibilidade">[];
+  readonly equipesDoProjetoIds: ReadonlySet<string>;
+  readonly membrosAtivosPorUsuarioId: ReadonlyMap<string, Membro>;
+}
+
+/** Valida e normaliza os destinos escolhidos ao pedir aprovação. */
+export function validarDestinosNoPedido(
+  destinos: readonly DestinoDeApontamentoNoPedido[],
+  contexto: ContextoDestinosNoPedido,
+): DestinoDeApontamentoNoPedido[] {
+  const vistos = new Set<string>();
+  const porId = new Map(contexto.apontamentosEmAberto.map((item) => [item.id, item]));
+  const resultado: DestinoDeApontamentoNoPedido[] = [];
+
+  for (const item of destinos) {
+    if (vistos.has(item.apontamentoId)) {
+      throw invalido("Cada apontamento pode ter apenas um destino no pedido.", "destinos");
+    }
+    vistos.add(item.apontamentoId);
+
+    const apontamento = porId.get(item.apontamentoId);
+    if (!apontamento) {
+      throw conflito("Um dos apontamentos escolhidos não está mais em aberto neste documento.", "destinos");
+    }
+
+    if (item.destino === "RESOLVER") {
+      if (apontamento.status !== "ABERTO" && apontamento.status !== "EM_ANDAMENTO") {
+        throw conflito("Só apontamentos abertos ou em andamento podem ser marcados como resolvidos nesta revisão.", "destinos");
+      }
+      resultado.push({ apontamentoId: item.apontamentoId, destino: "RESOLVER" });
+      continue;
+    }
+
+    if (apontamento.visibilidade !== "INTERNO") {
+      throw conflito("Só apontamentos internos podem ser agendados para liberar visibilidade no pedido.", "destinos");
+    }
+    if (item.novaVisibilidade !== "TODAS_EQUIPES" && item.novaVisibilidade !== "EQUIPES_SELECIONADAS") {
+      throw invalido("Escolha se o apontamento será liberado para todas as equipes ou equipes selecionadas.", "destinos");
+    }
+
+    const normalizada = normalizarVisibilidade(
+      item.novaVisibilidade,
+      item.novasEquipesIds,
+      contexto.equipeDaDisciplinaId,
+      contexto.equipesDoProjetoIds,
+    );
+    if (normalizada.visibilidade === "INTERNO") {
+      throw invalido("Escolha ao menos uma outra equipe para liberar o apontamento.", "destinos");
+    }
+
+    if (item.novoResponsavelId !== null) {
+      const membro = contexto.membrosAtivosPorUsuarioId.get(item.novoResponsavelId) ?? null;
+      validarResponsavelDoApontamento(membro, contexto.projetoId, contexto.equipeDaDisciplinaId, normalizada);
+    }
+
+    resultado.push({
+      apontamentoId: item.apontamentoId,
+      destino: "LIBERAR_VISIBILIDADE",
+      novaVisibilidade: normalizada.visibilidade,
+      novasEquipesIds: normalizada.equipesVisiveisIds,
+      novoResponsavelId: item.novoResponsavelId,
+    });
+  }
+
+  return resultado;
+}

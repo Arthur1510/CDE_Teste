@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import { cache } from "react";
-import { naoEncontrado } from "@/core/domain/erros";
+import { ErroDeDominio, naoEncontrado } from "@/core/domain/erros";
+import { abrirApontamento } from "@/core/use-cases/abrir-apontamento";
 import { abrirDocumento } from "@/core/use-cases/abrir-documento";
 import { abrirProjeto } from "@/core/use-cases/abrir-projeto";
 import { obterHistorico } from "@/core/use-cases/obter-historico";
 import { carregarPagina } from "../../../../../_servidor/sessao";
 import { MolduraDoProjeto } from "../../../../moldura";
+import { montarDetalheDeApontamento } from "../../apontamentos/tela";
 import { prepararDecisoes } from "../decisoes";
 import { consultaDe, enderecoDoDocumento } from "../endereco";
 import { Documento } from "./documento";
@@ -21,8 +23,24 @@ const abrirPagina = cache((projetoId: string, documentoId: string, consulta: str
     const historico = await obterHistorico(sessao, { projetoId, documentoId });
     const parametros = new URLSearchParams(consulta);
     const pedido = { rxx: parametros.get("rev") ?? "", versao: parametros.get("versao") ?? "" };
+    const apontamentoIdParam = parametros.get("apontamento") ?? "";
     const preparadas = await prepararDecisoes(sessao, projetoId, documento);
-    const tela = montarPagina({ projetoId, documento, historico, preparadas, ...pedido });
+
+    let apontamentoInicial = undefined;
+    if (documento.apontamentos !== null && apontamentoIdParam !== "") {
+      try {
+        const detalhe = await abrirApontamento(sessao, { projetoId, apontamentoId: apontamentoIdParam });
+        apontamentoInicial = montarDetalheDeApontamento(projetoId, detalhe);
+      } catch (erro) {
+        if (erro instanceof ErroDeDominio && erro.codigo === "NAO_ENCONTRADO") {
+          apontamentoInicial = null;
+        } else {
+          throw erro;
+        }
+      }
+    }
+
+    const tela = montarPagina({ projetoId, documento, historico, preparadas, apontamentoInicial, ...pedido });
     if (!tela) throw naoEncontrado();
     return { aberto, tela };
   }),

@@ -24,7 +24,7 @@ interface ProjetoNaLista {
   readonly nome: string;
   readonly papel: string | null;
   readonly endereco: string;
-  readonly pendencia: { readonly rotulo: string; readonly endereco: string } | null;
+  readonly pendencias: readonly { readonly rotulo: string; readonly endereco: string }[];
 }
 
 const ETIQUETA_PENDENCIA =
@@ -53,11 +53,15 @@ const COLUNAS: readonly Coluna<ProjetoNaLista>[] = [
   {
     titulo: "Pendentes",
     semRotuloNaLista: true,
-    celula: ({ pendencia }) =>
-      pendencia && (
-        <Link href={pendencia.endereco} className={ETIQUETA_PENDENCIA}>
-          {pendencia.rotulo}
-        </Link>
+    celula: ({ pendencias }) =>
+      pendencias.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {pendencias.map(({ rotulo, endereco }) => (
+            <Link key={endereco} href={endereco} className={ETIQUETA_PENDENCIA}>
+              {rotulo}
+            </Link>
+          ))}
+        </div>
       ),
   },
 ];
@@ -66,7 +70,7 @@ const CARTOES = "grid grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),1fr))] 
 
 const Cartoes = ({ projetos }: { projetos: readonly ProjetoNaLista[] }) => (
   <ul aria-label="Meus projetos" className={CARTOES}>
-    {projetos.map(({ id, codigo, nome, papel, endereco, pendencia }) => (
+    {projetos.map(({ id, codigo, nome, papel, endereco, pendencias }) => (
       <li key={id} className={cn(SUPERFICIE, "relative overflow-hidden hover:shadow-md")}>
         <DesenhoDoProjeto codigo={codigo} />
         <div className="grid gap-1 p-4 md:p-5">
@@ -76,10 +80,14 @@ const Cartoes = ({ projetos }: { projetos: readonly ProjetoNaLista[] }) => (
           <p className="text-muted-foreground">
             <span className="font-mono text-xs">{codigo}</span> · {papel ?? "Não é membro"}
           </p>
-          {pendencia && (
-            <Link href={pendencia.endereco} className={cn(ETIQUETA_PENDENCIA, "mt-2")}>
-              {pendencia.rotulo}
-            </Link>
+          {pendencias.length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {pendencias.map((item) => (
+                <Link key={item.endereco} href={item.endereco} className={ETIQUETA_PENDENCIA}>
+                  {item.rotulo}
+                </Link>
+              ))}
+            </div>
           )}
         </div>
       </li>

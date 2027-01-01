@@ -1,14 +1,16 @@
 import type { PastaNavegavel } from "@/components/domain/ArvorePastas";
 import type { RevisaoNoHistorico } from "@/components/domain/HistoricoRevisoes";
 import { nomeDoEstado } from "@/components/domain/RevisionStatusBadge";
-import { formatarDataHora } from "@/components/lib/data-hora";
+import { formatarDataHora, formatarDia } from "@/components/lib/data-hora";
 import { formatarTamanho, semInverterDirecao } from "@/components/lib/texto-exibido";
+import type { StatusDoApontamento, VisibilidadeDoApontamento } from "@/core/domain/apontamento";
 import type { EstadoDaRevisao, Vigencia } from "@/core/domain/documento";
 import { descreverFase } from "@/core/domain/fase";
 import type { AcaoDaPasta, AllowedActions, EstadoDaAcao } from "@/core/domain/policies";
 import type { SituacaoDoPedido } from "@/core/domain/submissao";
+import type { RelacaoComDocumento } from "@/core/ports/apontamento-repository";
 import type { OrdemDaLista } from "@/core/ports/documento-repository";
-import type { ArquivoExibido, DocumentoDaPessoa, RevisaoAberta } from "@/core/use-cases/abrir-documento";
+import type { ApontamentoNoDocumento, ArquivoExibido, DocumentoDaPessoa, RevisaoAberta } from "@/core/use-cases/abrir-documento";
 import type { DecisaoPreparada } from "@/core/use-cases/preparar-decisao";
 import type { AcessoDaPasta } from "@/core/use-cases/acesso-a-pasta";
 import type {
@@ -99,6 +101,22 @@ export interface RevisaoNoInspetor extends Pick<LinhaNaTela, "pedido"> {
   readonly arquivos: readonly ArquivoNoInspetor[];
 }
 
+export interface ApontamentoNoInspetor {
+  readonly id: string;
+  readonly titulo: string;
+  readonly status: StatusDoApontamento;
+  readonly visibilidade: VisibilidadeDoApontamento;
+  readonly quantidadeDeEquipes: number;
+  readonly pavimento: string;
+  readonly prazoFormatado: string;
+  readonly estaVencido: boolean;
+  readonly estaEmAberto: boolean;
+  readonly responsavelNome: string;
+  readonly relacao: RelacaoComDocumento;
+  readonly revisaoOrigemRxx: string | null;
+  readonly endereco: string;
+}
+
 export interface DocumentoNoInspetor {
   /** O da página do documento, nesta mesma revisão. */
   readonly endereco: string;
@@ -114,6 +132,10 @@ export interface DocumentoNoInspetor {
   readonly subpasta: string | null;
   readonly revisoes: readonly RevisaoNoHistorico[];
   readonly fluxo: FluxoNaTela;
+  /** Ausente para quem não vê apontamentos (OBRA e LEITOR). */
+  readonly apontamentos?: readonly ApontamentoNoInspetor[];
+  /** Atalho direto para a aba de apontamentos na página do documento. Ausente para OBRA e LEITOR. */
+  readonly enderecoDosApontamentos?: string;
   /** Ausente para quem não o move. */
   readonly mover?: {
     readonly estado: EstadoDaAcao;
@@ -545,6 +567,34 @@ export function mostrarNoHistorico(
   });
 }
 
+function mostrarApontamentoNoInspetor(
+  projetoId: string,
+  documentoId: string,
+  rxxPadrao: string | undefined,
+  item: ApontamentoNoDocumento,
+): ApontamentoNoInspetor {
+  const rxxAlvo = item.relacao === "ORIGEM" && item.revisaoOrigemRxx ? item.revisaoOrigemRxx : rxxPadrao;
+  return {
+    id: item.id,
+    titulo: semInverterDirecao(item.titulo),
+    status: item.status,
+    visibilidade: item.visibilidade,
+    quantidadeDeEquipes: item.equipesVisiveis.length,
+    pavimento: semInverterDirecao(item.pavimento),
+    prazoFormatado: formatarDia(item.prazo),
+    estaVencido: item.estaVencido,
+    estaEmAberto: item.estaEmAberto,
+    responsavelNome: semInverterDirecao(item.responsavel.nome),
+    relacao: item.relacao,
+    revisaoOrigemRxx: item.revisaoOrigemRxx,
+    endereco: enderecoDoDocumento(projetoId, documentoId, {
+      rxx: rxxAlvo,
+      aba: "apontamentos",
+      apontamentoId: item.id,
+    }),
+  };
+}
+
 function mostrarInspetor(
   documento: DocumentoDaPessoa,
   { arvore }: DocumentosListados,
@@ -552,7 +602,8 @@ function mostrarInspetor(
   projetoId: string,
   preparadas?: readonly DecisaoPreparada[],
 ): DocumentoNoInspetor {
-  const { documentoId, disciplina, fase, equipe, pastaId, revisoes, numeroExibido, allowedActions } = documento;
+  const { documentoId, disciplina, fase, equipe, pastaId, revisoes, numeroExibido, apontamentos, allowedActions } =
+    documento;
   const { estado, ...semEstado } = lugar ?? {};
   // Em uma pasta de estado ou com o filtro de pedidos, que é do WIP, a mesma revisão que a linha mostra.
   const daLinha = estadoDaTela.pedido ? "WIP" : estado;
@@ -592,6 +643,10 @@ function mostrarInspetor(
     subpasta: subpastas.map(({ nome }) => semInverterDirecao(nome)).join(" / ") || null,
     revisoes: mostrarNoHistorico(projetoId, documento, { rxx: exibida.rxx }),
     fluxo: mostrarFluxo(projetoId, documento, { rxx: exibida.rxx, preparadas }),
+    ...(apontamentos !== null && {
+      apontamentos: apontamentos.map((item) => mostrarApontamentoNoInspetor(projetoId, documentoId, rxx, item)),
+      enderecoDosApontamentos: enderecoDoDocumento(projetoId, documentoId, { rxx, aba: "apontamentos" }),
+    }),
     ...(mover.permitida && {
       mover: {
         estado: destinos.length > 0 ? mover : { ...mover, motivoDoBloqueio: mover.motivoDoBloqueio ?? semDestino },

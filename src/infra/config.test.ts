@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { ConfiguracaoInvalida, lerConfig, lerConfigDeArquivos, lerConfigDoR2, lerUrlDeMigracao } from "./config";
+import {
+  ConfiguracaoInvalida,
+  lerConfig,
+  lerConfigDeArquivos,
+  lerConfigDeImagens,
+  lerConfigDoR2,
+  lerUrlDeMigracao,
+} from "./config";
 
 const URL_DO_BANCO = "postgresql://usuario:segredo@exemplo.invalid:6543/postgres";
 const NUVEM = {
@@ -124,6 +131,25 @@ describe("lerConfigDeArquivos", () => {
     ["APP_LOCAL_PORTA_ARQUIVOS", "70000"],
   ])("recusa %s=%s", (variavel, valor) => {
     expect(() => lerConfigDeArquivos({ [variavel]: valor })).toThrow(variavel);
+  });
+});
+
+describe("lerConfigDeImagens", () => {
+  it("usa o padrão de 10 MB e 10 imagens por apontamento", () => {
+    expect(lerConfigDeImagens({ IMAGEM_TAMANHO_MAXIMO_MB: "" })).toEqual({
+      tamanhoMaximo: 10 * 1024 * 1024,
+      maximoPorApontamento: 10,
+    });
+  });
+
+  it("lê o limite informado e recusa valores inválidos", () => {
+    expect(lerConfigDeImagens({ IMAGEM_TAMANHO_MAXIMO_MB: "5" })).toEqual({
+      tamanhoMaximo: 5 * 1024 * 1024,
+      maximoPorApontamento: 10,
+    });
+    for (const valor of ["0", "-2", "101", "grande"]) {
+      expect(() => lerConfigDeImagens({ IMAGEM_TAMANHO_MAXIMO_MB: valor })).toThrow("IMAGEM_TAMANHO_MAXIMO_MB");
+    }
   });
 });
 

@@ -27,7 +27,8 @@ const NOMES: NomesParaAuditoria = {
   equipes: new Map([["eq-arq", "Arquitetura"], ["eq-est", "Estrutura"]]),
   disciplinas: new Map([["d-arq", { codigo: "ARQ", nome: "Arquitetura" }]]),
   pastas: new Map([["pa-plantas", "Plantas"], ["pa-cortes", "Cortes"]]),
-  documentos: new Map([["doc-1", "RIA-ARQ-EX-PL-F001"]]),
+  documentos: new Map([["doc-1", "RIA-ARQ-EX-PL-F001"], ["doc-2", "RIA-ARQ-PR-PL-F001"]]),
+  apontamentos: new Map([["ap-1", "Shaft desalinhado"]]),
 };
 
 const base = <T extends TipoDeEventoDoProjeto, A extends string>(tipo: T, alvoTipo: A, alvoId = "alvo-1") => ({
@@ -224,18 +225,135 @@ const EXEMPLOS: { readonly [T in TipoDeEventoDoProjeto]: Extract<EventoDoProjeto
       conteudoProprio: false,
     },
   },
+  APONTAMENTO_CRIADO: {
+    ...base("APONTAMENTO_CRIADO", "APONTAMENTO", "ap-1"),
+    antes: null,
+    depois: {
+      disciplinaId: "d-arq",
+      documentoId: "doc-1",
+      revisaoId: "rev-1",
+      visibilidade: "EQUIPES_SELECIONADAS",
+      equipesVisiveisIds: ["eq-est"],
+      titulo: "Shaft desalinhado",
+      pavimento: "Térreo",
+      prioridade: "ALTA",
+      responsavelId: "u-ana",
+      prazo: "2027-01-20",
+      documentoRelacionadoId: null,
+    },
+  },
+  APONTAMENTO_ATUALIZADO: {
+    ...base("APONTAMENTO_ATUALIZADO", "APONTAMENTO", "ap-1"),
+    antes: {
+      titulo: "Shaft desalinhado",
+      descricao: null,
+      pavimento: "Térreo",
+      local: null,
+      prioridade: "MEDIA",
+      responsavelId: "u-ana",
+      prazo: "2027-01-20",
+      documentoRelacionadoId: null,
+      temPosicao: false,
+    },
+    depois: {
+      titulo: "Shaft desalinhado",
+      descricao: "Conferir cota no eixo B",
+      pavimento: "Térreo",
+      local: "Cozinha",
+      prioridade: "ALTA",
+      responsavelId: "u-ana",
+      prazo: "2027-01-22",
+      documentoRelacionadoId: null,
+      temPosicao: true,
+    },
+  },
+  APONTAMENTO_PRANCHA_VINCULADA: {
+    ...base("APONTAMENTO_PRANCHA_VINCULADA", "APONTAMENTO", "ap-1"),
+    antes: null,
+    depois: {
+      titulo: "Shaft desalinhado",
+      documentoId: "doc-1",
+      revisaoId: "rev-1",
+      temPosicao: true,
+    },
+  },
+  APONTAMENTO_VISIBILIDADE_ALTERADA: {
+    ...base("APONTAMENTO_VISIBILIDADE_ALTERADA", "APONTAMENTO", "ap-1"),
+    antes: {
+      titulo: "Shaft desalinhado",
+      visibilidade: "INTERNO",
+      equipesVisiveisIds: [],
+      responsavelId: "u-coord",
+    },
+    depois: {
+      titulo: "Shaft desalinhado",
+      visibilidade: "EQUIPES_SELECIONADAS",
+      equipesVisiveisIds: ["eq-est"],
+      responsavelId: "u-ana",
+    },
+  },
+  APONTAMENTO_STATUS_ALTERADO: {
+    ...base("APONTAMENTO_STATUS_ALTERADO", "APONTAMENTO", "ap-1"),
+    antes: { titulo: "Shaft desalinhado", status: "ABERTO", resolvidoNaRevisaoId: null },
+    depois: { titulo: "Shaft desalinhado", status: "RESOLVIDO", resolvidoNaRevisaoId: "rev-1" },
+  },
+  APONTAMENTO_REABERTO: {
+    ...base("APONTAMENTO_REABERTO", "APONTAMENTO", "ap-1"),
+    antes: { titulo: "Shaft desalinhado", status: "ENCERRADO", resolvidoNaRevisaoId: null },
+    depois: { titulo: "Shaft desalinhado", status: "EM_ANDAMENTO", resolvidoNaRevisaoId: null },
+  },
+  APONTAMENTO_COMENTADO: {
+    ...base("APONTAMENTO_COMENTADO", "APONTAMENTO", "ap-1"),
+    antes: null,
+    depois: { titulo: "Shaft desalinhado", comentarioId: "com-1", texto: "Verificado no corte AA." },
+  },
+  APONTAMENTO_IMAGEM_ANEXADA: {
+    ...base("APONTAMENTO_IMAGEM_ANEXADA", "APONTAMENTO", "ap-1"),
+    antes: null,
+    depois: { titulo: "Shaft desalinhado", imagemId: "img-1", formato: "PNG", tamanho: 2048, nomeOriginal: "corte.png" },
+  },
+  APONTAMENTO_IMAGEM_REMOVIDA: {
+    ...base("APONTAMENTO_IMAGEM_REMOVIDA", "APONTAMENTO", "ap-1"),
+    antes: { titulo: "Shaft desalinhado", imagemId: "img-1", formato: "PNG", tamanho: 2048, nomeOriginal: "corte.png" },
+    depois: null,
+  },
+  APONTAMENTO_SEGUIU_FASE: {
+    ...base("APONTAMENTO_SEGUIU_FASE", "APONTAMENTO", "ap-1"),
+    antes: null,
+    depois: {
+      titulo: "Shaft desalinhado",
+      documentoOrigemId: "doc-2",
+      revisaoOrigemId: "rev-0",
+      documentoDestinoId: "doc-1",
+      faseDestino: "EXECUTIVO",
+    },
+  },
 };
 
 describe("grupos e descrições exaustivas da auditoria", () => {
-  it("os seis grupos particionam exatamente todos os tipos de evento do projeto", () => {
-    expect(GRUPOS_DA_AUDITORIA).toHaveLength(6);
+  it("os sete grupos particionam exatamente todos os tipos de evento do projeto (inclui APONTAMENTOS - F04 C14)", () => {
+    expect(GRUPOS_DA_AUDITORIA).toHaveLength(7);
     expect(OPCOES_DE_GRUPO.map(({ nome }) => nome)).toEqual([
       "Documentos",
       "Aprovações",
+      "Apontamentos",
       "Downloads e aberturas",
       "Pastas e acessos",
       "Pessoas",
       "Configuração",
+    ]);
+
+    expect(tiposDoGrupo("APONTAMENTOS").toSorted()).toEqual([
+      "APONTAMENTO_ATUALIZADO",
+      "APONTAMENTO_COMENTADO",
+      "APONTAMENTO_CRIADO",
+      "APONTAMENTO_IMAGEM_ANEXADA",
+      "APONTAMENTO_IMAGEM_REMOVIDA",
+      "APONTAMENTO_PRANCHA_VINCULADA",
+      "APONTAMENTO_REABERTO",
+      "APONTAMENTO_SEGUIU_FASE",
+      "APONTAMENTO_STATUS_ALTERADO",
+      "APONTAMENTO_VISIBILIDADE_ALTERADA",
     ]);
 
     const reunidos = GRUPOS_DA_AUDITORIA.flatMap((grupo) => tiposDoGrupo(grupo));
@@ -249,7 +367,9 @@ describe("grupos e descrições exaustivas da auditoria", () => {
       const descrito = descreverEventoDeAuditoria(evento, NOMES);
       expect(descrito.acao.trim().length, evento.tipo).toBeGreaterThan(0);
       expect(descrito.alvo.trim().length, evento.tipo).toBeGreaterThan(0);
-      expect(descrito.alvo, evento.tipo).not.toMatch(/\b(u-ana|m-bia|eq-arq|eq-est|d-arq|pa-plantas|pa-cortes|doc-1)\b/);
+      expect(descrito.alvo, evento.tipo).not.toMatch(
+        /\b(u-ana|m-bia|eq-arq|eq-est|d-arq|pa-plantas|pa-cortes|doc-1|doc-2|ap-1)\b/,
+      );
     }
   });
 
@@ -289,6 +409,20 @@ describe("grupos e descrições exaustivas da auditoria", () => {
     expect(ids.disciplinas).toEqual(["d-arq"]);
     expect(ids.pastas.toSorted()).toEqual(["pa-cortes", "pa-plantas"]);
     expect(ids.documentos).toEqual(["doc-1"]);
+    expect(ids.apontamentos).toEqual(["ap-1"]);
+
+    expect(descreverEventoDeAuditoria(EXEMPLOS.APONTAMENTO_VISIBILIDADE_ALTERADA, NOMES)).toEqual({
+      grupo: "APONTAMENTOS",
+      acao: "Alterou visibilidade do apontamento",
+      alvo: "Shaft desalinhado · Interno → Equipes escolhidas (Estrutura)",
+      detalhe: { rotulo: "Responsável", texto: "Ana Paula" },
+    });
+    expect(descreverEventoDeAuditoria(EXEMPLOS.APONTAMENTO_COMENTADO, NOMES)).toEqual({
+      grupo: "APONTAMENTOS",
+      acao: "Comentou no apontamento",
+      alvo: "Shaft desalinhado",
+      detalhe: { rotulo: "Comentário", texto: "Verificado no corte AA." },
+    });
 
     expect(descreverEventoDeAuditoria(EXEMPLOS.ACESSO_LIBERADO, NOMES).alvo).toBe(
       "Arquitetura / Executivo / Plantas · Equipe Estrutura",

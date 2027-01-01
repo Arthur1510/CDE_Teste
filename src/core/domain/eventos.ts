@@ -1,3 +1,10 @@
+import type {
+  ApontamentoDeProjeto,
+  ComentarioDeApontamento,
+  ImagemDeApontamento,
+  StatusDoApontamento,
+  VisibilidadeDoApontamento,
+} from "./apontamento";
 import type { Convite, SituacaoGravada } from "./convite";
 import type { Disciplina } from "./disciplina";
 import type { Arquivo, Documento, Revisao, RevisaoPublicada, TrocaDaRetomada } from "./documento";
@@ -157,13 +164,100 @@ export type EventoDeFluxo =
       DadosDaRevisao & DadosDaDecisao & Pick<RevisaoPublicada, "ressalvas">
     >;
 
+type DadosDoApontamentoCriado = Pick<
+  ApontamentoDeProjeto,
+  | "disciplinaId"
+  | "documentoId"
+  | "revisaoId"
+  | "visibilidade"
+  | "equipesVisiveisIds"
+  | "titulo"
+  | "pavimento"
+  | "prioridade"
+  | "responsavelId"
+  | "prazo"
+  | "documentoRelacionadoId"
+>;
+
+type DadosDoApontamentoEditavel = Pick<
+  ApontamentoDeProjeto,
+  | "titulo"
+  | "descricao"
+  | "pavimento"
+  | "local"
+  | "prioridade"
+  | "responsavelId"
+  | "prazo"
+  | "documentoRelacionadoId"
+> & {
+  readonly temPosicao: boolean;
+};
+
+type DadosDaVisibilidadeDoApontamento = {
+  readonly titulo: string;
+  readonly visibilidade: VisibilidadeDoApontamento;
+  readonly equipesVisiveisIds: readonly string[];
+  readonly responsavelId: string;
+};
+
+type DadosDaPranchaVinculada = {
+  readonly titulo: string;
+  readonly documentoId: string;
+  readonly revisaoId: string;
+  readonly temPosicao: boolean;
+};
+
+type DadosDoStatusDoApontamento = {
+  readonly titulo: string;
+  readonly status: StatusDoApontamento;
+  readonly resolvidoNaRevisaoId: string | null;
+};
+
+type DadosDoComentarioDeApontamento = {
+  readonly titulo: string;
+  readonly comentarioId: string;
+  readonly texto: string;
+};
+
+type DadosDaImagemDeApontamento = Pick<ImagemDeApontamento, "formato" | "tamanho" | "nomeOriginal"> & {
+  readonly titulo: string;
+  readonly imagemId: string;
+};
+
+type DadosDaPropagacaoDeFase = {
+  readonly titulo: string;
+  readonly documentoOrigemId: string;
+  readonly revisaoOrigemId: string;
+  readonly documentoDestinoId: string;
+  readonly faseDestino: Fase;
+};
+
+/** Os 10 eventos da F04 (Apontamentos). */
+export type EventoDeApontamento =
+  | Fato<"APONTAMENTO_CRIADO", "APONTAMENTO", null, DadosDoApontamentoCriado>
+  | Fato<"APONTAMENTO_ATUALIZADO", "APONTAMENTO", DadosDoApontamentoEditavel, DadosDoApontamentoEditavel>
+  | Fato<"APONTAMENTO_PRANCHA_VINCULADA", "APONTAMENTO", null, DadosDaPranchaVinculada>
+  | Fato<
+      "APONTAMENTO_VISIBILIDADE_ALTERADA",
+      "APONTAMENTO",
+      DadosDaVisibilidadeDoApontamento,
+      DadosDaVisibilidadeDoApontamento
+    >
+  | Fato<"APONTAMENTO_STATUS_ALTERADO", "APONTAMENTO", DadosDoStatusDoApontamento, DadosDoStatusDoApontamento>
+  | Fato<"APONTAMENTO_REABERTO", "APONTAMENTO", DadosDoStatusDoApontamento, DadosDoStatusDoApontamento>
+  | Fato<"APONTAMENTO_COMENTADO", "APONTAMENTO", null, DadosDoComentarioDeApontamento>
+  | Fato<"APONTAMENTO_IMAGEM_ANEXADA", "APONTAMENTO", null, DadosDaImagemDeApontamento>
+  | Fato<"APONTAMENTO_IMAGEM_REMOVIDA", "APONTAMENTO", DadosDaImagemDeApontamento, null>
+  | Fato<"APONTAMENTO_SEGUIU_FASE", "APONTAMENTO", null, DadosDaPropagacaoDeFase>;
+
 /** Tudo o que a auditoria recebe. */
 export type EventoAuditavel =
   | EventoDeDominio
   | EventoDeConfiguracao
   | EventoDeDocumento
   | EventoDeRevisao
-  | EventoDeFluxo;
+  | EventoDeFluxo
+  | EventoDeApontamento;
 
 export interface Autoria {
   readonly usuarioId: string;
@@ -589,4 +683,175 @@ export const administradorConcedido = (usuario: Usuario, agora: Date): EventoDeD
   antes: { adminGeral: false },
   depois: { adminGeral: true },
   ocorridoEm: agora,
+});
+
+const dadosEditaveisDoApontamento = (apontamento: ApontamentoDeProjeto): DadosDoApontamentoEditavel => ({
+  titulo: apontamento.titulo,
+  descricao: apontamento.descricao,
+  pavimento: apontamento.pavimento,
+  local: apontamento.local,
+  prioridade: apontamento.prioridade,
+  responsavelId: apontamento.responsavelId,
+  prazo: apontamento.prazo,
+  documentoRelacionadoId: apontamento.documentoRelacionadoId,
+  temPosicao: apontamento.posicao !== null,
+});
+
+const dadosDeVisibilidadeDoApontamento = (apontamento: ApontamentoDeProjeto): DadosDaVisibilidadeDoApontamento => ({
+  titulo: apontamento.titulo,
+  visibilidade: apontamento.visibilidade,
+  equipesVisiveisIds: apontamento.equipesVisiveisIds,
+  responsavelId: apontamento.responsavelId,
+});
+
+const dadosDeStatusDoApontamento = (apontamento: ApontamentoDeProjeto): DadosDoStatusDoApontamento => ({
+  titulo: apontamento.titulo,
+  status: apontamento.status,
+  resolvidoNaRevisaoId: apontamento.resolvidoNaRevisaoId,
+});
+
+const dadosDaImagem = (
+  apontamento: Pick<ApontamentoDeProjeto, "titulo">,
+  imagem: ImagemDeApontamento,
+): DadosDaImagemDeApontamento => ({
+  titulo: apontamento.titulo,
+  imagemId: imagem.id,
+  formato: imagem.formato,
+  tamanho: imagem.tamanho,
+  nomeOriginal: imagem.nomeOriginal,
+});
+
+export const apontamentoCriado = (depois: ApontamentoDeProjeto, por: Autoria): EventoDeApontamento => ({
+  tipo: "APONTAMENTO_CRIADO",
+  ...noProjeto("APONTAMENTO", depois, por),
+  antes: null,
+  depois: {
+    disciplinaId: depois.disciplinaId,
+    documentoId: depois.documentoId,
+    revisaoId: depois.revisaoId,
+    visibilidade: depois.visibilidade,
+    equipesVisiveisIds: depois.equipesVisiveisIds,
+    titulo: depois.titulo,
+    pavimento: depois.pavimento,
+    prioridade: depois.prioridade,
+    responsavelId: depois.responsavelId,
+    prazo: depois.prazo,
+    documentoRelacionadoId: depois.documentoRelacionadoId,
+  },
+});
+
+export const apontamentoAtualizado = (
+  antes: ApontamentoDeProjeto,
+  depois: ApontamentoDeProjeto,
+  por: Autoria,
+): EventoDeApontamento => ({
+  tipo: "APONTAMENTO_ATUALIZADO",
+  ...noProjeto("APONTAMENTO", depois, por),
+  antes: dadosEditaveisDoApontamento(antes),
+  depois: dadosEditaveisDoApontamento(depois),
+});
+
+export const apontamentoPranchaVinculada = (
+  depois: ApontamentoDeProjeto & { readonly documentoId: string; readonly revisaoId: string },
+  por: Autoria,
+): EventoDeApontamento => ({
+  tipo: "APONTAMENTO_PRANCHA_VINCULADA",
+  ...noProjeto("APONTAMENTO", depois, por),
+  antes: null,
+  depois: {
+    titulo: depois.titulo,
+    documentoId: depois.documentoId,
+    revisaoId: depois.revisaoId,
+    temPosicao: depois.posicao !== null,
+  },
+});
+
+export const apontamentoVisibilidadeAlterada = (
+  antes: ApontamentoDeProjeto,
+  depois: ApontamentoDeProjeto,
+  por: Autoria,
+): EventoDeApontamento => ({
+  tipo: "APONTAMENTO_VISIBILIDADE_ALTERADA",
+  ...noProjeto("APONTAMENTO", depois, por),
+  antes: dadosDeVisibilidadeDoApontamento(antes),
+  depois: dadosDeVisibilidadeDoApontamento(depois),
+});
+
+export const apontamentoStatusAlterado = (
+  antes: ApontamentoDeProjeto,
+  depois: ApontamentoDeProjeto,
+  por: Autoria,
+): EventoDeApontamento => ({
+  tipo: "APONTAMENTO_STATUS_ALTERADO",
+  ...noProjeto("APONTAMENTO", depois, por),
+  antes: dadosDeStatusDoApontamento(antes),
+  depois: dadosDeStatusDoApontamento(depois),
+});
+
+export const apontamentoReaberto = (
+  antes: ApontamentoDeProjeto,
+  depois: ApontamentoDeProjeto,
+  por: Autoria,
+): EventoDeApontamento => ({
+  tipo: "APONTAMENTO_REABERTO",
+  ...noProjeto("APONTAMENTO", depois, por),
+  antes: dadosDeStatusDoApontamento(antes),
+  depois: dadosDeStatusDoApontamento(depois),
+});
+
+export const apontamentoComentado = (
+  apontamento: Pick<ApontamentoDeProjeto, "id" | "projetoId" | "titulo">,
+  comentario: ComentarioDeApontamento,
+  por: Autoria,
+): EventoDeApontamento => ({
+  tipo: "APONTAMENTO_COMENTADO",
+  ...noProjeto("APONTAMENTO", apontamento, por),
+  antes: null,
+  depois: {
+    titulo: apontamento.titulo,
+    comentarioId: comentario.id,
+    texto: comentario.texto,
+  },
+});
+
+export const apontamentoImagemAnexada = (
+  apontamento: Pick<ApontamentoDeProjeto, "id" | "projetoId" | "titulo">,
+  imagem: ImagemDeApontamento,
+  por: Autoria,
+): EventoDeApontamento => ({
+  tipo: "APONTAMENTO_IMAGEM_ANEXADA",
+  ...noProjeto("APONTAMENTO", apontamento, por),
+  antes: null,
+  depois: dadosDaImagem(apontamento, imagem),
+});
+
+export const apontamentoImagemRemovida = (
+  apontamento: Pick<ApontamentoDeProjeto, "id" | "projetoId" | "titulo">,
+  imagem: ImagemDeApontamento,
+  por: Autoria,
+): EventoDeApontamento => ({
+  tipo: "APONTAMENTO_IMAGEM_REMOVIDA",
+  ...noProjeto("APONTAMENTO", apontamento, por),
+  antes: dadosDaImagem(apontamento, imagem),
+  depois: null,
+});
+
+export const apontamentoSeguiuFase = (
+  apontamento: Pick<ApontamentoDeProjeto, "id" | "projetoId" | "titulo"> & {
+    readonly documentoId: string;
+    readonly revisaoId: string;
+  },
+  destino: Pick<Documento, "id" | "fase">,
+  por: Autoria,
+): EventoDeApontamento => ({
+  tipo: "APONTAMENTO_SEGUIU_FASE",
+  ...noProjeto("APONTAMENTO", apontamento, por),
+  antes: null,
+  depois: {
+    titulo: apontamento.titulo,
+    documentoOrigemId: apontamento.documentoId,
+    revisaoOrigemId: apontamento.revisaoId,
+    documentoDestinoId: destino.id,
+    faseDestino: destino.fase,
+  },
 });

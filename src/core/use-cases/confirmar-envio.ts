@@ -20,7 +20,12 @@ import {
   type Envio,
 } from "@/core/domain/envio";
 import { conflito, ErroDeDominio, naoEncontrado } from "@/core/domain/erros";
-import { arquivoEnviado, revisaoArquivada, type ArquivoDoDocumento } from "@/core/domain/eventos";
+import {
+  apontamentoSeguiuFase,
+  arquivoEnviado,
+  revisaoArquivada,
+  type ArquivoDoDocumento,
+} from "@/core/domain/eventos";
 import { descreverFormato } from "@/core/domain/formato";
 import { exigirEnviar, podeVerDocumentos } from "@/core/domain/policies";
 import type { IStorageGateway } from "@/core/ports/storage-gateway";
@@ -163,6 +168,7 @@ async function lerDesfecho({ documentos }: Repositorios, envio: Envio): Promise<
 interface EnvioConferido {
   readonly versaoDoPadrao: number;
   readonly documento: Documento;
+  readonly primeiroEnvioDoDocumento: boolean;
   readonly destino: DestinoDoArquivo<Revisao>;
   readonly titulo: string;
   /** A deste arquivo ou, sem ela, a que a revisão mantém. */
@@ -209,6 +215,7 @@ async function conferirDeNovo(
   return {
     versaoDoPadrao,
     documento,
+    primeiroEnvioDoDocumento: lidas.length === 0,
     destino: { naWip: semArquivos(naWip), versao, aArquivar: semArquivos(aArquivar) },
     titulo,
     descricao: envio.descricao ?? descricaoAnterior(revisoes),
@@ -219,9 +226,16 @@ async function gravarArquivo(
   repositorios: Repositorios,
   { agora }: ContextoDeArquivos,
   envio: Envio,
-  { versaoDoPadrao, documento, destino: { naWip, versao, aArquivar }, titulo, descricao }: EnvioConferido,
+  {
+    versaoDoPadrao,
+    documento,
+    primeiroEnvioDoDocumento,
+    destino: { naWip, versao, aArquivar },
+    titulo,
+    descricao,
+  }: EnvioConferido,
 ): Promise<ArquivoDoDocumento> {
-  const { documentos } = repositorios;
+  const { documentos, apontamentos } = repositorios;
   const { codigo, numero, formato, tamanho, sha256, nomeOriginal, oQueMudou, autorId } = envio;
   const nova = {
     id: crypto.randomUUID(),
@@ -262,10 +276,38 @@ async function gravarArquivo(
   await documentos.acrescentarArquivo(documento, arquivo);
   await documentos.salvarEnvio({ ...envio, situacao: "CONFIRMADO", arquivoId: arquivo.id });
   const por = { usuarioId: autorId, agora };
+
+  const eventosDePropagacao = [];
+  if (primeiroEnvioDoDocumento) {
+    const anterior = await documentos.semEscopo.documentoNaFaseAnterior(
+      documento.projetoId,
+      documento.chavePrancha,
+      documento.fase,
+    );
+    if (anterior) {
+      const propagaveis = (await apontamentos.semEscopo.emAbertoDoDocumento(anterior.id)).filter(
+        (item): item is typeof item & { readonly documentoId: string; readonly revisaoId: string } =>
+          item.documentoId !== null && item.revisaoId !== null,
+      );
+      if (propagaveis.length > 0) {
+        await apontamentos.seguirParaFase(
+          documento.projetoId,
+          propagaveis.map(({ id }) => id),
+          documento.id,
+          agora,
+        );
+        for (const apontamento of propagaveis) {
+          eventosDePropagacao.push(apontamentoSeguiuFase(apontamento, documento, por));
+        }
+      }
+    }
+  }
+
   await registrarEventos(
     repositorios,
     arquivoEnviado(gravado, por),
     ...(aArquivar ? [revisaoArquivada(documento, { arquivada: aArquivar, nova: revisao }, por)] : []),
+    ...eventosDePropagacao,
   );
   return gravado;
 }

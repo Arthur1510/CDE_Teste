@@ -215,7 +215,7 @@ describe("abrirProjeto", () => {
 
     expect(await abrir(ria.coordenador)).toEqual([
       "COORDENADOR",
-      ["DOCUMENTOS", "APROVACOES", "AUDITORIA", "CONFIGURACOES"],
+      ["DOCUMENTOS", "APROVACOES", "APONTAMENTOS", "AUDITORIA", "CONFIGURACOES"],
       7,
       true,
     ]);

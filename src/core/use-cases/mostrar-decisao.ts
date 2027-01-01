@@ -1,3 +1,10 @@
+import {
+  estaVencido,
+  type ApontamentoDeProjeto,
+  type PrioridadeDoApontamento,
+  type StatusDoApontamento,
+  type VisibilidadeDoApontamento,
+} from "@/core/domain/apontamento";
 import type { Disciplina } from "@/core/domain/disciplina";
 import {
   compartilharRevisao,
@@ -16,6 +23,7 @@ import {
   pedidoPendente,
   situacaoDoPedido,
   temConteudoProprio,
+  type DestinoDeApontamentoNoPedido,
   type SituacaoDoPedido,
   type Submissao,
 } from "@/core/domain/submissao";
@@ -36,14 +44,18 @@ export interface PedidoExibido extends Pick<Submissao, "situacao" | "versao" | "
 
 export type NomesPorId = ReadonlyMap<string, string>;
 
-/** Os de quem pediu e de quem decidiu, também se já saíram do projeto. */
+/** Os de quem pediu, decidiu, responsáveis de apontamentos e novos responsáveis agendados, também se já saíram do projeto. */
 export const lerNomes = (
   { usuarios }: Repositorios,
   revisoes: readonly Pick<RevisaoComSubmissoes, "submissoes">[],
+  extras: readonly string[] = [],
 ): Promise<NomesPorId> => {
-  const pessoas = revisoes.flatMap(({ submissoes }) =>
-    submissoes.flatMap(({ pedidaPor, decididaPor }) => [pedidaPor, ...(decididaPor === null ? [] : [decididaPor])]),
-  );
+  const pessoas = [
+    ...revisoes.flatMap(({ submissoes }) =>
+      submissoes.flatMap(({ pedidaPor, decididaPor }) => [pedidaPor, ...(decididaPor === null ? [] : [decididaPor])]),
+    ),
+    ...extras,
+  ];
   return usuarios.nomes([...new Set(pessoas)]);
 };
 
@@ -75,6 +87,29 @@ export const citar = ({ numero, estado }: Pick<Revisao, "numero" | "estado">): R
   estado,
 });
 
+export type DestinoAgendadoExibido =
+  | { readonly destino: "RESOLVER" }
+  | {
+      readonly destino: "LIBERAR_VISIBILIDADE";
+      readonly novaVisibilidade: "EQUIPES_SELECIONADAS" | "TODAS_EQUIPES";
+      readonly novasEquipes: readonly { readonly id: string; readonly nome: string }[];
+      readonly novoResponsavel: { readonly id: string; readonly nome: string } | null;
+    };
+
+export interface ApontamentoNaDecisao {
+  readonly id: string;
+  readonly titulo: string;
+  readonly status: StatusDoApontamento;
+  readonly prioridade: PrioridadeDoApontamento;
+  readonly visibilidade: VisibilidadeDoApontamento;
+  readonly pavimento: string;
+  readonly prazo: string;
+  readonly estaVencido: boolean;
+  readonly responsavelNome: string;
+  /** Preenchido apenas em `PEDIDO` quando a equipe agendou um destino para este apontamento. */
+  readonly destinoAgendado: DestinoAgendadoExibido | null;
+}
+
 export interface ItemDaFila extends Pick<Revisao, "codigo" | "titulo" | "compartilhadaEm"> {
   readonly documentoId: string;
   readonly revisaoId: string;
@@ -95,6 +130,8 @@ export interface ItemDaFila extends Pick<Revisao, "codigo" | "titulo" | "compart
   readonly maisNova: { readonly rxx: string; readonly pedido: SituacaoDoPedido } | null;
   /** Quem decide pediu a aprovação ou enviou algum dos arquivos da versão atual. */
   readonly conteudoProprio: boolean;
+  /** Apontamentos em aberto do documento no escopo de quem decide. Ausente quando não há nenhum; nunca impede aprovar nem publicar. */
+  readonly apontamentosEmAberto?: readonly ApontamentoNaDecisao[];
 }
 
 export interface TrocaPrevista {
@@ -129,14 +166,46 @@ function mostrarMaisNova(revisao: Revisao, comSubmissoes: readonly RevisaoComSub
   return { rxx: codigoDaRevisao(emWip.numero), pedido: situacaoDoPedido(emWip, submissoes)! };
 }
 
+function mostrarDestinoAgendado(
+  destino: DestinoDeApontamentoNoPedido,
+  equipePorId: ReadonlyMap<string, Equipe>,
+  nomes: NomesPorId,
+): DestinoAgendadoExibido {
+  if (destino.destino === "RESOLVER") return { destino: "RESOLVER" };
+  return {
+    destino: "LIBERAR_VISIBILIDADE",
+    novaVisibilidade: destino.novaVisibilidade,
+    novasEquipes: destino.novasEquipesIds
+      .map((id) => equipePorId.get(id))
+      .filter((equipe): equipe is Equipe => Boolean(equipe))
+      .map(({ id, nome }) => ({ id, nome })),
+    novoResponsavel:
+      destino.novoResponsavelId === null
+        ? null
+        : {
+            id: destino.novoResponsavelId,
+            nome: nomes.get(destino.novoResponsavelId) ?? "Responsável",
+          },
+  };
+}
+
 /** Nulo se não há o que decidir. */
 export function montarItem(
   { documento, revisaoId, revisoes }: RevisaoADecidir,
-  { disciplinas, equipes, nomes, por }: {
+  {
+    disciplinas,
+    equipes,
+    nomes,
+    por,
+    apontamentosDoDocumento = [],
+    destinosDoPedido = [],
+  }: {
     readonly disciplinas: readonly Disciplina[];
     readonly equipes: readonly Equipe[];
     readonly nomes: NomesPorId;
     readonly por: Autoria;
+    readonly apontamentosDoDocumento?: readonly ApontamentoDeProjeto[];
+    readonly destinosDoPedido?: readonly DestinoDeApontamentoNoPedido[];
   },
 ): { readonly item: ItemDaFila; readonly troca: TrocaPrevista } | null {
   const lida = revisoes.find(({ revisao }) => revisao.id === revisaoId)!;
@@ -152,6 +221,8 @@ export function montarItem(
   const devolvida = pendente && devolucaoAnterior(pendente, revisoes.flatMap((uma) => uma.submissoes));
   const daDevolvida = devolvida && revisoes.find((uma) => uma.revisao.id === devolvida.revisaoId)!.revisao;
   const { id, codigo, nome, equipeId } = disciplinas.find((disciplina) => disciplina.id === documento.disciplinaId)!;
+  const equipePorId = new Map(equipes.map((equipe) => [equipe.id, equipe]));
+  const destinosPorApontamento = new Map(destinosDoPedido.map((destino) => [destino.apontamentoId, destino]));
   const item: ItemDaFila = {
     documentoId: documento.id,
     revisaoId,
@@ -168,6 +239,23 @@ export function montarItem(
     vaiParaArquivado: troca.arquivada && citar({ ...troca.arquivada, estado: troca.depois.estado }),
     maisNova: mostrarMaisNova(revisao, revisoes),
     conteudoProprio: temConteudoProprio(por.usuarioId, pedido, revisao, arquivos),
+    ...(apontamentosDoDocumento.length > 0 && {
+      apontamentosEmAberto: apontamentosDoDocumento.map((apontamento) => {
+        const agendado = troca.tipo === "PEDIDO" ? destinosPorApontamento.get(apontamento.id) : undefined;
+        return {
+          id: apontamento.id,
+          titulo: apontamento.titulo,
+          status: apontamento.status,
+          prioridade: apontamento.prioridade,
+          visibilidade: apontamento.visibilidade,
+          pavimento: apontamento.pavimento,
+          prazo: apontamento.prazo,
+          estaVencido: estaVencido(apontamento, por.agora),
+          responsavelNome: nomes.get(apontamento.responsavelId) ?? "Responsável",
+          destinoAgendado: agendado ? mostrarDestinoAgendado(agendado, equipePorId, nomes) : null,
+        };
+      }),
+    }),
   };
   return { item, troca };
 }

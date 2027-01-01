@@ -52,4 +52,11 @@ describe("segredos fora do repositório e do browser (C05)", () => {
       .filter((linha) => /^\s*[A-Z_]+=./.test(linha));
     expect(comValor).toEqual([]);
   });
+
+  it("nenhuma rota sob /p/[projetoId]/ usa loading.tsx (impede HTTP 200 por streaming antes de notFound)", () => {
+    const loadings = arquivosDoRepositorio().filter((caminho) =>
+      /^src\/app\/\(sessao\)\/p\/\[projetoId\]\/.*\/loading\.[jt]sx?$/.test(caminho),
+    );
+    expect(loadings).toEqual([]);
+  });
 });

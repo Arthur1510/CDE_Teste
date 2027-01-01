@@ -2,9 +2,12 @@ import type { Disciplina } from "@/core/domain/disciplina";
 import {
   allowedActionsDaFila,
   exigirVerAprovacoes,
+  vinculoAtivo,
   type AcaoDaFila,
   type AllowedActions,
 } from "@/core/domain/policies";
+import { pedidoPendente } from "@/core/domain/submissao";
+import { escopoDeApontamentos } from "@/core/domain/visibilidade";
 import type { TipoDeDecisao } from "@/core/ports/documento-repository";
 import { acessarDocumentos } from "./acessar-documentos";
 import type { Contexto } from "./contexto";
@@ -38,7 +41,7 @@ export const listarFila = (
   dados: { readonly projetoId: string; readonly parametros?: ParametrosDaUrl },
 ): Promise<FilaListada> =>
   contexto.unitOfWork.run(async (repositorios) => {
-    const { documentos, projetos } = repositorios;
+    const { documentos, projetos, apontamentos } = repositorios;
     const { projeto, usuario, acesso, escopo, disciplinas } = await acessarDocumentos(
       repositorios,
       contexto,
@@ -51,11 +54,43 @@ export const listarFila = (
     const disciplinaId = disciplinas.find(({ id }) => id === ler("disciplina"))?.id;
     const pagina = lerNumeroDaPagina(ler);
     const { totais, linhas } = await documentos.fila(escopo, { tipo, disciplinaId, pagina, porPagina: ITENS_POR_PAGINA });
+
+    const escopoApont = escopoDeApontamentos(vinculoAtivo(acesso)!, disciplinas);
+    const documentoIdsUnicos = [...new Set(linhas.map(({ documento }) => documento.id))];
+    const submissoesPendentesIds = linhas.flatMap(({ revisaoId, revisoes }) => {
+      const lida = revisoes.find(({ revisao }) => revisao.id === revisaoId);
+      const pendente = lida ? pedidoPendente(lida.submissoes) : null;
+      return pendente ? [pendente.id] : [];
+    });
+
+    const [equipes, apontamentosPorDocEntradas, destinosPorPedido] = await Promise.all([
+      projetos.equipes(projeto.id),
+      Promise.all(
+        documentoIdsUnicos.map(
+          async (docId) => [docId, await apontamentos.emAbertoDoDocumento(escopoApont, docId)] as const,
+        ),
+      ),
+      apontamentos.destinosDosPedidos(submissoesPendentesIds),
+    ]);
+
+    const apontamentosPorDoc = new Map(apontamentosPorDocEntradas);
+
+    const nomesExtras = [
+      ...[...apontamentosPorDoc.values()].flatMap((lista) => lista.map(({ responsavelId }) => responsavelId)),
+      ...[...destinosPorPedido.values()].flatMap((lista) =>
+        lista.flatMap((destino) =>
+          destino.destino === "LIBERAR_VISIBILIDADE" && destino.novoResponsavelId !== null
+            ? [destino.novoResponsavelId]
+            : [],
+        ),
+      ),
+    ];
+
     const nomes = await lerNomes(
       repositorios,
       linhas.flatMap(({ revisoes }) => revisoes),
+      nomesExtras,
     );
-    const equipes = await projetos.equipes(projeto.id);
     const por = { usuarioId: usuario.id, agora: contexto.agora };
     return {
       tipo,
@@ -66,7 +101,16 @@ export const listarFila = (
       porPagina: ITENS_POR_PAGINA,
       // Outra pessoa pode ter decidido depois que a consulta escolheu a linha: ela já não é desta aba.
       itens: linhas.flatMap((linha) => {
-        const montado = montarItem(linha, { disciplinas, equipes, nomes, por });
+        const lida = linha.revisoes.find(({ revisao }) => revisao.id === linha.revisaoId);
+        const pendente = lida ? pedidoPendente(lida.submissoes) : null;
+        const montado = montarItem(linha, {
+          disciplinas,
+          equipes,
+          nomes,
+          por,
+          apontamentosDoDocumento: apontamentosPorDoc.get(linha.documento.id) ?? [],
+          destinosDoPedido: pendente ? (destinosPorPedido.get(pendente.id) ?? []) : [],
+        });
         return montado?.troca.tipo === tipo ? [montado.item] : [];
       }),
       allowedActions: allowedActionsDaFila(acesso),

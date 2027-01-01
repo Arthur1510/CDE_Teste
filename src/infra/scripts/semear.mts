@@ -1,7 +1,17 @@
 import { createHash, randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
+import {
+  chaveDefinitivaDeImagem,
+  descreverFormatoDeImagem,
+  type ApontamentoDeProjeto,
+  type ComentarioDeApontamento,
+  type ImagemDeApontamento,
+  type PosicaoNaPrancha,
+} from "@/core/domain/apontamento";
+import { diaDoBrasil } from "@/core/domain/dia";
 import type { Disciplina } from "@/core/domain/disciplina";
 import {
+  arquivosDaVersao,
   ESTADOS,
   tituloExibido,
   type Arquivo,
@@ -12,6 +22,9 @@ import {
 import { nomeParaDownload } from "@/core/domain/envio";
 import { invalido } from "@/core/domain/erros";
 import {
+  apontamentoComentado,
+  apontamentoCriado,
+  apontamentoImagemAnexada,
   aprovacaoPedida,
   arquivoEnviado,
   pastaCriada,
@@ -26,7 +39,7 @@ import { chaveDaPrancha, codigoDaRevisao, conferirCampos, montarNome } from "@/c
 import { novaPasta, type Pasta } from "@/core/domain/pasta";
 import { aprovarPedido, cancelarPedido, devolverPedido, pedirAprovacao } from "@/core/domain/submissao";
 import { lerEmail } from "@/core/domain/usuario";
-import type { EscopoDeVisibilidade } from "@/core/domain/visibilidade";
+import type { EscopoDeApontamentos, EscopoDeVisibilidade } from "@/core/domain/visibilidade";
 import type { Repositorios } from "@/core/ports/unit-of-work";
 import { listarPessoas } from "@/core/use-cases/abrir-projeto";
 import { concederAdministrador } from "@/core/use-cases/conceder-administrador";
@@ -39,6 +52,7 @@ import { listarMeusProjetos } from "@/core/use-cases/listar-meus-projetos";
 import { registrarEventos } from "@/core/use-cases/registrar-eventos";
 import { lerConfig } from "../config";
 import { criarContainer } from "../container";
+import { APONTAMENTOS_DE_TESTE, imagemDeTeste } from "../local/apontamentos-de-teste";
 import { conteudoDeTeste, DOCUMENTOS_DE_TESTE, type DocumentoDeTeste, type RevisaoDeTeste } from "../local/documentos-de-teste";
 import { codigosEnviados } from "../local/mensagens";
 import { ArquivosEmDisco } from "../local/storage-local";
@@ -310,6 +324,189 @@ async function prepararArquivos(contexto: Contexto, projetoId: string, pastaLoca
   }
 }
 
+const diasDepois = (dias: number) => new Date(agora.getTime() + dias * 24 * 60 * 60 * 1000);
+
+const prepararApontamentos = ({ unitOfWork }: Contexto, projetoId: string): Promise<void> =>
+  unitOfWork.run(async (repositorios) => {
+    const { apontamentos, documentos, projetos, usuarios } = repositorios;
+    await projetos.bloquear(projetoId);
+    const escopoTodos: EscopoDeApontamentos = { projetoId, acesso: "TODOS_PROJETO" };
+    const existentes = await apontamentos.listar(
+      escopoTodos,
+      { status: "TODOS" },
+      { ordem: "CRIADO_EM", sentido: "CRESCENTE", pagina: 1, porPagina: 500 },
+    );
+    const titulosExistentes = new Set(existentes.itens.map(({ apontamento }) => apontamento.titulo));
+
+    const disciplinas = await projetos.disciplinas(projetoId);
+    const equipes = await projetos.equipes(projetoId);
+    const equipePorNome = new Map(equipes.map(({ id, nome }) => [nome, id]));
+
+    const emTudo = { disciplinas: "TODAS", fases: "TODAS", pastas: "TODAS", estados: ESTADOS } as const;
+    const { linhas } = await documentos.listar(
+      { projetoId, regras: [emTudo] },
+      {},
+      { ordem: "CODIGO", sentido: "CRESCENTE", pagina: 1, porPagina: 200 },
+    );
+    const revisoesPorDoc = new Map<string, Awaited<ReturnType<typeof documentos.semEscopo.revisoes>>>();
+    const docPorChave = new Map<string, Documento>();
+    for (const { documento, exibida } of linhas) {
+      docPorChave.set(`${documento.fase}:${exibida.codigo}`, documento);
+      revisoesPorDoc.set(documento.id, await documentos.semEscopo.revisoes(documento.id));
+    }
+
+    const usuarioPorEmail = async (email: string) => (await usuarios.porEmail(lerEmail(email)))!.id;
+
+    for (const item of APONTAMENTOS_DE_TESTE) {
+      if (titulosExistentes.has(item.titulo)) continue;
+      const disciplina = disciplinas.find(({ codigo }) => codigo === item.disciplina);
+      if (!disciplina) continue;
+
+      let documentoId: string | null = null;
+      let revisaoId: string | null = null;
+      let posicao: PosicaoNaPrancha | null = null;
+      let resolvidoNaRevisaoId: string | null = null;
+
+      if (item.prancha) {
+        const doc = docPorChave.get(`${item.prancha.fase}:${item.prancha.codigo}`);
+        if (!doc) continue;
+        const revisoes = revisoesPorDoc.get(doc.id) ?? [];
+        const alvo = revisoes.find(({ revisao }) => revisao.numero === item.prancha!.revisaoNumero);
+        if (!alvo) continue;
+        documentoId = doc.id;
+        revisaoId = alvo.revisao.id;
+        if (item.prancha.pino) {
+          const pdf = arquivosDaVersao(alvo.arquivos, alvo.revisao.versaoAtual).find(({ formato }) => formato === "PDF");
+          if (pdf) {
+            posicao = {
+              tipo: "PRANCHA",
+              arquivoId: pdf.id,
+              pagina: item.prancha.pino.pagina,
+              x: item.prancha.pino.x,
+              y: item.prancha.pino.y,
+            };
+          }
+        }
+        if (item.resolvidoNaRevisaoNumero !== undefined) {
+          resolvidoNaRevisaoId =
+            revisoes.find(({ revisao }) => revisao.numero === item.resolvidoNaRevisaoNumero)?.revisao.id ?? null;
+        }
+      }
+
+      const documentoRelacionadoId = item.documentoRelacionado
+        ? (docPorChave.get(`${item.documentoRelacionado.fase}:${item.documentoRelacionado.codigo}`)?.id ?? null)
+        : null;
+
+      const equipesVisiveisIds =
+        item.visibilidade === "EQUIPES_SELECIONADAS"
+          ? (item.equipesVisiveis ?? [])
+              .map((nome) => equipePorNome.get(nome))
+              .filter((id): id is string => Boolean(id) && id !== disciplina.equipeId)
+          : [];
+
+      const autorId = await usuarioPorEmail(item.autorEmail);
+      const responsavelId = await usuarioPorEmail(item.responsavelEmail);
+      const criadoEm = diasAntes(item.criadoDiasAtras);
+
+      const novo: ApontamentoDeProjeto = {
+        id: randomUUID(),
+        projetoId,
+        tipo: "PROJETO",
+        disciplinaId: disciplina.id,
+        documentoId,
+        revisaoId,
+        visibilidade: item.visibilidade,
+        equipesVisiveisIds,
+        titulo: item.titulo,
+        descricao: item.descricao,
+        pavimento: item.pavimento,
+        local: item.local,
+        prioridade: item.prioridade,
+        status: item.status,
+        responsavelId,
+        prazo: diaDoBrasil(diasDepois(item.prazoEmDias)),
+        posicao,
+        documentoRelacionadoId,
+        resolvidoNaRevisaoId,
+        autorId,
+        criadoEm,
+        atualizadoEm: criadoEm,
+      };
+      await apontamentos.salvar(novo);
+      await registrarEventos(repositorios, apontamentoCriado(novo, { usuarioId: autorId, agora: criadoEm }));
+
+      for (const comentarioItem of item.comentarios ?? []) {
+        const comentarioAutorId = await usuarioPorEmail(comentarioItem.autorEmail);
+        const comentarioEm = diasAntes(comentarioItem.diasAtras);
+        const comentario: ComentarioDeApontamento = {
+          id: randomUUID(),
+          projetoId,
+          apontamentoId: novo.id,
+          autorId: comentarioAutorId,
+          texto: comentarioItem.texto,
+          criadoEm: comentarioEm,
+        };
+        await apontamentos.acrescentarComentario(comentario);
+        await registrarEventos(
+          repositorios,
+          apontamentoComentado(novo, comentario, { usuarioId: comentarioAutorId, agora: comentarioEm }),
+        );
+      }
+
+      for (const imagemItem of item.imagens ?? []) {
+        const imagemAutorId = await usuarioPorEmail(imagemItem.autorEmail);
+        const conteudo = imagemDeTeste(imagemItem.nomeOriginal);
+        const idDaImagem = randomUUID();
+        const imagem: ImagemDeApontamento = {
+          id: idDaImagem,
+          projetoId,
+          apontamentoId: novo.id,
+          formato: "PNG",
+          tamanho: conteudo.length,
+          sha256: createHash("sha256").update(conteudo).digest("hex"),
+          nomeOriginal: imagemItem.nomeOriginal,
+          chaveStorage: chaveDefinitivaDeImagem({ id: idDaImagem, projetoId }),
+          autorId: imagemAutorId,
+          criadoEm,
+        };
+        await apontamentos.acrescentarImagem(imagem);
+        await registrarEventos(
+          repositorios,
+          apontamentoImagemAnexada(novo, imagem, { usuarioId: imagemAutorId, agora: criadoEm }),
+        );
+      }
+    }
+  });
+
+async function prepararImagensDeApontamentos(
+  { unitOfWork }: Contexto,
+  projetoId: string,
+  pastaLocal: string,
+): Promise<void> {
+  const escopoTodos: EscopoDeApontamentos = { projetoId, acesso: "TODOS_PROJETO" };
+  const imagens = await unitOfWork.run(async ({ apontamentos }) => {
+    const { itens } = await apontamentos.listar(
+      escopoTodos,
+      { status: "TODOS" },
+      { ordem: "CRIADO_EM", sentido: "CRESCENTE", pagina: 1, porPagina: 500 },
+    );
+    const detalhes = await Promise.all(itens.map(({ apontamento }) => apontamentos.abrir(escopoTodos, apontamento.id)));
+    return detalhes.flatMap((detalhe) => detalhe?.imagens ?? []);
+  });
+  const emDisco = new ArquivosEmDisco(pastaLocal);
+  for (const { nomeOriginal, formato, tamanho, sha256, chaveStorage } of imagens) {
+    const conteudo = imagemDeTeste(nomeOriginal);
+    if (createHash("sha256").update(conteudo).digest("hex") !== sha256) continue;
+    if (await emDisco.ler(chaveStorage)) continue;
+    await emDisco.gravar(chaveStorage, Readable.from([conteudo]), {
+      tamanho,
+      etag: createHash("md5").update(conteudo).digest("hex"),
+      tipoDeConteudo: descreverFormatoDeImagem(formato).mime,
+      nomeParaDownload: nomeOriginal,
+    });
+  }
+}
+
 await executarScript(async () => {
   const config = lerConfig(process.env);
   if (config.runtime !== "local") throw invalido("Os usuários de teste só existem no modo local.");
@@ -321,5 +518,7 @@ await executarScript(async () => {
   await prepararEquipesEMembros(administrador, projetoId);
   await prepararDocumentos(administrador, projetoId);
   await prepararArquivos(administrador, projetoId, config.pastaLocal);
+  await prepararApontamentos(administrador, projetoId);
+  await prepararImagensDeApontamentos(administrador, projetoId, config.pastaLocal);
   console.log("Usuários e documentos de teste prontos. Use o atalho em /entrar.");
 });

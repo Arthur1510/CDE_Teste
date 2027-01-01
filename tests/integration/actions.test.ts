@@ -249,6 +249,75 @@ const DE_DECISOES: Record<string, (alvo: Alvo) => unknown> = {
     itens: [{ documentoId: documentoComPedidoId, revisaoId: compartilhadaId }],
   }),
 };
+
+const APONTAMENTOS = "app/(sessao)/p/[projetoId]/apontamentos/actions.ts";
+const SHA256_EXEMPLO = "a".repeat(64);
+const MD5_EXEMPLO = "b".repeat(32);
+
+/** Só coordenação e projetistas (OBRA, LEITOR e adminGeral não membro recebem NAO_ENCONTRADO). */
+const DE_APONTAMENTOS: Record<string, (alvo: Alvo) => unknown> = {
+  [`${APONTAMENTOS}#criarApontamentoAction`]: ({ id, disciplinaDaEquipe, membroId }) => ({
+    projetoId: id,
+    disciplinaId: disciplinaDaEquipe,
+    titulo: "Conferir cota do eixo",
+    pavimento: "Térreo",
+    responsavelId: membroId,
+    prazo: "2027-02-15",
+    visibilidade: "TODAS_EQUIPES",
+  }),
+  [`${APONTAMENTOS}#atualizarApontamentoAction`]: ({ id, documentoId }) => ({
+    projetoId: id,
+    apontamentoId: documentoId,
+    titulo: "Título revisado",
+  }),
+  [`${APONTAMENTOS}#vincularPranchaApontamentoAction`]: ({ id, documentoId, compartilhadaId }) => ({
+    projetoId: id,
+    apontamentoId: documentoId,
+    documentoId,
+    revisaoId: compartilhadaId,
+  }),
+  [`${APONTAMENTOS}#alterarVisibilidadeApontamentoAction`]: ({ id, documentoId }) => ({
+    projetoId: id,
+    apontamentoId: documentoId,
+    visibilidade: "INTERNO",
+  }),
+  [`${APONTAMENTOS}#alterarStatusApontamentoAction`]: ({ id, documentoId }) => ({
+    projetoId: id,
+    apontamentoId: documentoId,
+    acao: "INICIAR",
+  }),
+  [`${APONTAMENTOS}#reabrirApontamentoAction`]: ({ id, documentoId }) => ({
+    projetoId: id,
+    apontamentoId: documentoId,
+  }),
+  [`${APONTAMENTOS}#comentarApontamentoAction`]: ({ id, documentoId }) => ({
+    projetoId: id,
+    apontamentoId: documentoId,
+    texto: "Ajuste verificado",
+  }),
+  [`${APONTAMENTOS}#iniciarEnvioImagemAction`]: ({ id, documentoId }) => ({
+    projetoId: id,
+    apontamentoId: documentoId,
+    nomeOriginal: "captura.png",
+    mime: "image/png",
+    tamanho: 1024,
+    sha256: SHA256_EXEMPLO,
+    md5: MD5_EXEMPLO,
+  }),
+  [`${APONTAMENTOS}#confirmarEnvioImagemAction`]: ({ envioId }) => ({ envioId }),
+  [`${APONTAMENTOS}#removerImagemApontamentoAction`]: ({ id, documentoId, arquivoId }) => ({
+    projetoId: id,
+    apontamentoId: documentoId,
+    imagemId: arquivoId,
+  }),
+  [`${APONTAMENTOS}#abrirApontamentoAction`]: ({ id, documentoId }) => ({
+    projetoId: id,
+    apontamentoId: documentoId,
+  }),
+  [`${APONTAMENTOS}#prepararNovoApontamentoAction`]: ({ id }) => ({ projetoId: id }),
+  [`${APONTAMENTOS}#listarApontamentosAction`]: ({ id }) => ({ projetoId: id }),
+};
+
 const COM_PROJETO = {
   ...DE_PROJETO,
   ...DE_ENVIO,
@@ -258,6 +327,7 @@ const COM_PROJETO = {
   ...DE_ACESSO,
   ...DE_PEDIDOS,
   ...DE_DECISOES,
+  ...DE_APONTAMENTOS,
 };
 
 let provedor: Awaited<ReturnType<typeof provedorLocal>>;

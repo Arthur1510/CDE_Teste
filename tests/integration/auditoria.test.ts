@@ -5,11 +5,27 @@ import { prerender } from "react-dom/static";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { criarContaDoConvite } from "@/app/(conta)/actions";
 import PaginaDeAuditoria, { generateMetadata } from "@/app/(sessao)/p/[projetoId]/auditoria/page";
+import {
+  chaveDefinitivaDeImagem,
+  type ApontamentoDeProjeto,
+  type ComentarioDeApontamento,
+  type ImagemDeApontamento,
+} from "@/core/domain/apontamento";
 import { TIPOS_DE_EVENTO_DO_PROJETO } from "@/core/domain/auditoria";
 import type { EventoAuditavel } from "@/core/domain/eventos";
 import {
   acessoLiberado,
   acessoRemovido,
+  apontamentoAtualizado,
+  apontamentoComentado,
+  apontamentoCriado,
+  apontamentoImagemAnexada,
+  apontamentoImagemRemovida,
+  apontamentoPranchaVinculada,
+  apontamentoReaberto,
+  apontamentoSeguiuFase,
+  apontamentoStatusAlterado,
+  apontamentoVisibilidadeAlterada,
   aprovacaoPedida,
   arquivoBaixado,
   arquivoEnviado,
@@ -231,6 +247,66 @@ describe("consultarAuditoria (C43, C44)", () => {
       AGORA,
     );
 
+    const apId = randomUUID();
+    const apontamentoExemplo: ApontamentoDeProjeto = {
+      id: apId,
+      projetoId: ria.id,
+      tipo: "PROJETO",
+      disciplinaId: ria.disciplinas.ARQ,
+      documentoId: null,
+      revisaoId: null,
+      visibilidade: "INTERNO",
+      equipesVisiveisIds: [],
+      titulo: "Ajustar cota do hall",
+      descricao: null,
+      pavimento: "Térreo",
+      local: null,
+      prioridade: "MEDIA",
+      status: "ABERTO",
+      responsavelId: ana.usuario.id,
+      prazo: "2027-02-01",
+      posicao: null,
+      documentoRelacionadoId: null,
+      resolvidoNaRevisaoId: null,
+      autorId: ria.coordenador.usuario.id,
+      criadoEm: AGORA,
+      atualizadoEm: AGORA,
+    };
+    const apontamentoVinculado = {
+      ...apontamentoExemplo,
+      documentoId: gravado.documento.id,
+      revisaoId: r02.id,
+    };
+    const apontamentoVisivel = {
+      ...apontamentoVinculado,
+      visibilidade: "EQUIPES_SELECIONADAS" as const,
+      equipesVisiveisIds: [eqArq.id],
+      responsavelId: ria.coordenador.usuario.id,
+    };
+    const apontamentoResolvido = { ...apontamentoVisivel, status: "RESOLVIDO" as const };
+    const apontamentoReabertoEx = { ...apontamentoResolvido, status: "EM_ANDAMENTO" as const };
+    const comentarioExemplo: ComentarioDeApontamento = {
+      id: randomUUID(),
+      projetoId: ria.id,
+      apontamentoId: apId,
+      autorId: ana.usuario.id,
+      texto: "Corrigido na R02",
+      criadoEm: AGORA,
+    };
+    const imagemExemplo: ImagemDeApontamento = {
+      id: randomUUID(),
+      projetoId: ria.id,
+      apontamentoId: apId,
+      formato: "PNG",
+      tamanho: 120,
+      sha256: "a".repeat(64),
+      nomeOriginal: "cota-hall.png",
+      chaveStorage: chaveDefinitivaDeImagem({ id: randomUUID(), projetoId: ria.id }),
+      autorId: ana.usuario.id,
+      criadoEm: AGORA,
+    };
+    await unitOfWork.run(({ apontamentos }) => apontamentos.salvar(apontamentoVinculado));
+
     const extras: readonly EventoAuditavel[] = [
       projetoRenomeado(projetoGravado, { ...projetoGravado, nome: "Residencial Renomeado" }, porCoord),
       equipeCriada({ equipe: eqArq, disciplinasDoProjeto: disciplinas }, porCoord),
@@ -262,6 +338,16 @@ describe("consultarAuditoria (C43, C44)", () => {
       pedidoDevolvido(gravado.documento, { revisao: r02, submissao: subDevolvida, conteudoProprio: true }, porCoord),
       revisaoCompartilhada(gravado.documento, { revisao: r02, submissao: subAprovada, conteudoProprio: false }, porCoord),
       revisaoPublicada(gravado.documento, { publicada: revisaoPub, conteudoProprio: false }, porCoord),
+      apontamentoCriado(apontamentoExemplo, porCoord),
+      apontamentoAtualizado(apontamentoExemplo, { ...apontamentoExemplo, pavimento: "1º Pavimento" }, porCoord),
+      apontamentoPranchaVinculada(apontamentoVinculado, porCoord),
+      apontamentoVisibilidadeAlterada(apontamentoVinculado, apontamentoVisivel, porCoord),
+      apontamentoStatusAlterado(apontamentoVisivel, apontamentoResolvido, porAna),
+      apontamentoReaberto(apontamentoResolvido, apontamentoReabertoEx, porCoord),
+      apontamentoComentado(apontamentoVinculado, comentarioExemplo, porAna),
+      apontamentoImagemAnexada(apontamentoVinculado, imagemExemplo, porAna),
+      apontamentoImagemRemovida(apontamentoVinculado, imagemExemplo, porCoord),
+      apontamentoSeguiuFase(apontamentoVinculado, { id: gravado.documento.id, fase: "EXECUTIVO" }, porAna),
     ];
     await unitOfWork.run(({ eventos }) => eventos.registrar(extras));
 
@@ -288,18 +374,26 @@ describe("consultarAuditoria (C43, C44)", () => {
       projetoId: ria.id,
       parametros: { periodo: "tudo" },
     });
+    const todosRegistros = [...resultado.registros];
+    for (let pagina = 2; todosRegistros.length < resultado.total; pagina += 1) {
+      const proxima = await consultarAuditoria(ria.coordenador.em(), {
+        projetoId: ria.id,
+        parametros: { periodo: "tudo", pagina: String(pagina) },
+      });
+      todosRegistros.push(...proxima.registros);
+    }
 
     // Lista de pessoas inclui quem já saiu do projeto (`ana`) e nenhuma pessoa de outro projeto
     expect(resultado.pessoas.map(({ id }) => id)).toContain(ana.usuario.id);
     expect(resultado.pessoas.map(({ id }) => id)).not.toContain(outro.coordenador.usuario.id);
 
     // Nenhum evento do outro projeto aparece
-    expect(JSON.stringify(resultado.registros)).not.toContain("SEGREDO_DE_OUTRO_PROJETO");
+    expect(JSON.stringify(todosRegistros)).not.toContain("SEGREDO_DE_OUTRO_PROJETO");
 
     // Todos os registros couberam na leitura e têm quem, ação e alvo legíveis, sem UUIDs crus
     expect(resultado.total).toBeGreaterThanOrEqual(TIPOS_DE_EVENTO_DO_PROJETO.length);
-    expect(resultado.registros).toHaveLength(resultado.total);
-    for (const registro of resultado.registros) {
+    expect(todosRegistros).toHaveLength(resultado.total);
+    for (const registro of todosRegistros) {
       expect(registro.quem.length).toBeGreaterThan(0);
       expect(registro.acao.length).toBeGreaterThan(0);
       expect(registro.alvo.length).toBeGreaterThan(0);
@@ -307,17 +401,17 @@ describe("consultarAuditoria (C43, C44)", () => {
     }
 
     // Alvos de entidades excluídas e pessoa que saiu foram resolvidos!
-    const alvos = resultado.registros.map(({ alvo }) => alvo);
+    const alvos = todosRegistros.map(({ alvo }) => alvo);
     expect(alvos).toContain("Temporária / Executivo / Subpasta Cascata · Equipe Temporária");
     expect(alvos.some((a) => a.includes("Temporária / Executivo / Subpasta Cascata · ") && a.includes(ana.usuario.nome))).toBe(true);
     expect(alvos).toContain("RIA-ARQ-EX-PL-F001 · Plantas Antigas → Plantas Novas");
 
     // Motivo da devolução e ressalvas da publicação vêm estruturados
-    const devolucao = resultado.registros.find(({ acao }) => acao === "Devolveu");
+    const devolucao = todosRegistros.find(({ acao }) => acao === "Devolveu");
     expect(devolucao?.detalhe).toEqual({ rotulo: "Motivo", texto: "Falta a cota da escada" });
     expect(devolucao?.conteudoProprio).toBe(true);
 
-    const publicacao = resultado.registros.find(({ acao }) => acao === "Publicou com ressalvas");
+    const publicacao = todosRegistros.find(({ acao }) => acao === "Publicou com ressalvas");
     expect(publicacao?.detalhe).toEqual({ rotulo: "Ressalvas", texto: "Conferir shaft" });
   });
 

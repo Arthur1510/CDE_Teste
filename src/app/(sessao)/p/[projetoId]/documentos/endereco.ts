@@ -45,26 +45,58 @@ export function enderecoDosDocumentos(
 export const enderecoDeEnviar = (projetoId: string, pastaId?: string): string =>
   `/p/${projetoId}/enviar${pastaId ? `?${new URLSearchParams({ pasta: pastaId })}` : ""}`;
 
-export const ABAS_DO_DOCUMENTO = ["revisoes", "historico"] as const;
+export const ABAS_DO_DOCUMENTO = ["apontamentos", "revisoes", "historico"] as const;
 export type AbaDoDocumento = (typeof ABAS_DO_DOCUMENTO)[number];
 
 /** Sem `rxx`, a página abre na revisão que estiver valendo no dia da visita. */
 export function enderecoDoDocumento(
   projetoId: string,
   documentoId: string,
-  { rxx, versao }: { readonly rxx?: string; /** Só a que não é a atual. */ readonly versao?: number } = {},
+  {
+    rxx,
+    versao,
+    aba,
+    apontamentoId,
+  }: {
+    readonly rxx?: string;
+    /** Só a que não é a atual. */
+    readonly versao?: number;
+    readonly aba?: AbaDoDocumento;
+    readonly apontamentoId?: string;
+  } = {},
 ): string {
-  const consulta = new URLSearchParams({ ...(rxx && { rev: rxx }), ...(versao && { versao: String(versao) }) });
+  const abaEfetiva = apontamentoId ? "apontamentos" : aba;
+  const consulta = new URLSearchParams({
+    ...(rxx && { rev: rxx }),
+    ...(versao && { versao: String(versao) }),
+    ...(abaEfetiva && abaEfetiva !== "revisoes" && { aba: abaEfetiva }),
+    ...(apontamentoId && { apontamento: apontamentoId }),
+  });
   return `/p/${projetoId}/documentos/${documentoId}${consulta.size > 0 ? `?${consulta}` : ""}`;
 }
 
-/** O mesmo endereço, da página do documento, em outra aba. A primeira é o padrão e não aparece. */
+/** O mesmo endereço, da página do documento, em outra aba. `revisoes` é o padrão e não aparece. */
 export function comAba(endereco: string, aba: AbaDoDocumento): string {
   const [caminho, consulta] = endereco.split("?");
   const parametros = new URLSearchParams(consulta);
-  if (aba === "revisoes") parametros.delete("aba");
-  else parametros.set("aba", aba);
+  if (aba === "revisoes") {
+    parametros.delete("aba");
+    parametros.delete("apontamento");
+  } else {
+    parametros.set("aba", aba);
+    if (aba !== "apontamentos") parametros.delete("apontamento");
+  }
   return parametros.size > 0 ? `${caminho}?${parametros}` : caminho;
+}
+
+/** Atualiza o apontamento selecionado na URL da página do documento (sempre na aba `apontamentos`). */
+export function comApontamento(endereco: string, apontamentoId: string | null): string {
+  const [caminho, consulta] = endereco.split("?");
+  const parametros = new URLSearchParams(consulta);
+  parametros.set("aba", "apontamentos");
+  if (apontamentoId) parametros.set("apontamento", apontamentoId);
+  else parametros.delete("apontamento");
+  return `${caminho}?${parametros}`;
 }
 
 export const enderecoDasFases = (projetoId: string, documentoId: string): string =>

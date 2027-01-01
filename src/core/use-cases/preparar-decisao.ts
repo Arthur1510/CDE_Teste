@@ -3,10 +3,12 @@ import { naoEncontrado } from "@/core/domain/erros";
 import {
   allowedActionsDoFluxo,
   exigirVerAprovacoes,
+  vinculoAtivo,
   type AcaoDoFluxo,
   type AllowedActions,
 } from "@/core/domain/policies";
-import { situacaoDoPedido } from "@/core/domain/submissao";
+import { pedidoPendente, situacaoDoPedido } from "@/core/domain/submissao";
+import { escopoDeApontamentos } from "@/core/domain/visibilidade";
 import { mostrarArquivo, type ArquivoExibido } from "./abrir-documento";
 import { acessarParaPrever } from "./acessar-documentos";
 import type { Contexto } from "./contexto";
@@ -34,7 +36,7 @@ export const prepararDecisao = (
   { projetoId, revisaoId }: { readonly projetoId: string; readonly revisaoId: string },
 ): Promise<DecisaoPreparada | null> =>
   contexto.unitOfWork.run(async (repositorios) => {
-    const { documentos, projetos } = repositorios;
+    const { documentos, projetos, apontamentos } = repositorios;
     const acessado = await acessarParaPrever(repositorios, contexto, projetoId);
     const { projeto, usuario, acesso, escopo, disciplinas, dadosDaVisibilidade: dados } = acessado;
     exigirVerAprovacoes(acesso);
@@ -42,14 +44,32 @@ export const prepararDecisao = (
     if (!documento) throw naoEncontrado();
 
     const revisoes = await documentos.versoesInternas(escopo, documento.id);
-    const equipes = await projetos.equipes(projeto.id);
-    const nomes = await lerNomes(repositorios, revisoes);
+    const lidaDaRevisao = revisoes.find((lida) => lida.revisao.id === revisaoId)!;
+    const pendente = pedidoPendente(lidaDaRevisao.submissoes);
+    const escopoApont = escopoDeApontamentos(vinculoAtivo(acesso)!, disciplinas);
+    const [equipes, apontamentosDoDocumento, destinosDoPedido] = await Promise.all([
+      projetos.equipes(projeto.id),
+      apontamentos.emAbertoDoDocumento(escopoApont, documento.id),
+      pendente ? apontamentos.destinosDoPedido(pendente.id) : Promise.resolve([]),
+    ]);
+    const nomesExtras = [
+      ...apontamentosDoDocumento.map(({ responsavelId }) => responsavelId),
+      ...destinosDoPedido.flatMap((destino) =>
+        destino.destino === "LIBERAR_VISIBILIDADE" && destino.novoResponsavelId !== null
+          ? [destino.novoResponsavelId]
+          : [],
+      ),
+    ];
+    const nomes = await lerNomes(repositorios, revisoes, nomesExtras);
     const por = { usuarioId: usuario.id, agora: contexto.agora };
-    const montado = montarItem({ documento, revisaoId, revisoes }, { disciplinas, equipes, nomes, por });
+    const montado = montarItem(
+      { documento, revisaoId, revisoes },
+      { disciplinas, equipes, nomes, por, apontamentosDoDocumento, destinosDoPedido },
+    );
     if (!montado) return null;
 
     const { item, troca } = montado;
-    const { revisao, arquivos, submissoes } = revisoes.find((lida) => lida.revisao.id === revisaoId)!;
+    const { revisao, arquivos, submissoes } = lidaDaRevisao;
     const compararAcesso = (antes: EstadoDaRevisao, depois: EstadoDaRevisao) => {
       const com = (estado: EstadoDaRevisao) => ({ dados, documentos: [{ documento, revisoes: [{ id: revisaoId, estado }] }] });
       return informarMudancaDeAcesso(repositorios, contexto, acessado, com(antes), com(depois));

@@ -36,6 +36,10 @@ export interface Leitor {
   afastar(): void;
   /** A folha inteira à vista, também depois que a área muda de tamanho. */
   ajustar(): void;
+  /** Camada HTML ancorada dentro de cada `.page` (1-indexed), acompanhando zoom e rotação. */
+  readonly camadasDeMarcas: ReadonlyMap<number, HTMLDivElement>;
+  /** Rola a área visível para centralizar a marca `(x, y)` em `[0, 1]` na página indicada. */
+  rolarParaMarca(pagina: number, x: number, y: number): void;
 }
 
 export interface PedidoDeLeitura {
@@ -141,6 +145,40 @@ export async function abrirLeitor({
   links.setViewer(visor);
 
   let escalaAjustada = 0;
+  const camadasDeMarcas = new Map<number, HTMLDivElement>();
+  const garantirCamadas = () => {
+    for (let indice = 0; indice < visor.pagesCount; indice += 1) {
+      const pagina = indice + 1;
+      const folha = visor.getPageView(indice)?.div;
+      if (!folha) continue;
+      let camada = camadasDeMarcas.get(pagina);
+      if (!camada) {
+        camada = document.createElement("div");
+        camada.dataset.camadaMarcas = String(pagina);
+        camada.style.position = "absolute";
+        camada.style.inset = "0";
+        camada.style.pointerEvents = "none";
+        camada.style.zIndex = "5";
+        camadasDeMarcas.set(pagina, camada);
+      }
+      if (!folha.contains(camada)) folha.appendChild(camada);
+    }
+  };
+  const rolarParaMarca = (pagina: number, x: number, y: number) => {
+    if (pagina < 1 || pagina > visor.pagesCount) return;
+    const folha = visor.getPageView(pagina - 1)?.div;
+    if (!folha) return;
+    const rectFolha = folha.getBoundingClientRect();
+    const rectArea = area.getBoundingClientRect();
+    if (rectFolha.width <= 0 || rectFolha.height <= 0) {
+      folha.scrollIntoView({ block: "center", inline: "center", behavior: "smooth" });
+      return;
+    }
+    const alvoX = area.scrollLeft + (rectFolha.left - rectArea.left) + x * rectFolha.width - area.clientWidth / 2;
+    const alvoY = area.scrollTop + (rectFolha.top - rectArea.top) + y * rectFolha.height - area.clientHeight / 2;
+    area.scrollTo({ left: Math.max(0, alvoX), top: Math.max(0, alvoY), behavior: "smooth" });
+  };
+
   const mudarPara = (escala: number, origem?: [number, number]) => {
     if (escala <= escalaAjustada) {
       visor.currentScaleValue = AJUSTADO;
@@ -164,12 +202,17 @@ export async function abrirLeitor({
 
   eventos.on("scalechanging", ({ scale, presetValue }: { scale: number; presetValue?: string }) => {
     if (presetValue === AJUSTADO) escalaAjustada = scale;
+    garantirCamadas();
     aoMudarZoom({ escala: scale, noMinimo: scale <= escalaAjustada, noMaximo: scale >= ESCALA_MAXIMA });
+  });
+  eventos.on("rotationchanging", () => {
+    garantirCamadas();
   });
   eventos.on("pagesinit", () => {
     for (let indice = 0; indice < visor.pagesCount; indice += 1) {
       visor.getPageView(indice).div.setAttribute("aria-label", `Folha ${indice + 1} de ${visor.pagesCount}`);
     }
+    garantirCamadas();
     visor.currentScaleValue = AJUSTADO;
   });
   // A área inteira já recebe o foco; uma parada a mais por folha não levaria a nada.
@@ -197,6 +240,8 @@ export async function abrirLeitor({
     "abort",
     () => {
       aoMudarDeTamanho.disconnect();
+      for (const camada of camadasDeMarcas.values()) camada.remove();
+      camadasDeMarcas.clear();
       visor.setDocument(null as never);
       links.setDocument(null);
     },
@@ -207,6 +252,7 @@ export async function abrirLeitor({
     const falhar = (erro: unknown) => rejeitar(new FalhaDoLeitor("DESENHO", erro));
     eventos.on("pagerendered", ({ error, isDetailView }: { error: unknown; isDetailView: boolean }) => {
       if (isDetailView) return;
+      garantirCamadas();
       if (error) falhar(error);
       else resolver();
     });
@@ -215,9 +261,12 @@ export async function abrirLeitor({
     visor.setDocument(documento);
   });
 
+  garantirCamadas();
   return {
     aproximar: () => mudarPara(visor.currentScale * PASSO, noCentro()),
     afastar: () => mudarPara(visor.currentScale / PASSO, noCentro()),
     ajustar: () => mudarPara(0),
+    camadasDeMarcas,
+    rolarParaMarca,
   };
 }

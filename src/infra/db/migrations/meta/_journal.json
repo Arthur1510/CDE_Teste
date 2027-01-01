@@ -71,6 +71,13 @@
       "when": 1798724509427,
       "tag": "0009_f03_fluxo",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798813372590,
+      "tag": "0010_f04_apontamentos",
+      "breakpoints": true
     }
   ]
 }

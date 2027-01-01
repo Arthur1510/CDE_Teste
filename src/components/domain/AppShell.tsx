@@ -49,9 +49,23 @@ export function AppShell({
   useEffect(() => {
     if (!sobreposto || telaAmpla) return;
     menu.current?.querySelector("a")?.focus();
-    const fecharFora = ({ target }: Event) => {
-      const dentro = [menu, sanduiche].some(({ current }) => current?.contains(target as Node));
-      if (!dentro) setSobreposto(false);
+    const fecharFora = (evento: Event) => {
+      const dentro = [menu, sanduiche].some(({ current }) => current?.contains(evento.target as Node));
+      if (dentro) return;
+      setSobreposto(false);
+      if (evento.type === "pointerdown") {
+        // Evita que o clique fora usado para fechar o menu sobreposto acione um item atrás dele.
+        const absorver = (clique: MouseEvent) => {
+          clique.preventDefault();
+          clique.stopPropagation();
+        };
+        const limpar = () => {
+          setTimeout(() => document.removeEventListener("click", absorver, { capture: true }), 0);
+        };
+        document.addEventListener("click", absorver, { capture: true, once: true });
+        document.addEventListener("pointerup", limpar, { capture: true, once: true });
+        document.addEventListener("pointercancel", limpar, { capture: true, once: true });
+      }
     };
     const fecharComEsc = ({ key }: KeyboardEvent) => {
       if (key !== "Escape") return;

@@ -1,3 +1,8 @@
+import {
+  descreverStatusDoApontamento,
+  descreverVisibilidadeDoApontamento,
+  type VisibilidadeDoApontamento,
+} from "./apontamento";
 import { inicioDoPeriodo } from "./dia";
 import type { EventoAuditavel } from "./eventos";
 import { descreverFase, type Fase } from "./fase";
@@ -12,6 +17,7 @@ export type TipoDeEventoDoProjeto = EventoDoProjeto["tipo"];
 export const GRUPOS_DA_AUDITORIA = [
   "DOCUMENTOS",
   "APROVACOES",
+  "APONTAMENTOS",
   "DOWNLOADS_E_ABERTURAS",
   "PASTAS_E_ACESSOS",
   "PESSOAS",
@@ -29,6 +35,7 @@ export interface DescricaoDoGrupo {
 const DESCRICOES_DE_GRUPO: Readonly<Record<GrupoDaAuditoria, Omit<DescricaoDoGrupo, "valor">>> = {
   DOCUMENTOS: { nome: "Documentos", slug: "documentos" },
   APROVACOES: { nome: "Aprovações", slug: "aprovacoes" },
+  APONTAMENTOS: { nome: "Apontamentos", slug: "apontamentos" },
   DOWNLOADS_E_ABERTURAS: { nome: "Downloads e aberturas", slug: "downloads" },
   PASTAS_E_ACESSOS: { nome: "Pastas e acessos", slug: "pastas" },
   PESSOAS: { nome: "Pessoas", slug: "pessoas" },
@@ -84,6 +91,8 @@ export interface NomesParaAuditoria {
   readonly pastas: ReadonlyMap<string, string>;
   /** Por `documentoId`: código da revisão mais recente. */
   readonly documentos: ReadonlyMap<string, string>;
+  /** Por `apontamentoId`: título atual do apontamento. */
+  readonly apontamentos?: ReadonlyMap<string, string>;
 }
 
 export interface IdsParaAuditoria {
@@ -93,6 +102,7 @@ export interface IdsParaAuditoria {
   readonly disciplinas: readonly string[];
   readonly pastas: readonly string[];
   readonly documentos: readonly string[];
+  readonly apontamentos: readonly string[];
 }
 
 export interface EventoDescritoNaAuditoria {
@@ -148,6 +158,19 @@ const destinoDaLiberacao = (
 
 const lugarDaPasta = (pastaId: string | null, nomes: NomesParaAuditoria): string =>
   pastaId === null ? "Solto na fase" : (nomes.pastas.get(pastaId) ?? "Subpasta");
+
+const tituloDoApontamento = (apontamentoId: string, tituloNoEvento: string, nomes: NomesParaAuditoria): string =>
+  nomes.apontamentos?.get(apontamentoId) ?? tituloNoEvento;
+
+const textoDaVisibilidade = (
+  visibilidade: VisibilidadeDoApontamento,
+  equipesVisiveisIds: readonly string[],
+  nomes: NomesParaAuditoria,
+): string => {
+  if (visibilidade !== "EQUIPES_SELECIONADAS") return descreverVisibilidadeDoApontamento(visibilidade).nome;
+  const rotulos = equipesVisiveisIds.map((id) => nomes.equipes.get(id) ?? "Equipe");
+  return rotulos.length > 0 ? `Equipes escolhidas (${rotulos.join(", ")})` : "Equipes escolhidas";
+};
 
 type DescritorDeEvento<T extends TipoDeEventoDoProjeto> = {
   readonly grupo: GrupoDaAuditoria;
@@ -428,6 +451,97 @@ export const DESCRICOES_DE_EVENTO: { readonly [T in TipoDeEventoDoProjeto]: Desc
       ...(depois.conteudoProprio && { conteudoProprio: true }),
     }),
   },
+
+  APONTAMENTO_CRIADO: {
+    grupo: "APONTAMENTOS",
+    descrever: ({ alvo, depois }, nomes) => {
+      const disciplina = nomes.disciplinas.get(depois.disciplinaId);
+      const documento = depois.documentoId ? nomes.documentos.get(depois.documentoId) : null;
+      const contexto = documento ?? disciplina?.nome ?? disciplina?.codigo ?? null;
+      const titulo = tituloDoApontamento(alvo.id, depois.titulo, nomes);
+      return {
+        acao: "Criou apontamento",
+        alvo: contexto ? `${titulo} · ${contexto}` : titulo,
+      };
+    },
+  },
+  APONTAMENTO_ATUALIZADO: {
+    grupo: "APONTAMENTOS",
+    descrever: ({ alvo, depois }, nomes) => ({
+      acao: "Editou apontamento",
+      alvo: tituloDoApontamento(alvo.id, depois.titulo, nomes),
+    }),
+  },
+  APONTAMENTO_PRANCHA_VINCULADA: {
+    grupo: "APONTAMENTOS",
+    descrever: ({ alvo, depois }, nomes) => {
+      const documento = nomes.documentos.get(depois.documentoId) ?? "Prancha";
+      return {
+        acao: "Vinculou prancha ao apontamento",
+        alvo: `${tituloDoApontamento(alvo.id, depois.titulo, nomes)} · ${documento}`,
+      };
+    },
+  },
+  APONTAMENTO_VISIBILIDADE_ALTERADA: {
+    grupo: "APONTAMENTOS",
+    descrever: ({ alvo, antes, depois }, nomes) => {
+      const de = textoDaVisibilidade(antes.visibilidade, antes.equipesVisiveisIds, nomes);
+      const para = textoDaVisibilidade(depois.visibilidade, depois.equipesVisiveisIds, nomes);
+      const mudouResp = antes.responsavelId !== depois.responsavelId;
+      const novoResp = mudouResp ? (nomes.usuarios.get(depois.responsavelId) ?? "Responsável") : null;
+      return {
+        acao: "Alterou visibilidade do apontamento",
+        alvo: `${tituloDoApontamento(alvo.id, depois.titulo, nomes)} · ${de} → ${para}`,
+        ...(novoResp && { detalhe: { rotulo: "Responsável", texto: novoResp } }),
+      };
+    },
+  },
+  APONTAMENTO_STATUS_ALTERADO: {
+    grupo: "APONTAMENTOS",
+    descrever: ({ alvo, antes, depois }, nomes) => ({
+      acao: "Alterou status do apontamento",
+      alvo: `${tituloDoApontamento(alvo.id, depois.titulo, nomes)} · ${descreverStatusDoApontamento(antes.status).nome} → ${descreverStatusDoApontamento(depois.status).nome}`,
+    }),
+  },
+  APONTAMENTO_REABERTO: {
+    grupo: "APONTAMENTOS",
+    descrever: ({ alvo, antes, depois }, nomes) => ({
+      acao: "Reabriu apontamento",
+      alvo: `${tituloDoApontamento(alvo.id, depois.titulo, nomes)} · ${descreverStatusDoApontamento(antes.status).nome} → ${descreverStatusDoApontamento(depois.status).nome}`,
+    }),
+  },
+  APONTAMENTO_COMENTADO: {
+    grupo: "APONTAMENTOS",
+    descrever: ({ alvo, depois }, nomes) => ({
+      acao: "Comentou no apontamento",
+      alvo: tituloDoApontamento(alvo.id, depois.titulo, nomes),
+      detalhe: { rotulo: "Comentário", texto: depois.texto },
+    }),
+  },
+  APONTAMENTO_IMAGEM_ANEXADA: {
+    grupo: "APONTAMENTOS",
+    descrever: ({ alvo, depois }, nomes) => ({
+      acao: "Anexou imagem ao apontamento",
+      alvo: `${tituloDoApontamento(alvo.id, depois.titulo, nomes)} · ${depois.nomeOriginal}`,
+    }),
+  },
+  APONTAMENTO_IMAGEM_REMOVIDA: {
+    grupo: "APONTAMENTOS",
+    descrever: ({ alvo, antes }, nomes) => ({
+      acao: "Removeu imagem do apontamento",
+      alvo: `${tituloDoApontamento(alvo.id, antes.titulo, nomes)} · ${antes.nomeOriginal}`,
+    }),
+  },
+  APONTAMENTO_SEGUIU_FASE: {
+    grupo: "APONTAMENTOS",
+    descrever: ({ alvo, depois }, nomes) => {
+      const destino = nomes.documentos.get(depois.documentoDestinoId) ?? descreverFase(depois.faseDestino).nome;
+      return {
+        acao: "Apontamento seguiu para a nova fase",
+        alvo: `${tituloDoApontamento(alvo.id, depois.titulo, nomes)} · ${destino}`,
+      };
+    },
+  },
 };
 
 export const TIPOS_DE_EVENTO_DO_PROJETO = Object.keys(DESCRICOES_DE_EVENTO) as readonly TipoDeEventoDoProjeto[];
@@ -451,6 +565,7 @@ export function idsParaAuditoria(eventos: readonly EventoDoProjeto[]): IdsParaAu
   const disciplinas = new Set<string>();
   const pastas = new Set<string>();
   const documentos = new Set<string>();
+  const apontamentos = new Set<string>();
 
   for (const evento of eventos) {
     switch (evento.tipo) {
@@ -491,6 +606,36 @@ export function idsParaAuditoria(eventos: readonly EventoDoProjeto[]): IdsParaAu
         if (evento.antes.pastaId) pastas.add(evento.antes.pastaId);
         if (evento.depois.pastaId) pastas.add(evento.depois.pastaId);
         break;
+      case "APONTAMENTO_CRIADO":
+        apontamentos.add(evento.alvo.id);
+        disciplinas.add(evento.depois.disciplinaId);
+        if (evento.depois.documentoId) documentos.add(evento.depois.documentoId);
+        for (const equipeId of evento.depois.equipesVisiveisIds) equipes.add(equipeId);
+        break;
+      case "APONTAMENTO_PRANCHA_VINCULADA":
+        apontamentos.add(evento.alvo.id);
+        documentos.add(evento.depois.documentoId);
+        break;
+      case "APONTAMENTO_VISIBILIDADE_ALTERADA":
+        apontamentos.add(evento.alvo.id);
+        for (const equipeId of evento.antes.equipesVisiveisIds) equipes.add(equipeId);
+        for (const equipeId of evento.depois.equipesVisiveisIds) equipes.add(equipeId);
+        if (evento.antes.responsavelId !== evento.depois.responsavelId) {
+          usuarios.add(evento.depois.responsavelId);
+        }
+        break;
+      case "APONTAMENTO_SEGUIU_FASE":
+        apontamentos.add(evento.alvo.id);
+        documentos.add(evento.depois.documentoDestinoId);
+        break;
+      case "APONTAMENTO_ATUALIZADO":
+      case "APONTAMENTO_STATUS_ALTERADO":
+      case "APONTAMENTO_REABERTO":
+      case "APONTAMENTO_COMENTADO":
+      case "APONTAMENTO_IMAGEM_ANEXADA":
+      case "APONTAMENTO_IMAGEM_REMOVIDA":
+        apontamentos.add(evento.alvo.id);
+        break;
       default:
         break;
     }
@@ -502,5 +647,6 @@ export function idsParaAuditoria(eventos: readonly EventoDoProjeto[]): IdsParaAu
     disciplinas: [...disciplinas],
     pastas: [...pastas],
     documentos: [...documentos],
+    apontamentos: [...apontamentos],
   };
 }

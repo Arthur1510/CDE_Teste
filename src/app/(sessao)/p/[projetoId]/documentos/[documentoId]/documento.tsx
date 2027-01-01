@@ -4,12 +4,17 @@ import { cn } from "cn";
 import { Check, ChevronDown, ChevronLeft, MoreHorizontal, PanelRightClose, PanelRightOpen } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { ActionBar } from "@/components/domain/ActionBar";
 import { Cartao, SUPERFICIE, TituloDoCartao } from "@/components/domain/Cartao";
 import { CodigoDocumento } from "@/components/domain/CodigoDocumento";
 import { FasesDaPrancha } from "@/components/domain/FasesDaPrancha";
-import { PranchaViewer, SemPrancha } from "@/components/domain/PranchaViewer";
+import {
+  PranchaViewer,
+  SemPrancha,
+  type MarcaNaPrancha,
+  type PontoNaPrancha,
+} from "@/components/domain/PranchaViewer";
 import { FaixaDeRessalvas, RessalvaAviso } from "@/components/domain/RessalvaAviso";
 import { EtiquetaDeDevolvida, RevisionStatusBadge } from "@/components/domain/RevisionStatusBadge";
 import { VigenciaBadge } from "@/components/domain/VigenciaBadge";
@@ -23,21 +28,44 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useDecidir } from "../../aprovacoes/decidir";
 import { Baixar } from "../baixar";
-import { ABAS_DO_DOCUMENTO, comAba, type AbaDoDocumento } from "../endereco";
+import { ABAS_DO_DOCUMENTO, comAba, comApontamento, type AbaDoDocumento } from "../endereco";
 import { FormularioDoFluxo, OQueMudou, SituacaoDoFluxo, useAcoesDoFluxo } from "../painel-do-pedido";
 import { Revisoes } from "../revisoes";
 import { pedirEndereco } from "../pedir-endereco";
+import { PainelDeApontamentos } from "./painel-apontamentos";
 import type { FatoNaTela, TelaDoDocumento } from "./tela";
 
-/** Fica na URL sem ir ao servidor, que já mandou as duas: a prancha continua como está. */
-function useAba() {
+/** Fica na URL sem ir ao servidor, que já mandou os dados: a prancha continua como está. */
+function useAbaEApontamento(temApontamentos: boolean, apontamentoInicialId: string | null) {
   const parametros = useSearchParams();
-  const aba = ABAS_DO_DOCUMENTO.find((nome) => nome === parametros.get("aba")) ?? "revisoes";
-  const mudar = (nova: AbaDoDocumento) => {
+  const apontamentoDaUrl = temApontamentos ? (parametros.get("apontamento") ?? apontamentoInicialId) : null;
+  const abaDaUrl = parametros.get("aba");
+  const abasPermitidas: readonly AbaDoDocumento[] = temApontamentos
+    ? ABAS_DO_DOCUMENTO
+    : ABAS_DO_DOCUMENTO.filter((nome) => nome !== "apontamentos");
+
+  const abaInicial: AbaDoDocumento = apontamentoDaUrl
+    ? "apontamentos"
+    : (abasPermitidas.find((nome) => nome === abaDaUrl) ?? "revisoes");
+
+  const [aba, setAba] = useState<AbaDoDocumento>(abaInicial);
+  const [apontamentoId, setApontamentoId] = useState<string | null>(apontamentoDaUrl);
+
+  const mudarAba = useCallback((nova: AbaDoDocumento) => {
+    setAba(nova);
+    if (nova !== "apontamentos") setApontamentoId(null);
     const { pathname, search } = window.location;
     window.history.replaceState(null, "", comAba(`${pathname}${search}`, nova));
-  };
-  return [aba, mudar] as const;
+  }, []);
+
+  const selecionarApontamento = useCallback((novoId: string | null) => {
+    setAba("apontamentos");
+    setApontamentoId(novoId);
+    const { pathname, search } = window.location;
+    window.history.replaceState(null, "", comApontamento(`${pathname}${search}`, novoId));
+  }, []);
+
+  return { aba, apontamentoId, mudarAba, selecionarApontamento };
 }
 
 const LINK_DO_AVISO =
@@ -111,20 +139,77 @@ const Historico = ({ eventos, acessos }: Pick<TelaDoDocumento, "eventos" | "aces
 );
 
 export function Documento({ projetoId, tela }: { projetoId: string; tela: TelaDoDocumento }) {
-  const [aba, mudarAba] = useAba();
+  const temApontamentos = tela.apontamentos !== undefined;
+  const { aba, apontamentoId, mudarAba, selecionarApontamento } = useAbaEApontamento(
+    temApontamentos,
+    tela.apontamentoInicial?.id ?? null,
+  );
   const [painelRecolhido, setPainelRecolhido] = useState(false);
+  const [criandoApontamento, setCriandoApontamento] = useState(false);
+  const [marcandoPonto, setMarcandoPonto] = useState(false);
+  const [pontoProvisorio, setPontoProvisorio] = useState<PontoNaPrancha | null>(null);
+  const [destaqueTick, setDestaqueTick] = useState(0);
+
   const { codigo, titulo, rxx, versaoAnterior, estado, pedido, fluxo, vigencia, atual, pdf, arquivos, revisoes } = tela;
   const { acoes, aberta, fechar } = useAcoesDoFluxo(fluxo);
   const decidir = useDecidir({ projetoId, decisao: fluxo.decidir });
   const comFormulario = aberta !== null || decidir.formulario !== null;
-  const painelOculto = painelRecolhido && !comFormulario;
+  const painelOculto = painelRecolhido && !comFormulario && !criandoApontamento;
   const naMesmaAba = (endereco: string) => comAba(endereco, aba);
+
+  const marcasNoPdf = useMemo<readonly MarcaNaPrancha[]>(() => {
+    if (!pdf || !tela.apontamentos) return [];
+    return tela.apontamentos.flatMap((item) =>
+      item.posicao && item.posicao.arquivoId === pdf.id
+        ? [
+            {
+              id: item.id,
+              numero: item.numero,
+              titulo: item.titulo,
+              pagina: item.posicao.pagina,
+              x: item.posicao.x,
+              y: item.posicao.y,
+              status: item.status,
+            },
+          ]
+        : [],
+    );
+  }, [pdf, tela.apontamentos]);
+
+  const abrirApontamentoPeloPino = useCallback(
+    (id: string) => {
+      setCriandoApontamento(false);
+      setMarcandoPonto(false);
+      setPontoProvisorio(null);
+      setPainelRecolhido(false);
+      selecionarApontamento(id);
+    },
+    [selecionarApontamento],
+  );
+
+  const cancelarMarcacao = useCallback(() => setMarcandoPonto(false), []);
+  const limparPontoProvisorio = useCallback(() => setPontoProvisorio(null), []);
+  const iniciarMarcacao = useCallback(() => setMarcandoPonto(true), []);
+  const destacarPino = useCallback(
+    (id: string) => {
+      selecionarApontamento(id);
+      setDestaqueTick((n) => n + 1);
+    },
+    [selecionarApontamento],
+  );
+
+  // Marca ativa: se destaqueTick foi acionado, reenvia a seleção ao PranchaViewer sem perder a referência
+  const marcaAtivaId = !criandoApontamento && destaqueTick >= 0 ? apontamentoId : null;
+
   const acoesDoCabecalho = [...decidir.acoes, ...acoes].map((acao) =>
     acao.abreFormulario
       ? {
           ...acao,
           aoAcionar: () => {
             setPainelRecolhido(false);
+            setCriandoApontamento(false);
+            setMarcandoPonto(false);
+            setPontoProvisorio(null);
             acao.aoAcionar();
           },
         }
@@ -169,8 +254,11 @@ export function Documento({ projetoId, tela }: { projetoId: string; tela: TelaDo
       </Button>
     </>
   );
-  // Em telas estreitas, a prancha dá lugar ao formulário, que fica abaixo dela.
-  const daEsquerda = cn("shrink-0 lg:min-h-0 lg:flex-1 lg:shrink", comFormulario && "max-lg:hidden");
+  // Em telas estreitas, a prancha dá lugar ao formulário de fluxo, exceto quando a pessoa está marcando ponto no PDF.
+  const daEsquerda = cn(
+    "shrink-0 lg:min-h-0 lg:flex-1 lg:shrink",
+    comFormulario && !marcandoPonto && "max-lg:hidden",
+  );
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto px-4 py-3 md:px-6 lg:overflow-hidden">
       <div className={cn(SUPERFICIE, "shrink-0 overflow-hidden")}>
@@ -256,6 +344,16 @@ export function Documento({ projetoId, tela }: { projetoId: string; tela: TelaDo
                 {fluxo.ressalvas && <RessalvaAviso />}
               </>
             }
+            marcas={marcasNoPdf}
+            marcaAtivaId={marcaAtivaId}
+            aoSelecionarMarca={abrirApontamentoPeloPino}
+            modoMarcarPonto={marcandoPonto}
+            marcaProvisoria={pontoProvisorio}
+            aoMarcarPonto={(ponto) => {
+              setPontoProvisorio(ponto);
+              if (criandoApontamento) setMarcandoPonto(false);
+            }}
+            aoCancelarMarcacao={cancelarMarcacao}
             className={daEsquerda}
           />
         ) : (
@@ -272,7 +370,7 @@ export function Documento({ projetoId, tela }: { projetoId: string; tela: TelaDo
         </Cartao>
         {decidir.dialogo}
         <aside
-          aria-label="Revisões e histórico"
+          aria-label={temApontamentos ? "Apontamentos, revisões e histórico" : "Revisões e histórico"}
           className={cn(
             SUPERFICIE,
             "shrink-0 p-(--lado) [--lado:--spacing(4)] md:[--lado:--spacing(5)] lg:max-h-full lg:w-90 lg:self-start lg:overflow-auto amplo:w-105",
@@ -291,11 +389,77 @@ export function Documento({ projetoId, tela }: { projetoId: string; tela: TelaDo
             />
             <OQueMudou texto={fluxo.oQueMudou} />
           </div>
-          <Tabs hidden={comFormulario} value={aba} onValueChange={(nova: AbaDoDocumento) => mudarAba(nova)}>
+          <Tabs
+            hidden={comFormulario}
+            value={aba}
+            onValueChange={(nova: AbaDoDocumento) => {
+              setCriandoApontamento(false);
+              setMarcandoPonto(false);
+              setPontoProvisorio(null);
+              mudarAba(nova);
+            }}
+          >
             <TabsList aria-label="Sobre o documento">
-              <TabsTrigger value="revisoes">Revisões ({revisoes.length})</TabsTrigger>
-              <TabsTrigger value="historico">Histórico</TabsTrigger>
+              {tela.apontamentos !== undefined && (
+                <TabsTrigger
+                  value="apontamentos"
+                  className="max-sm:px-2 max-sm:text-xs lg:max-amplo:px-2 lg:max-amplo:text-xs"
+                >{`Apontamentos (${tela.apontamentos.length})`}</TabsTrigger>
+              )}
+              <TabsTrigger
+                value="revisoes"
+                className={
+                  tela.apontamentos !== undefined
+                    ? "max-sm:px-2 max-sm:text-xs lg:max-amplo:px-2 lg:max-amplo:text-xs"
+                    : undefined
+                }
+              >
+                Revisões ({revisoes.length})
+              </TabsTrigger>
+              <TabsTrigger
+                value="historico"
+                className={
+                  tela.apontamentos !== undefined
+                    ? "max-sm:px-2 max-sm:text-xs lg:max-amplo:px-2 lg:max-amplo:text-xs"
+                    : undefined
+                }
+              >
+                Histórico
+              </TabsTrigger>
             </TabsList>
+            {tela.apontamentos !== undefined && (
+              <TabsContent value="apontamentos">
+                <PainelDeApontamentos
+                  projetoId={projetoId}
+                  documentoId={tela.documentoId}
+                  disciplinaId={tela.disciplinaId}
+                  revisaoId={tela.revisaoId}
+                  codigo={codigo}
+                  rxx={rxx}
+                  estadoDaRevisao={estado}
+                  pdfArquivoId={pdf?.id ?? null}
+                  apontamentos={tela.apontamentos}
+                  podeCriarApontamento={tela.podeCriarApontamento}
+                  selecionadoId={apontamentoId}
+                  detalheInicial={tela.apontamentoInicial ?? null}
+                  criando={criandoApontamento}
+                  marcandoPonto={marcandoPonto}
+                  pontoProvisorio={pontoProvisorio}
+                  aoSelecionar={selecionarApontamento}
+                  aoAbrirCriar={() => {
+                    selecionarApontamento(null);
+                    setPontoProvisorio(null);
+                    setMarcandoPonto(false);
+                    setCriandoApontamento(true);
+                  }}
+                  aoFecharCriar={() => setCriandoApontamento(false)}
+                  aoIniciarMarcacao={iniciarMarcacao}
+                  aoCancelarMarcacao={cancelarMarcacao}
+                  aoLimparPontoProvisorio={limparPontoProvisorio}
+                  aoDestacarPino={destacarPino}
+                />
+              </TabsContent>
+            )}
             <TabsContent value="revisoes">
               <Revisoes projetoId={projetoId} documentoId={tela.documentoId} revisoes={revisoes} />
             </TabsContent>

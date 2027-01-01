@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EstadoDaRevisao } from "@/core/domain/documento";
-import type { DocumentoDaPessoa, RevisaoAberta } from "@/core/use-cases/abrir-documento";
+import type { ApontamentoNoDocumento, DocumentoDaPessoa, RevisaoAberta } from "@/core/use-cases/abrir-documento";
 import { mostrarFluxo } from "./pedido";
 
 const EM = new Date("2026-03-10T15:00:00Z");
@@ -116,5 +116,71 @@ describe("o fluxo de aprovação na tela (F03)", () => {
       oQueMudou: "Escada nova",
     });
     expect(mostrar([revisao(1, "COMPARTILHADO"), publicada], { rxx: "R01" })).toEqual({});
+  });
+
+  it("inclui em pedir apenas apontamentos em aberto de origem ou fase seguinte (F04, C45)", () => {
+    const wip = revisao(1, "WIP", { ...daEquipe, allowedActions: { ...SEM_ACOES, pedirAprovacao: PERMITIDA } });
+    const semAcoesApont = Object.fromEntries(
+      [
+        "editar",
+        "vincularPrancha",
+        "editarPosicao",
+        "anexarImagem",
+        "removerImagem",
+        "gerirVisibilidade",
+        "iniciar",
+        "resolver",
+        "encerrar",
+        "reabrir",
+        "comentar",
+      ].map((k) => [k, NEGADA]),
+    ) as ApontamentoNoDocumento["allowedActions"];
+    const base: ApontamentoNoDocumento = {
+      id: "ap1",
+      disciplinaId: "arq",
+      documentoId: "d1",
+      revisaoId: "r1",
+      revisaoOrigemRxx: "R01",
+      documentoOrigemCodigo: "RIA-ARQ-EX-PL-F001",
+      relacao: "ORIGEM",
+      visibilidade: "INTERNO",
+      equipesVisiveis: [],
+      titulo: "Interno aberto",
+      pavimento: "Térreo",
+      local: null,
+      prioridade: "MEDIA",
+      status: "ABERTO",
+      prazo: "2027-02-20",
+      estaEmAberto: true,
+      estaVencido: false,
+      responsavel: { id: "u1", nome: "Ana" },
+      autor: { id: "u1", nome: "Ana" },
+      posicao: null,
+      totalComentarios: 0,
+      totalImagens: 0,
+      allowedActions: semAcoesApont,
+    };
+    const fluxo = mostrarFluxo(
+      "p",
+      {
+        revisoes: [wip, PUBLICADA],
+        allowedActions: { enviarRevisao: NEGADA, mover: NEGADA },
+        disciplina: { id: "arq", codigo: "ARQ", nome: "Arquitetura", equipeId: "eq-arq" },
+        equipe: "Arquitetura",
+        apontamentos: [
+          base,
+          { ...base, id: "ap2", titulo: "Já resolvido", status: "RESOLVIDO", visibilidade: "TODAS_EQUIPES" },
+          { ...base, id: "ap3", titulo: "Encerrado", status: "ENCERRADO", estaEmAberto: false },
+          { ...base, id: "ap4", titulo: "Relacionado", relacao: "RELACIONADO" },
+          { ...base, id: "ap5", titulo: "Da fase anterior", relacao: "FASE_SEGUINTE", visibilidade: "TODAS_EQUIPES" },
+        ],
+      },
+      { rxx: "R01" },
+    );
+    expect(fluxo.pedir?.apontamentosEmAberto).toMatchObject([
+      { id: "ap1", podeResolver: true, podeLiberar: true, equipeDaDisciplinaId: "eq-arq" },
+      { id: "ap2", podeResolver: false, podeLiberar: false },
+      { id: "ap5", podeResolver: true, podeLiberar: false },
+    ]);
   });
 });

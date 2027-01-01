@@ -86,6 +86,7 @@ const fronteira = ({ files, importacoes, sintaxe = [], regras = {}, isola = [], 
  * acesso, liberação repetida e o próprio escopo (ADR-004). Os demais casos de uso montam respostas e só leem documentos pelo escopo.
  */
 const CASOS_DE_USO_SEM_ESCOPO = [
+  "acessar-apontamentos",
   "acesso-a-pasta",
   "acessar-documentos",
   "acessar-pedido",
@@ -94,8 +95,10 @@ const CASOS_DE_USO_SEM_ESCOPO = [
   "consultar-armazenamento",
   "consultar-configuracoes",
   "contar-pedidos",
+  "decidir-pedido",
   "definir-estrutura-pastas",
   "definir-padrao",
+  "enviar-imagem-apontamento",
   "gerenciar-disciplinas",
   "iniciar-envio",
   "mover-documento",

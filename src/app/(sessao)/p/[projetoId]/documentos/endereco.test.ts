@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { FILTROS_DE_PEDIDO } from "@/core/use-cases/listar-documentos";
-import { comAba, consultaDe, enderecoDasFases, enderecoDeEnviar, enderecoDoDocumento, enderecoDosDocumentos } from "./endereco";
+import {
+  comAba,
+  comApontamento,
+  consultaDe,
+  enderecoDasFases,
+  enderecoDeEnviar,
+  enderecoDoDocumento,
+  enderecoDosDocumentos,
+} from "./endereco";
 
 describe("o endereço da tela", () => {
   it("não traz o que está no padrão", () => {
@@ -50,5 +58,26 @@ describe("os endereços da página do documento", () => {
     expect(comAba("/p/p/documentos/d?rev=R02", "historico")).toBe("/p/p/documentos/d?rev=R02&aba=historico");
     expect(comAba("/p/p/documentos/d?rev=R02&aba=historico", "revisoes")).toBe("/p/p/documentos/d?rev=R02");
     expect(comAba("/p/p/documentos/d?aba=historico", "revisoes")).toBe("/p/p/documentos/d");
+  });
+
+  it("suporta aba apontamentos e apontamento selecionado na URL (F04, C40)", () => {
+    expect(enderecoDoDocumento("p", "d", { rxx: "R02", aba: "apontamentos" })).toBe(
+      "/p/p/documentos/d?rev=R02&aba=apontamentos",
+    );
+    expect(enderecoDoDocumento("p", "d", { rxx: "R02", apontamentoId: "ap1" })).toBe(
+      "/p/p/documentos/d?rev=R02&aba=apontamentos&apontamento=ap1",
+    );
+    expect(comApontamento("/p/p/documentos/d?rev=R02", "ap1")).toBe(
+      "/p/p/documentos/d?rev=R02&aba=apontamentos&apontamento=ap1",
+    );
+    expect(comApontamento("/p/p/documentos/d?rev=R02&aba=apontamentos&apontamento=ap1", null)).toBe(
+      "/p/p/documentos/d?rev=R02&aba=apontamentos",
+    );
+    expect(comAba("/p/p/documentos/d?rev=R02&aba=apontamentos&apontamento=ap1", "revisoes")).toBe(
+      "/p/p/documentos/d?rev=R02",
+    );
+    expect(comAba("/p/p/documentos/d?rev=R02&aba=apontamentos&apontamento=ap1", "historico")).toBe(
+      "/p/p/documentos/d?rev=R02&aba=historico",
+    );
   });
 });

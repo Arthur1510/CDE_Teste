@@ -38,6 +38,8 @@ export interface ItemNaTela {
   readonly conteudoProprio: boolean;
   /** Se for aprovada ou publicada. */
   readonly arquivaOutra: boolean;
+  /** Quantidade de apontamentos em aberto no documento. Ausente quando zero. */
+  readonly apontamentosEmAberto?: number;
 }
 
 export interface MesaNaTela {
@@ -111,6 +113,8 @@ const mostrarItem = (item: ItemDaFila, endereco: string, agora: Date): ItemNaTel
     ...(maisNova && { maisNova }),
     conteudoProprio,
     arquivaOutra: item.vaiParaArquivado !== null,
+    ...(item.apontamentosEmAberto &&
+      item.apontamentosEmAberto.length > 0 && { apontamentosEmAberto: item.apontamentosEmAberto.length }),
   };
 };
 

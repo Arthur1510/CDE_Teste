@@ -1,10 +1,26 @@
+import { formatarDia } from "@/components/lib/data-hora";
 import { semInverterDirecao } from "@/components/lib/texto-exibido";
+import type { StatusDoApontamento, VisibilidadeDoApontamento } from "@/core/domain/apontamento";
 import type { EstadoDaRevisao } from "@/core/domain/documento";
 import type { AcaoDaFila, AllowedActions } from "@/core/domain/policies";
 import type { SituacaoDoPedido } from "@/core/domain/submissao";
 import type { TipoDeDecisao } from "@/core/ports/documento-repository";
 import type { PessoaAfetada } from "@/core/use-cases/informar-mudanca-de-acesso";
+import type { ApontamentoNaDecisao, DestinoAgendadoExibido } from "@/core/use-cases/mostrar-decisao";
 import type { DecisaoPreparada } from "@/core/use-cases/preparar-decisao";
+
+export interface ApontamentoNaDecisaoNaTela {
+  readonly id: string;
+  readonly titulo: string;
+  readonly status: StatusDoApontamento;
+  readonly visibilidade: VisibilidadeDoApontamento;
+  readonly pavimento: string;
+  readonly prazoFormatado: string;
+  readonly estaVencido: boolean;
+  readonly responsavelNome: string;
+  /** Frase descritiva do destino agendado pela equipe no pedido, quando houver. */
+  readonly destinoAgendadoTexto?: string;
+}
 
 export interface GrupoDePessoas {
   /** Ausente para quem não é de nenhuma, como a obra e os leitores. */
@@ -38,6 +54,8 @@ export interface DecisaoNaTela {
     readonly estado: EstadoDaRevisao;
     readonly deixamDeVer: readonly GrupoDePessoas[];
   };
+  /** Ausente quando o documento não possui apontamentos em aberto. Nunca bloqueia aprovar ou publicar. */
+  readonly apontamentosEmAberto?: readonly ApontamentoNaDecisaoNaTela[];
 }
 
 /** Primeiro as equipes, em ordem de nome; por último, quem não é de nenhuma. */
@@ -79,6 +97,33 @@ const A_CAMINHO: Readonly<Record<SituacaoDoPedido, string>> = {
 export const descreverMaisNova = ({ rxx, pedido }: MaisNova, publicada: string): string =>
   `A ${rxx}, mais nova, ${A_CAMINHO[pedido]}. Publicar a ${publicada} não muda nada nela.`;
 
+export function descreverDestinoAgendado(destino: DestinoAgendadoExibido): string {
+  if (destino.destino === "RESOLVER") {
+    return "Será marcado como resolvido nesta revisão";
+  }
+  const base =
+    destino.novaVisibilidade === "TODAS_EQUIPES"
+      ? "Será liberado para todas as equipes"
+      : destino.novasEquipes.length > 0
+        ? `Será liberado para: ${destino.novasEquipes.map(({ nome }) => semInverterDirecao(nome)).join(", ")}`
+        : "Será liberado para as equipes selecionadas";
+  return destino.novoResponsavel
+    ? `${base} · Novo responsável: ${semInverterDirecao(destino.novoResponsavel.nome)}`
+    : base;
+}
+
+const mostrarApontamentoNaDecisao = (item: ApontamentoNaDecisao): ApontamentoNaDecisaoNaTela => ({
+  id: item.id,
+  titulo: semInverterDirecao(item.titulo),
+  status: item.status,
+  visibilidade: item.visibilidade,
+  pavimento: semInverterDirecao(item.pavimento),
+  prazoFormatado: formatarDia(item.prazo),
+  estaVencido: item.estaVencido,
+  responsavelNome: semInverterDirecao(item.responsavelNome),
+  ...(item.destinoAgendado && { destinoAgendadoTexto: descreverDestinoAgendado(item.destinoAgendado) }),
+});
+
 export function mostrarDecisao({
   documentoId,
   revisaoId,
@@ -88,6 +133,7 @@ export function mostrarDecisao({
   maisNova,
   conteudoProprio,
   vaiParaArquivado,
+  apontamentosEmAberto,
   acesso: { daRevisao, daArquivada },
   allowedActions: { aprovar, devolver, publicar },
 }: DecisaoPreparada): DecisaoNaTela {
@@ -107,5 +153,9 @@ export function mostrarDecisao({
     ...(vaiParaArquivado && {
       vaiParaArquivado: { ...vaiParaArquivado, deixamDeVer: agruparPorEquipe(daArquivada?.perdem ?? []) },
     }),
+    ...(apontamentosEmAberto &&
+      apontamentosEmAberto.length > 0 && {
+        apontamentosEmAberto: apontamentosEmAberto.map(mostrarApontamentoNaDecisao),
+      }),
   };
 }

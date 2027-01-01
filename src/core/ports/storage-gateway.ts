@@ -1,8 +1,9 @@
+import type { chaveDefinitivaDeImagem, chaveDoPendenteDeImagem } from "@/core/domain/apontamento";
 import type { chaveDefinitiva, chaveDoPendente } from "@/core/domain/envio";
 
 /** A definitiva nunca recebe URL de escrita: quem ainda tivesse a do envio poderia trocar um arquivo já confirmado. */
-export type ChaveDoPendente = ReturnType<typeof chaveDoPendente>;
-export type ChaveDefinitiva = ReturnType<typeof chaveDefinitiva>;
+export type ChaveDoPendente = ReturnType<typeof chaveDoPendente> | ReturnType<typeof chaveDoPendenteDeImagem>;
+export type ChaveDefinitiva = ReturnType<typeof chaveDefinitiva> | ReturnType<typeof chaveDefinitivaDeImagem>;
 
 export interface PedidoDeEnvio {
   readonly chave: ChaveDoPendente;

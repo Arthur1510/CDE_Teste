@@ -4,7 +4,7 @@ import {
   abrirItem,
   abrirSoComOEsqueleto,
   botao,
-  convidar,
+  convidarVarios,
   enviarEPedir,
   mesa,
   NO_COMPUTADOR,
@@ -46,21 +46,11 @@ async function projetoComTresEquipes(browser: Browser) {
   await criarEquipePelaTela(coordenador, "Estrutura", ["Estrutura"]);
   await criarEquipePelaTela(coordenador, "Hidrossanitário", ["Hidrossanitário"]);
 
-  const arq = await convidar(browser, projeto, {
-    chamada: "Ana Arquiteta",
-    papel: "Projetista",
-    equipe: "Arquitetura",
-  });
-  const est = await convidar(browser, projeto, {
-    chamada: "Eduardo Estrutural",
-    papel: "Projetista",
-    equipe: "Estrutura",
-  });
-  const hid = await convidar(browser, projeto, {
-    chamada: "Helena Hidráulica",
-    papel: "Projetista",
-    equipe: "Hidrossanitário",
-  });
+  const [arq, est, hid] = await convidarVarios(browser, projeto, [
+    { chamada: "Ana Arquiteta", papel: "Projetista", equipe: "Arquitetura" },
+    { chamada: "Eduardo Estrutural", papel: "Projetista", equipe: "Estrutura" },
+    { chamada: "Helena Hidráulica", papel: "Projetista", equipe: "Hidrossanitário" },
+  ]);
 
   return {
     ...projeto,

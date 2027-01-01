@@ -74,10 +74,26 @@ export async function criarContaPeloLink(page: Page, link: string, nome: string)
   await expect(page).toHaveURL("/projetos");
 }
 
+let sessaoDoAdmin: Promise<BrowserContextOptions["storageState"]> | null = null;
+
+/** Reaproveita o login do administrador geral no mesmo worker, evitando repetir scrypt + /entrar a cada projeto. */
+function obterSessaoDoAdmin(browser: Browser) {
+  return (sessaoDoAdmin ??= (async () => {
+    const contexto = await browser.newContext();
+    try {
+      const page = await contexto.newPage();
+      await entrarComo(page, "Administrador geral");
+      return await contexto.storageState();
+    } finally {
+      await contexto.close();
+    }
+  })());
+}
+
 /** Projeto próprio do teste, com a sessão do coordenador, que acabou de criar a conta pelo link. */
 export async function projetoComCoordenador(browser: Browser) {
-  const admin = await outraPessoa(browser);
-  await entrarComo(admin, "Administrador geral");
+  const admin = await outraPessoa(browser, { storageState: await obterSessaoDoAdmin(browser) });
+  await admin.goto("/projetos");
   const { nome, codigo } = projetoNovo();
   await preencherProjeto(admin, { nome, codigo, email: emailNovo() });
   const coordenador = await outraPessoa(browser);

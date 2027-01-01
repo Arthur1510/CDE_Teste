@@ -1,3 +1,11 @@
+import {
+  estaEmAberto,
+  estaVencido,
+  type PosicaoNaPrancha,
+  type PrioridadeDoApontamento,
+  type StatusDoApontamento,
+  type VisibilidadeDoApontamento,
+} from "@/core/domain/apontamento";
 import type { Disciplina } from "@/core/domain/disciplina";
 import {
   arquivosDaVersao,
@@ -19,17 +27,24 @@ import { descreverFase, FASES, type DescricaoDaFase } from "@/core/domain/fase";
 import { codigoDaRevisao } from "@/core/domain/padrao-nomenclatura";
 import {
   allowedActionsDaRevisao,
+  allowedActionsDoApontamento,
   allowedActionsDoDocumento,
   allowedActionsDoFluxo,
+  podeCriarApontamento,
+  podeVerApontamentos,
   podeVerVersoesInternas,
+  vinculoAtivo,
   type AcaoDaRevisao,
+  type AcaoDoApontamento,
   type AcaoDoDocumento,
   type AcaoDoFluxo,
   type AllowedActions,
 } from "@/core/domain/policies";
 import { situacaoDoPedido, type SituacaoDoPedido } from "@/core/domain/submissao";
-import { estadosAlcancados } from "@/core/domain/visibilidade";
+import { escopoDeApontamentos, estadosAlcancados } from "@/core/domain/visibilidade";
+import type { RelacaoComDocumento } from "@/core/ports/apontamento-repository";
 import type { DocumentoVisivel, RevisaoComVersoes } from "@/core/ports/documento-repository";
+import { carregarResumoDeRevisoes, filtrarPosicaoParaLeitor } from "./acessar-apontamentos";
 import { acessarDocumentos, type DocumentosAcessados } from "./acessar-documentos";
 import type { Contexto } from "./contexto";
 import { lerNomes, mostrarPedido, type PedidoExibido } from "./mostrar-decisao";
@@ -82,9 +97,36 @@ export interface FaseDaPrancha {
   } | null;
 }
 
+export interface ApontamentoNoDocumento {
+  readonly id: string;
+  readonly disciplinaId: string;
+  readonly documentoId: string | null;
+  readonly revisaoId: string | null;
+  readonly revisaoOrigemRxx: string | null;
+  readonly documentoOrigemCodigo: string | null;
+  readonly relacao: RelacaoComDocumento;
+  readonly visibilidade: VisibilidadeDoApontamento;
+  readonly equipesVisiveis: readonly { readonly id: string; readonly nome: string }[];
+  readonly titulo: string;
+  readonly pavimento: string;
+  readonly local: string | null;
+  readonly prioridade: PrioridadeDoApontamento;
+  readonly status: StatusDoApontamento;
+  readonly prazo: string;
+  readonly estaEmAberto: boolean;
+  readonly estaVencido: boolean;
+  readonly responsavel: { readonly id: string; readonly nome: string };
+  readonly autor: { readonly id: string; readonly nome: string };
+  /** Filtrada por `podeVerPosicaoNaPrancha`: nula se o leitor não vê a revisão ou a versão interna do arquivo. */
+  readonly posicao: PosicaoNaPrancha | null;
+  readonly totalComentarios: number;
+  readonly totalImagens: number;
+  readonly allowedActions: AllowedActions<AcaoDoApontamento>;
+}
+
 export interface DocumentoDaPessoa {
   readonly documentoId: string;
-  readonly disciplina: Pick<Disciplina, "id" | "codigo" | "nome">;
+  readonly disciplina: Pick<Disciplina, "id" | "codigo" | "nome"> & { readonly equipeId?: string | null };
   readonly fase: DescricaoDaFase;
   /** A da disciplina. Nula se ela está sem equipe. */
   readonly equipe: string | null;
@@ -97,6 +139,10 @@ export interface DocumentoDaPessoa {
   readonly numeroExibido: number;
   /** Todas as do sistema, em ordem. */
   readonly fases: readonly FaseDaPrancha[];
+  /** Apontamentos visíveis ligados a este documento; nulo para OBRA e LEITOR. */
+  readonly apontamentos: readonly ApontamentoNoDocumento[] | null;
+  /** IDs das revisões deste documento em que o ator pode criar um apontamento. */
+  readonly revisoesParaCriarApontamento?: readonly string[];
   readonly allowedActions: AllowedActions<AcaoDoDocumento>;
 }
 
@@ -171,7 +217,7 @@ export const abrirDocumento = (
   dados: { projetoId: string; documentoId: string },
 ): Promise<DocumentoDaPessoa> =>
   contexto.unitOfWork.run(async (repositorios) => {
-    const { documentos, projetos } = repositorios;
+    const { documentos, projetos, apontamentos: repoApontamentos } = repositorios;
     const acessado = await acessarDocumentos(repositorios, contexto, dados.projetoId);
     const { projeto, acesso, escopo, disciplinas } = acessado;
     const aberto = await documentos.abrir(escopo, dados.documentoId);
@@ -185,11 +231,88 @@ export const abrirDocumento = (
     // Quem pode retomar vê todas as revisões. Aos demais a política já nega, sem depender destas.
     const circuladas = comVersoes?.map(({ revisao }) => revisao) ?? [];
     const comPedidos = comVersoes?.map(({ revisao: { numero }, submissoes }) => ({ numero, submissoes })) ?? [];
-    const nomes = await lerNomes(repositorios, comVersoes ?? []);
     const equipes = await projetos.equipes(projeto.id);
+    const equipePorId = new Map(equipes.map((equipe) => [equipe.id, equipe]));
+    const disciplinaPorId = new Map(disciplinas.map((item) => [item.id, item]));
+
+    const apontamentosBrutos = podeVerApontamentos(acesso)
+      ? await repoApontamentos.doDocumento(escopoDeApontamentos(vinculoAtivo(acesso)!, disciplinas), documento.id)
+      : null;
+
+    const nomesExtras =
+      apontamentosBrutos?.flatMap(({ apontamento }) => [apontamento.responsavelId, apontamento.autorId]) ?? [];
+    const nomes = await lerNomes(repositorios, comVersoes ?? [], nomesExtras);
+
+    let apontamentosExibidos: ApontamentoNoDocumento[] | null = null;
+    if (apontamentosBrutos !== null) {
+      const origemDocIds = [
+        ...new Set(
+          apontamentosBrutos
+            .map(({ apontamento }) => apontamento.documentoId)
+            .filter((id): id is string => id !== null),
+        ),
+      ];
+      const revisoesPorDoc = await carregarResumoDeRevisoes(repositorios, origemDocIds);
+
+      apontamentosExibidos = await Promise.all(
+        apontamentosBrutos.map(async ({ apontamento, relacao, totalComentarios, totalImagens }) => {
+          const disciplinaDoApont = disciplinaPorId.get(apontamento.disciplinaId)!;
+          const revisaoOrigem =
+            apontamento.documentoId !== null && apontamento.revisaoId !== null
+              ? (revisoesPorDoc
+                  .get(apontamento.documentoId)
+                  ?.find(({ id }) => id === apontamento.revisaoId) ?? null)
+              : null;
+          const posicao =
+            relacao === "ORIGEM"
+              ? await filtrarPosicaoParaLeitor(repositorios, escopo, acesso, disciplinas, apontamento)
+              : null;
+          return {
+            id: apontamento.id,
+            disciplinaId: apontamento.disciplinaId,
+            documentoId: apontamento.documentoId,
+            revisaoId: apontamento.revisaoId,
+            revisaoOrigemRxx: revisaoOrigem ? codigoDaRevisao(revisaoOrigem.numero) : null,
+            documentoOrigemCodigo: revisaoOrigem?.codigo ?? null,
+            relacao,
+            visibilidade: apontamento.visibilidade,
+            equipesVisiveis: apontamento.equipesVisiveisIds
+              .map((id) => equipePorId.get(id))
+              .filter((equipe): equipe is NonNullable<typeof equipe> => Boolean(equipe))
+              .map(({ id, nome }) => ({ id, nome })),
+            titulo: apontamento.titulo,
+            pavimento: apontamento.pavimento,
+            local: apontamento.local,
+            prioridade: apontamento.prioridade,
+            status: apontamento.status,
+            prazo: apontamento.prazo,
+            estaEmAberto: estaEmAberto(apontamento),
+            estaVencido: estaVencido(apontamento, contexto.agora),
+            responsavel: {
+              id: apontamento.responsavelId,
+              nome: nomes.get(apontamento.responsavelId) ?? "Responsável",
+            },
+            autor: {
+              id: apontamento.autorId,
+              nome: nomes.get(apontamento.autorId) ?? "Autor",
+            },
+            posicao,
+            totalComentarios,
+            totalImagens,
+            allowedActions: allowedActionsDoApontamento(
+              acesso,
+              apontamento,
+              disciplinaDoApont,
+              revisaoOrigem?.estado ?? null,
+            ),
+          };
+        }),
+      );
+    }
+
     return {
       documentoId: documento.id,
-      disciplina: { id: disciplina.id, codigo: disciplina.codigo, nome: disciplina.nome },
+      disciplina: { id: disciplina.id, codigo: disciplina.codigo, nome: disciplina.nome, equipeId: disciplina.equipeId },
       fase: descreverFase(documento.fase),
       equipe: equipes.find(({ id }) => id === disciplina.equipeId)?.nome ?? null,
       pastaId: documento.pastaId,
@@ -229,6 +352,12 @@ export const abrirDocumento = (
       // Só com arquivadas visíveis, nenhuma representa o documento na lista, mas ele ainda pode ser aberto.
       numeroExibido: (revisaoExibida(revisoes) ?? revisoes[0]).numero,
       fases: mostrarFases(acessado, documento, await documentos.fasesDaPrancha(escopo, documento.chavePrancha)),
+      apontamentos: apontamentosExibidos,
+      ...(apontamentosExibidos !== null && {
+        revisoesParaCriarApontamento: revisoes
+          .filter((revisao) => podeCriarApontamento(acesso, disciplina, revisao.estado))
+          .map(({ id }) => id),
+      }),
       allowedActions: allowedActionsDoDocumento(acesso, disciplina, motivoDoCongelamento(comPedidos, "ENVIAR")),
     };
   });

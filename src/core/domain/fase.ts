@@ -33,3 +33,6 @@ export function lerFases(valores: readonly string[], campo: string): Fase[] {
   }
   return FASES.filter((fase) => valores.includes(fase));
 }
+
+/** As fases anteriores na ordem de amadurecimento, da mais próxima à mais distante. */
+export const fasesAnteriores = (fase: Fase): Fase[] => FASES.slice(0, FASES.indexOf(fase)).reverse();

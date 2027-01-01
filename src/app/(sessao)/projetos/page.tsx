@@ -16,19 +16,36 @@ export const metadata: Metadata = { title: "Meus projetos · CDE" };
 const titulo = <TituloDaPagina>Meus projetos</TituloDaPagina>;
 const tituloDeQuemAdministra = <TituloDaPagina>Todos os projetos</TituloDaPagina>;
 
-function mostrarPendencia(projetoId: string, pendencia: PendenciaDoProjeto | null) {
-  if (!pendencia) return null;
-  const { quantidade } = pendencia;
-  if (pendencia.tipo === "PEDIDOS_PARA_DECIDIR") {
-    return {
-      rotulo: quantidade === 1 ? "1 pedido para decidir" : `${quantidade} pedidos para decidir`,
-      endereco: `/p/${projetoId}/aprovacoes`,
-    };
+function mostrarPendencias(
+  projetoId: string,
+  pendencia: PendenciaDoProjeto | null,
+  apontamentosPendentes: number | null,
+) {
+  const lista: { readonly rotulo: string; readonly endereco: string }[] = [];
+  if (pendencia) {
+    const { quantidade } = pendencia;
+    if (pendencia.tipo === "PEDIDOS_PARA_DECIDIR") {
+      lista.push({
+        rotulo: quantidade === 1 ? "1 pedido para decidir" : `${quantidade} pedidos para decidir`,
+        endereco: `/p/${projetoId}/aprovacoes`,
+      });
+    } else {
+      lista.push({
+        rotulo: quantidade === 1 ? "1 devolvida para corrigir" : `${quantidade} devolvidas para corrigir`,
+        endereco: `/p/${projetoId}/documentos?pedido=devolvido`,
+      });
+    }
   }
-  return {
-    rotulo: quantidade === 1 ? "1 devolvida para corrigir" : `${quantidade} devolvidas para corrigir`,
-    endereco: `/p/${projetoId}/documentos?pedido=devolvido`,
-  };
+  if (apontamentosPendentes !== null && apontamentosPendentes > 0) {
+    lista.push({
+      rotulo:
+        apontamentosPendentes === 1
+          ? "1 apontamento pendente"
+          : `${apontamentosPendentes} apontamentos pendentes`,
+      endereco: `/p/${projetoId}/apontamentos`,
+    });
+  }
+  return lista;
 }
 
 async function Lista({ email }: { email: string }) {
@@ -38,14 +55,14 @@ async function Lista({ email }: { email: string }) {
       titulo={podeCriarProjeto ? tituloDeQuemAdministra : titulo}
       email={email}
       novoProjeto={{ permitida: podeCriarProjeto, motivoDoBloqueio: null }}
-      projetos={projetos.map(({ projeto, papel, equipe, pendencia }) => ({
+      projetos={projetos.map(({ projeto, papel, equipe, pendencia, apontamentosPendentes }) => ({
         id: projeto.id,
         codigo: projeto.codigo,
         nome: projeto.nome,
         papel: papel && [papel.nome, equipe].filter(Boolean).join(" · "),
         // Quem administra sem ser membro não tem Documentos.
         endereco: `/p/${projeto.id}/${papel ? "documentos" : "configuracoes/projeto"}`,
-        pendencia: mostrarPendencia(projeto.id, pendencia),
+        pendencias: mostrarPendencias(projeto.id, pendencia, apontamentosPendentes),
       }))}
     />
   );

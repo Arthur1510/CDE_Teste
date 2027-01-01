@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { EstadoDaRevisao } from "@/core/domain/documento";
 import { descreverFase } from "@/core/domain/fase";
-import type { DocumentoDaPessoa, RevisaoAberta } from "@/core/use-cases/abrir-documento";
+import type { ApontamentoNoDocumento, DocumentoDaPessoa, RevisaoAberta } from "@/core/use-cases/abrir-documento";
 import type { Contagem, DocumentosListados, LinhaDeDocumento, PastaDeDocumentos } from "@/core/use-cases/listar-documentos";
 import { lugarDoAcesso, montarTela } from "./tela";
 
@@ -139,6 +139,7 @@ const documento = (mudancas: Partial<DocumentoDaPessoa> = {}): DocumentoDaPessoa
   revisoes: [revisao(1, "COMPARTILHADO"), revisao(0, "PUBLICADO", { vigencia: "SUBSTITUIDA" })],
   numeroExibido: 1,
   fases: [],
+  apontamentos: null,
   allowedActions: { enviarRevisao: NEGADA, mover: NEGADA },
   ...mudancas,
 });
@@ -512,5 +513,79 @@ describe("o inspetor", () => {
   it("Abrir leva à revisão que ele mostra, e o endereço só a cita quando não é a que a página abriria", () => {
     expect(montar({}, documento()).inspetor!.endereco).toBe("/p/p/documentos/d1");
     expect(montar({ lugar: { estado: "PUBLICADO" } }, documento()).inspetor!.endereco).toBe("/p/p/documentos/d1?rev=R00");
+  });
+
+  it("omite apontamentos no inspetor quando o servidor devolve nulo (OBRA/LEITOR) e lista com atalho quando permitido (F04)", () => {
+    const semAcesso = montar({}, documento({ apontamentos: null })).inspetor!;
+    expect(semAcesso).not.toHaveProperty("apontamentos");
+    expect(semAcesso).not.toHaveProperty("enderecoDosApontamentos");
+
+    const semAcoes = Object.fromEntries(
+      [
+        "editar",
+        "vincularPrancha",
+        "editarPosicao",
+        "anexarImagem",
+        "removerImagem",
+        "gerirVisibilidade",
+        "iniciar",
+        "resolver",
+        "encerrar",
+        "reabrir",
+        "comentar",
+      ].map((k) => [k, NEGADA]),
+    ) as ApontamentoNoDocumento["allowedActions"];
+
+    const comAcesso = montar(
+      {},
+      documento({
+        apontamentos: [
+          {
+            id: "ap1",
+            disciplinaId: "arq",
+            documentoId: "d1",
+            revisaoId: "r1",
+            revisaoOrigemRxx: "R01",
+            documentoOrigemCodigo: "RIA-ARQ-EX-PL-F001",
+            relacao: "ORIGEM",
+            visibilidade: "EQUIPES_SELECIONADAS",
+            equipesVisiveis: [{ id: "eq-est", nome: "Estrutura" }],
+            titulo: "Revisar cota da escada",
+            pavimento: "Térreo",
+            local: null,
+            prioridade: "MEDIA",
+            status: "ABERTO",
+            prazo: "2027-02-20",
+            estaEmAberto: true,
+            estaVencido: false,
+            responsavel: { id: "u1", nome: "Ana" },
+            autor: { id: "u1", nome: "Ana" },
+            posicao: null,
+            totalComentarios: 0,
+            totalImagens: 0,
+            allowedActions: semAcoes,
+          },
+        ],
+      }),
+    ).inspetor!;
+
+    expect(comAcesso.enderecoDosApontamentos).toBe("/p/p/documentos/d1?aba=apontamentos");
+    expect(comAcesso.apontamentos).toEqual([
+      {
+        id: "ap1",
+        titulo: "Revisar cota da escada",
+        status: "ABERTO",
+        visibilidade: "EQUIPES_SELECIONADAS",
+        quantidadeDeEquipes: 1,
+        pavimento: "Térreo",
+        prazoFormatado: "20/02/2027",
+        estaVencido: false,
+        estaEmAberto: true,
+        responsavelNome: "Ana",
+        relacao: "ORIGEM",
+        revisaoOrigemRxx: "R01",
+        endereco: "/p/p/documentos/d1?rev=R01&aba=apontamentos&apontamento=ap1",
+      },
+    ]);
   });
 });

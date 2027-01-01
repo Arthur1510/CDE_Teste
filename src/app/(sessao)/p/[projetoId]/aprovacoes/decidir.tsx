@@ -1,9 +1,12 @@
 "use client";
 
+import { cn } from "cn";
+import { TriangleAlert } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import type { AcaoDaBarra } from "@/components/domain/ActionBar";
+import { ApontamentoStatusBadge, EtiquetaInterno } from "@/components/domain/ApontamentoStatusBadge";
 import { Confirmacao } from "@/components/domain/Confirmacao";
 import { ConfirmacaoEmDialogo } from "@/components/domain/ConfirmacaoEmDialogo";
 import { CampoDeTexto } from "@/components/domain/Formulario";
@@ -229,6 +232,7 @@ function FormularioDaDecisao({
 
 function ConsequenciasDePublicar({ alvo, ressalvas }: { alvo: DecisaoNaTela; ressalvas: string | null }) {
   const arquivamento = descreverArquivamento(alvo);
+  const totalApontamentos = alvo.apontamentosEmAberto?.length ?? 0;
   return (
     <>
       {ressalvas !== null && (
@@ -238,11 +242,65 @@ function ConsequenciasDePublicar({ alvo, ressalvas }: { alvo: DecisaoNaTela; res
         </p>
       )}
       {alvo.maisNova && <Aviso>{descreverMaisNova(alvo.maisNova, alvo.rxx)}</Aviso>}
+      {totalApontamentos > 0 && (
+        <Aviso>
+          Este documento tem {totalApontamentos}{" "}
+          {totalApontamentos === 1 ? "apontamento em aberto" : "apontamentos em aberto"}. Isso não impede publicar.
+        </Aviso>
+      )}
       <p>
         {descreverQuemPassaAVer(alvo)} {arquivamento}
       </p>
       <p>{NAO_TEM_VOLTA}</p>
     </>
+  );
+}
+
+/**
+ * Alerta não bloqueante exibido na mesa de Aprovações (Pedidos e Publicar) e na página do documento
+ * para quem decide, incluindo o destino agendado pela equipe quando em pedido.
+ */
+export function BlocoDeApontamentosNaDecisao({ decisao }: { decisao: DecisaoNaTela }) {
+  const itens = decisao.apontamentosEmAberto;
+  if (!itens || itens.length === 0) return null;
+  return (
+    <section
+      aria-label="Apontamentos em aberto"
+      className="grid gap-2 rounded-lg bg-status-wip-bg px-3 py-2.5 text-foreground"
+    >
+      <div className="grid gap-0.5">
+        <h3 className="flex items-center gap-1.5 font-semibold text-status-wip-fg">
+          <TriangleAlert aria-hidden className="size-4 shrink-0" />
+          {`Apontamentos em aberto (${itens.length})`}
+        </h3>
+        <p className="text-xs text-status-wip-fg">
+          Estes apontamentos não impedem aprovar nem publicar.
+        </p>
+      </div>
+      <ul className="grid divide-y divide-status-wip-fg/20 border-t border-status-wip-fg/20 pt-1">
+        {itens.map((item) => (
+          <li key={item.id} className="grid gap-1 py-2 text-xs first:pt-1 last:pb-0">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <bdi className="font-semibold text-foreground wrap-anywhere">{item.titulo}</bdi>
+              <ApontamentoStatusBadge status={item.status} />
+              {item.visibilidade === "INTERNO" && <EtiquetaInterno />}
+            </div>
+            <p className="text-muted-foreground">
+              <bdi>{item.pavimento}</bdi> · <bdi>{item.responsavelNome}</bdi> ·{" "}
+              <span className={cn("tabular-nums", item.estaVencido && "font-semibold text-destructive")}>
+                Prazo {item.prazoFormatado}
+                {item.estaVencido && " (vencido)"}
+              </span>
+            </p>
+            {item.destinoAgendadoTexto && (
+              <p className="font-semibold text-primary">
+                Destino ao aprovar: {item.destinoAgendadoTexto}
+              </p>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

@@ -28,7 +28,7 @@ import {
 import type { Envio, PranchaNaFase } from "@/core/domain/envio";
 import type { FaseComDocumentos } from "@/core/domain/estrutura-pastas";
 import type { ArquivoDoDocumento } from "@/core/domain/eventos";
-import { FASES } from "@/core/domain/fase";
+import { FASES, fasesAnteriores, type Fase } from "@/core/domain/fase";
 import type { DocumentoNoLugar } from "@/core/domain/mudanca-de-acesso";
 import { falhaDoTexto, formaComparavel } from "@/core/domain/nome";
 import { lerDescricao } from "@/core/domain/padrao-nomenclatura";
@@ -68,6 +68,10 @@ import {
   revisao as tabelaDeRevisoes,
 } from "../schema/f02-documentos";
 import { submissao as tabelaDeSubmissoes } from "../schema/f03-fluxo";
+import {
+  apontamentoImagem as tabelaDeImagensDeApontamento,
+  envioImagemApontamento as tabelaDeEnviosDeImagem,
+} from "../schema/f04-apontamentos";
 
 const COLUNAS_DA_REVISAO = {
   id: tabelaDeRevisoes.id,
@@ -282,6 +286,26 @@ class LeiturasSemEscopoNoBanco implements LeiturasSemEscopo {
     }));
   }
 
+  async documentoNaFaseAnterior(projetoId: string, chavePrancha: string, fase: Fase): Promise<Documento | null> {
+    const anteriores = fasesAnteriores(fase);
+    if (anteriores.length === 0) return null;
+    const candidatos = await this.banco
+      .select()
+      .from(tabelaDeDocumentos)
+      .where(
+        and(
+          eq(tabelaDeDocumentos.projetoId, projetoId),
+          eq(tabelaDeDocumentos.chavePrancha, chavePrancha),
+          inArray(tabelaDeDocumentos.fase, anteriores),
+        ),
+      );
+    for (const faseAnterior of anteriores) {
+      const encontrado = candidatos.find((item) => item.fase === faseAnterior);
+      if (encontrado) return encontrado;
+    }
+    return null;
+  }
+
   async revisoes(documentoId: string): Promise<RevisaoComSubmissoes[]> {
     const revisoes = await this.banco
       .select(COLUNAS_DA_REVISAO)
@@ -376,8 +400,13 @@ class LeiturasSemEscopoNoBanco implements LeiturasSemEscopo {
       .select({ tamanho: tabelaDeEnvios.tamanho })
       .from(tabelaDeEnvios)
       .where(and(eq(tabelaDeEnvios.situacao, "AGUARDANDO"), gt(tabelaDeEnvios.validoAte, agora)));
+    const imagens = this.banco.select({ tamanho: tabelaDeImagensDeApontamento.tamanho }).from(tabelaDeImagensDeApontamento);
+    const imagensReservadas = this.banco
+      .select({ tamanho: tabelaDeEnviosDeImagem.tamanho })
+      .from(tabelaDeEnviosDeImagem)
+      .where(and(eq(tabelaDeEnviosDeImagem.situacao, "AGUARDANDO"), gt(tabelaDeEnviosDeImagem.validoAte, agora)));
     // Em uma só consulta: entre duas, uma confirmação faria o mesmo arquivo contar duas vezes ou nenhuma.
-    const ocupados = unionAll(gravados, reservados).as("ocupados");
+    const ocupados = unionAll(gravados, reservados, imagens, imagensReservadas).as("ocupados");
     const [{ total }] = await this.banco
       .select({ total: sql`coalesce(sum(${ocupados.tamanho}), 0)`.mapWith(Number) })
       .from(ocupados);

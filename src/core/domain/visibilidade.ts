@@ -1,5 +1,6 @@
+import type { ApontamentoDeProjeto, ApontamentoRfi } from "./apontamento";
 import type { Disciplina } from "./disciplina";
-import { ESTADOS, type Documento, type EstadoDaRevisao, type Revisao } from "./documento";
+import { ESTADOS, type Arquivo, type Documento, type EstadoDaRevisao, type Revisao } from "./documento";
 import type { Fase } from "./fase";
 import { liberacaoParaOMembro, situacaoDaLiberacao, type LiberacaoPasta } from "./liberacao-pasta";
 import type { Funcao, Membro } from "./membro";
@@ -165,3 +166,82 @@ export const liberacoesDoLugar = (
   lugar: Lugar,
   pastas: readonly Pasta[],
 ): LiberacaoPasta[] => liberacoes.filter((liberacao) => alcancaLugar(regraDaLiberacao(liberacao, pastas), lugar));
+
+/**
+ * Só dados, para o repositório traduzir para SQL (ADR-004/ADR-010).
+ * Nunca recebe liberações de pasta nem `adminGeral` (Invariante 2 / ADR-011).
+ */
+export type EscopoDeApontamentos =
+  | { readonly projetoId: string; readonly acesso: "NENHUM" }
+  | { readonly projetoId: string; readonly acesso: "TODOS_PROJETO" }
+  | {
+      readonly projetoId: string;
+      readonly acesso: "PROJETISTA";
+      readonly equipeId: string;
+      readonly disciplinasDaEquipe: readonly string[];
+    };
+
+/** Independente de liberações de pasta e de `adminGeral`: OBRA e LEITOR não veem apontamentos `PROJETO`. */
+export function escopoDeApontamentos(
+  membro: Membro,
+  disciplinasDoProjeto: readonly Pick<Disciplina, "id" | "equipeId">[],
+): EscopoDeApontamentos {
+  const { projetoId } = membro;
+  if (membro.encerradoEm !== null) return { projetoId, acesso: "NENHUM" };
+  switch (membro.papel) {
+    case "COORDENADOR":
+      return { projetoId, acesso: "TODOS_PROJETO" };
+    case "PROJETISTA": {
+      const disciplinasDaEquipe = disciplinasDoProjeto
+        .filter(({ equipeId }) => equipeId === membro.equipeId)
+        .map(({ id }) => id);
+      return { projetoId, acesso: "PROJETISTA", equipeId: membro.equipeId, disciplinasDaEquipe };
+    }
+    case "OBRA":
+    case "LEITOR":
+      return { projetoId, acesso: "NENHUM" };
+  }
+}
+
+type ApontamentoParaEscopo =
+  | Pick<ApontamentoDeProjeto, "projetoId" | "tipo" | "disciplinaId" | "visibilidade" | "equipesVisiveisIds">
+  | Pick<ApontamentoRfi, "projetoId" | "tipo">;
+
+export function podeVerApontamento(escopo: EscopoDeApontamentos, apontamento: ApontamentoParaEscopo): boolean {
+  if (escopo.projetoId !== apontamento.projetoId) return false;
+  if (apontamento.tipo !== "PROJETO") return false;
+  switch (escopo.acesso) {
+    case "NENHUM":
+      return false;
+    case "TODOS_PROJETO":
+      return true;
+    case "PROJETISTA":
+      if (apontamento.visibilidade === "TODAS_EQUIPES") return true;
+      if (escopo.disciplinasDaEquipe.includes(apontamento.disciplinaId)) return true;
+      return (
+        apontamento.visibilidade === "EQUIPES_SELECIONADAS" &&
+        apontamento.equipesVisiveisIds.includes(escopo.equipeId)
+      );
+  }
+}
+
+export interface OrigemDaPosicao {
+  readonly documento: LocalDoDocumento;
+  readonly revisao: Pick<Revisao, "estado" | "versaoAtual">;
+  readonly arquivo: Pick<Arquivo, "versaoInterna">;
+}
+
+/**
+ * A marca no PDF só aparece se quem consulta vê a revisão de origem e pode ver aquele arquivo
+ * (se de versão interna anterior à `versaoAtual`, exige `podeVerVersoesInternas`).
+ */
+export function podeVerPosicaoNaPrancha(
+  escopoDeDocumentos: EscopoDeVisibilidade,
+  verVersoesInternas: boolean,
+  origem: OrigemDaPosicao | null,
+): boolean {
+  if (origem === null) return false;
+  if (!podeVer(escopoDeDocumentos, origem.documento, origem.revisao)) return false;
+  if (origem.arquivo.versaoInterna < origem.revisao.versaoAtual && !verVersoesInternas) return false;
+  return true;
+}

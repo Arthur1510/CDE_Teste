@@ -1,8 +1,10 @@
+import { descreverQuemVe } from "@/components/domain/apontamento-tipos";
 import { formatarDataHora } from "@/components/lib/data-hora";
 import { semInverterDirecao } from "@/components/lib/texto-exibido";
+import type { StatusDoApontamento, VisibilidadeDoApontamento } from "@/core/domain/apontamento";
 import type { EstadoDaAcao } from "@/core/domain/policies";
 import type { SituacaoDoPedido } from "@/core/domain/submissao";
-import type { DocumentoDaPessoa, RevisaoAberta } from "@/core/use-cases/abrir-documento";
+import type { ApontamentoNoDocumento, DocumentoDaPessoa, RevisaoAberta } from "@/core/use-cases/abrir-documento";
 import type { DecisaoPreparada } from "@/core/use-cases/preparar-decisao";
 import { mostrarDecisao, type DecisaoNaTela } from "../aprovacoes/decisao";
 import { enderecoDeEnviar } from "./endereco";
@@ -28,6 +30,22 @@ export interface PedidoNaTela {
   readonly motivo?: string;
 }
 
+export interface ApontamentoNoPedidoNaTela {
+  readonly id: string;
+  readonly titulo: string;
+  readonly status: StatusDoApontamento;
+  readonly visibilidade: VisibilidadeDoApontamento;
+  readonly quemVeResumo: string;
+  readonly equipeDaDisciplinaId: string | null;
+  readonly equipeDaDisciplinaNome: string | null;
+  readonly responsavelId: string;
+  readonly responsavelNome: string;
+  /** Verdadeiro quando o apontamento está ABERTO ou EM_ANDAMENTO e aceita destino RESOLVER. */
+  readonly podeResolver: boolean;
+  /** Verdadeiro quando o apontamento está INTERNO e aceita destino LIBERAR_VISIBILIDADE. */
+  readonly podeLiberar: boolean;
+}
+
 /** O que o fluxo de aprovação acrescenta a um documento, no inspetor e na página dele. */
 export interface FluxoNaTela {
   /** Da revisão na tela, como o texto abaixo. */
@@ -41,6 +59,8 @@ export interface FluxoNaTela {
     readonly versao?: string;
     /** Como a action os espera. */
     readonly dados: { readonly numero: number; readonly versao: number };
+    /** Ausente quando não há apontamentos em aberto elegíveis no documento. */
+    readonly apontamentosEmAberto?: readonly ApontamentoNoPedidoNaTela[];
   };
   readonly cancelar?: { readonly submissaoId: string; readonly rxx: string };
   /** A da revisão na tela. */
@@ -75,13 +95,46 @@ function mostrarPedido({ situacaoDoPedido, pedidos }: RevisaoAberta): { pedido?:
   };
 }
 
+function mostrarApontamentosParaPedido(
+  apontamentos: readonly ApontamentoNoDocumento[] | null | undefined,
+  equipeDaDisciplinaId: string | null,
+  equipeDaDisciplinaNome: string | null,
+): ApontamentoNoPedidoNaTela[] {
+  if (!apontamentos) return [];
+  return apontamentos
+    .filter(({ estaEmAberto, relacao }) => estaEmAberto && (relacao === "ORIGEM" || relacao === "FASE_SEGUINTE"))
+    .map((item) => {
+      const equipesVisiveis = item.equipesVisiveis.map(({ id, nome }) => ({ id, nome: semInverterDirecao(nome) }));
+      return {
+        id: item.id,
+        titulo: semInverterDirecao(item.titulo),
+        status: item.status,
+        visibilidade: item.visibilidade,
+        quemVeResumo: descreverQuemVe(item.visibilidade, equipeDaDisciplinaNome, equipesVisiveis),
+        equipeDaDisciplinaId,
+        equipeDaDisciplinaNome,
+        responsavelId: item.responsavel.id,
+        responsavelNome: semInverterDirecao(item.responsavel.nome),
+        podeResolver: item.status === "ABERTO" || item.status === "EM_ANDAMENTO",
+        podeLiberar: item.visibilidade === "INTERNO",
+      };
+    });
+}
+
 /**
  * `naTela`: a revisão aberta e se é uma versão anterior dela, de que não se pede aprovação nem se decide. `preparadas`:
  * as decisões que a pessoa pode tomar neste documento.
  */
 export function mostrarFluxo(
   projetoId: string,
-  { revisoes, allowedActions: { enviarRevisao } }: Pick<DocumentoDaPessoa, "revisoes" | "allowedActions">,
+  {
+    revisoes,
+    allowedActions: { enviarRevisao },
+    apontamentos,
+    disciplina,
+    equipe,
+  }: Pick<DocumentoDaPessoa, "revisoes" | "allowedActions"> &
+    Partial<Pick<DocumentoDaPessoa, "apontamentos" | "disciplina" | "equipe">>,
   {
     rxx,
     emVersaoAnterior = false,
@@ -94,6 +147,12 @@ export function mostrarFluxo(
   const versao = emWip?.versoesInternas?.length;
   const pendente = emWip?.pedidos?.find(({ situacao }) => situacao === "PENDENTE");
   const daAberta = emVersaoAnterior ? undefined : preparadas.find(({ revisaoId }) => revisaoId === aberta.id);
+  const equipeNome = equipe ? semInverterDirecao(equipe) : null;
+  const apontamentosParaPedido = mostrarApontamentosParaPedido(
+    apontamentos,
+    disciplina?.equipeId ?? null,
+    equipeNome,
+  );
   return {
     ...(aberta.ressalvas !== null && { ressalvas: semInverterDirecao(aberta.ressalvas) }),
     ...(aberta.textoDoPedido !== null && { oQueMudou: semInverterDirecao(aberta.textoDoPedido) }),
@@ -107,6 +166,7 @@ export function mostrarFluxo(
           rxx: emWip.rxx,
           ...nomearVersao(versao),
           dados: { numero: emWip.numero, versao },
+          ...(apontamentosParaPedido.length > 0 && { apontamentosEmAberto: apontamentosParaPedido }),
         },
       }),
     ...(emWip && pendente && cancelarPedido?.permitida && { cancelar: { submissaoId: pendente.submissaoId, rxx: emWip.rxx } }),

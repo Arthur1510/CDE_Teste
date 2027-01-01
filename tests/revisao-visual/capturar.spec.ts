@@ -216,6 +216,39 @@ const DO_DOCUMENTO: readonly TelaCapturada[] = [
   },
   { nome: "fases", caminho: "documentos", preparar: abrirPrancha(emFases), comMenuAberto: true },
   { nome: "fases-obra", caminho: "documentos", pessoa: "Obra", preparar: abrirPrancha(emFases) },
+  {
+    nome: "documento-apontamentos",
+    caminho: "documentos",
+    preparar: abrirPrancha(async (page) => {
+      await esperarDesenho(page);
+      await page.getByRole("tab", { name: /^Apontamentos/ }).click();
+      await expect(page.getByRole("list", { name: "Apontamentos deste documento" })).toBeVisible();
+    }),
+  },
+];
+
+const DOS_APONTAMENTOS: readonly TelaCapturada[] = [
+  { nome: "apontamentos", caminho: "apontamentos", comMenuAberto: true },
+  { nome: "apontamentos-tabela", caminho: "apontamentos?visao=tabela" },
+  { nome: "apontamentos-kanban", caminho: "apontamentos?visao=kanban&status=todos" },
+  {
+    nome: "apontamentos-inspetor",
+    caminho: "apontamentos",
+    preparar: async (page) => {
+      await page.getByRole("link", { name: /Conferir largura da porta/ }).click();
+      await expect(page.getByRole("button", { name: "Fechar", exact: true })).toBeVisible();
+    },
+  },
+  {
+    nome: "apontamentos-novo",
+    caminho: "apontamentos",
+    preparar: async (page) => {
+      await page.getByRole("button", { name: "Novo apontamento", exact: true }).click();
+      await expect(page.getByRole("button", { name: "Fechar", exact: true })).toBeVisible();
+      await expect(page.getByLabel("Título")).toBeVisible();
+    },
+  },
+  { nome: "apontamentos-sem-resultado", caminho: "apontamentos?q=termo-inexistente" },
 ];
 
 /** Abre o item da fila e, depois dele, o que o estado pedir. */
@@ -345,6 +378,7 @@ const DO_PROJETO: readonly TelaCapturada[] = [
   { nome: "documentos", caminho: "documentos", comMenuAberto: true },
   ...DE_DOCUMENTOS,
   ...DO_DOCUMENTO,
+  ...DOS_APONTAMENTOS,
   ...DA_COORDENACAO,
   { nome: "configuracoes-projeto", caminho: "configuracoes/projeto", comMenuAberto: true },
   { nome: "disciplinas", caminho: "configuracoes/disciplinas" },

@@ -3,7 +3,13 @@ import { descreverFase } from "@/core/domain/fase";
 import type { FilaListada } from "@/core/use-cases/listar-fila";
 import type { ItemDaFila, PedidoExibido } from "@/core/use-cases/mostrar-decisao";
 import type { DecisaoPreparada } from "@/core/use-cases/preparar-decisao";
-import { descreverArquivamento, descreverMaisNova, descreverQuemPassaAVer, mostrarDecisao } from "./decisao";
+import {
+  descreverArquivamento,
+  descreverDestinoAgendado,
+  descreverMaisNova,
+  descreverQuemPassaAVer,
+  mostrarDecisao,
+} from "./decisao";
 import { enderecoDasAprovacoes } from "./endereco";
 import { montarTela } from "./tela";
 
@@ -186,5 +192,60 @@ describe("a decisão", () => {
     );
     expect(descreverMaisNova({ rxx: "R02", pedido: "PENDENTE" }, "R01")).toContain("espera a sua decisão");
     expect(descreverMaisNova({ rxx: "R02", pedido: "DEVOLVIDO" }, "R01")).toContain("foi devolvida");
+  });
+
+  it("formata apontamentos em aberto e destinos agendados sem bloquear a decisão (F04, C45/C47)", () => {
+    expect(descreverDestinoAgendado({ destino: "RESOLVER" })).toBe("Será marcado como resolvido nesta revisão");
+    expect(
+      descreverDestinoAgendado({
+        destino: "LIBERAR_VISIBILIDADE",
+        novaVisibilidade: "TODAS_EQUIPES",
+        novasEquipes: [],
+        novoResponsavel: null,
+      }),
+    ).toBe("Será liberado para todas as equipes");
+    expect(
+      descreverDestinoAgendado({
+        destino: "LIBERAR_VISIBILIDADE",
+        novaVisibilidade: "EQUIPES_SELECIONADAS",
+        novasEquipes: [
+          { id: "e1", nome: "Arquitetura" },
+          { id: "e2", nome: "Estrutura" },
+        ],
+        novoResponsavel: { id: "u2", nome: "Carla" },
+      }),
+    ).toBe("Será liberado para: Arquitetura, Estrutura · Novo responsável: Carla");
+
+    const comApontamentos = item("a", {
+      apontamentosEmAberto: [
+        {
+          id: "ap1",
+          titulo: "Ajustar pilar",
+          status: "ABERTO",
+          prioridade: "ALTA",
+          visibilidade: "INTERNO",
+          pavimento: "Térreo",
+          prazo: "2027-02-10",
+          estaVencido: true,
+          responsavelNome: "Pedro",
+          destinoAgendado: { destino: "RESOLVER" },
+        },
+      ],
+    });
+    const telaComApont = montar(fila({ itens: [comApontamentos] }), "a", preparar(comApontamentos));
+    expect(telaComApont.itens[0].apontamentosEmAberto).toBe(1);
+    expect(telaComApont.mesa?.decisao.apontamentosEmAberto).toEqual([
+      {
+        id: "ap1",
+        titulo: "Ajustar pilar",
+        status: "ABERTO",
+        visibilidade: "INTERNO",
+        pavimento: "Térreo",
+        prazoFormatado: "10/02/2027",
+        estaVencido: true,
+        responsavelNome: "Pedro",
+        destinoAgendadoTexto: "Será marcado como resolvido nesta revisão",
+      },
+    ]);
   });
 });

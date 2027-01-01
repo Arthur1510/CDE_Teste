@@ -88,9 +88,9 @@ test("a mesma pessoa vê o menu de cada projeto ao alternar entre eles (C48)", a
 
   await entrarComo(page, "Projetista · Paisagismo");
   for (const [projeto, papel, menu] of [
-    [nome, "Coordenador", ["Documentos", "Aprovações", "Auditoria", "Configurações"]],
-    [PROJETO_SEMEADO, "Projetista", ["Documentos"]],
-    [nome, "Coordenador", ["Documentos", "Aprovações", "Auditoria", "Configurações"]],
+    [nome, "Coordenador", ["Documentos", "Aprovações", "Apontamentos", "Auditoria", "Configurações"]],
+    [PROJETO_SEMEADO, "Projetista", ["Documentos", /^Apontamentos\d*$/]],
+    [nome, "Coordenador", ["Documentos", "Aprovações", "Apontamentos", "Auditoria", "Configurações"]],
   ] as const) {
     await page.getByRole("link", { name: projeto }).click();
     await expect(page.getByRole("heading", { name: "Documentos" })).toBeVisible();

@@ -1,3 +1,4 @@
+import type { ApontamentoDeProjeto } from "./apontamento";
 import { situacaoDoConvite, type Convite } from "./convite";
 import { motivoParaNaoExcluirDisciplina, type Disciplina } from "./disciplina";
 import {
@@ -6,7 +7,7 @@ import {
   type DivisaoDoProjeto,
   type OcupacaoDaEquipe,
 } from "./equipe";
-import type { Revisao } from "./documento";
+import type { EstadoDaRevisao, Revisao } from "./documento";
 import { naoEncontrado, negado } from "./erros";
 import type { Fase } from "./fase";
 import type { LiberacaoPasta } from "./liberacao-pasta";
@@ -361,3 +362,253 @@ export const allowedActionsDaLiberacao = (
   acesso: AcessoAoProjeto,
   { encerradaEm }: Pick<LiberacaoPasta, "encerradaEm">,
 ): AllowedActions<AcaoDaLiberacao> => ({ remover: acao(podeLiberarAcesso(acesso) && encerradaEm === null) });
+
+type ApontamentoDaPolitica = Pick<
+  ApontamentoDeProjeto,
+  "projetoId" | "disciplinaId" | "status" | "autorId" | "responsavelId" | "documentoId"
+>;
+
+/** Só COORDENADOR e PROJETISTA ativos veem apontamentos `PROJETO`. OBRA, LEITOR e `adminGeral` não membro não veem. */
+export function podeVerApontamentos(acesso: AcessoAoProjeto): boolean {
+  const papel = vinculoAtivo(acesso)?.papel;
+  return papel === "COORDENADOR" || papel === "PROJETISTA";
+}
+
+export function exigirVerApontamentos(acesso: AcessoAoProjeto): void {
+  if (!podeVerApontamentos(acesso)) throw naoEncontrado();
+}
+
+const ehAutorDoApontamento = (acesso: AcessoAoProjeto, apontamento: Pick<ApontamentoDaPolitica, "autorId">) =>
+  vinculoAtivo(acesso)?.usuarioId === apontamento.autorId;
+
+const ehResponsavelDoApontamento = (
+  acesso: AcessoAoProjeto,
+  apontamento: Pick<ApontamentoDaPolitica, "responsavelId">,
+) => vinculoAtivo(acesso)?.usuarioId === apontamento.responsavelId;
+
+const mesmoProjetoEDisciplina = (
+  acesso: AcessoAoProjeto,
+  apontamento: Pick<ApontamentoDaPolitica, "projetoId" | "disciplinaId">,
+  disciplina: DisciplinaDoAcesso,
+) =>
+  acesso.projetoId === apontamento.projetoId &&
+  disciplina.projetoId === apontamento.projetoId &&
+  disciplina.id === apontamento.disciplinaId;
+
+const podeAlterarPeloVinculo = (
+  acesso: AcessoAoProjeto,
+  apontamento: ApontamentoDaPolitica,
+  disciplina: DisciplinaDoAcesso,
+) =>
+  podeVerApontamentos(acesso) &&
+  mesmoProjetoEDisciplina(acesso, apontamento, disciplina) &&
+  (ehAutorDoApontamento(acesso, apontamento) ||
+    ehResponsavelDoApontamento(acesso, apontamento) ||
+    daEquipeOuDaCoordenacao(acesso, disciplina));
+
+const podeTratarPeloVinculo = (
+  acesso: AcessoAoProjeto,
+  apontamento: ApontamentoDaPolitica,
+  disciplina: DisciplinaDoAcesso,
+) =>
+  podeVerApontamentos(acesso) &&
+  mesmoProjetoEDisciplina(acesso, apontamento, disciplina) &&
+  (ehResponsavelDoApontamento(acesso, apontamento) || daEquipeOuDaCoordenacao(acesso, disciplina));
+
+const podeEncerrarPeloVinculo = (
+  acesso: AcessoAoProjeto,
+  apontamento: Pick<ApontamentoDaPolitica, "projetoId" | "autorId">,
+) =>
+  podeVerApontamentos(acesso) &&
+  acesso.projetoId === apontamento.projetoId &&
+  (coordena(acesso) || ehAutorDoApontamento(acesso, apontamento));
+
+/**
+ * Em revisão `WIP`, só a equipe da disciplina ou a coordenação cria (quem vê por liberação de pasta não pode).
+ * Em revisão `ARQUIVADO`, ninguém cria. Fora disso (`COMPARTILHADO`, `PUBLICADO` ou avulso), qualquer coordenador ou projetista.
+ */
+export function podeCriarApontamento(
+  acesso: AcessoAoProjeto,
+  disciplina: DisciplinaDoAcesso,
+  estadoDaRevisao: EstadoDaRevisao | null = null,
+): boolean {
+  if (!podeVerApontamentos(acesso) || acesso.projetoId !== disciplina.projetoId) return false;
+  if (estadoDaRevisao === "ARQUIVADO") return false;
+  if (estadoDaRevisao === "WIP") return daEquipeOuDaCoordenacao(acesso, disciplina);
+  return true;
+}
+
+export function exigirCriarApontamento(
+  acesso: AcessoAoProjeto,
+  disciplina: DisciplinaDoAcesso,
+  estadoDaRevisao: EstadoDaRevisao | null = null,
+): void {
+  exigirVerApontamentos(acesso);
+  if (acesso.projetoId !== disciplina.projetoId) throw naoEncontrado();
+  if (estadoDaRevisao === "WIP" && !daEquipeOuDaCoordenacao(acesso, disciplina)) {
+    throw negado("Só a equipe da disciplina e a coordenação criam apontamentos em uma revisão em WIP.");
+  }
+}
+
+/** Editar campos, vincular prancha, ajustar/remover pino e anexar/remover imagem. */
+export const podeEditarApontamento = (
+  acesso: AcessoAoProjeto,
+  apontamento: ApontamentoDaPolitica,
+  disciplina: DisciplinaDoAcesso,
+): boolean => apontamento.status !== "ENCERRADO" && podeAlterarPeloVinculo(acesso, apontamento, disciplina);
+
+export function exigirEditarApontamento(
+  acesso: AcessoAoProjeto,
+  apontamento: ApontamentoDaPolitica,
+  disciplina: DisciplinaDoAcesso,
+): void {
+  exigirVerApontamentos(acesso);
+  if (!podeAlterarPeloVinculo(acesso, apontamento, disciplina)) {
+    throw negado("Só o autor, o responsável, a equipe da disciplina ou a coordenação podem editar este apontamento.");
+  }
+}
+
+/** Alterar equipes visíveis: equipe da disciplina ou coordenação, bloqueado se `ENCERRADO` ou em revisão `WIP`. */
+export const podeGerirVisibilidade = (
+  acesso: AcessoAoProjeto,
+  apontamento: ApontamentoDaPolitica,
+  disciplina: DisciplinaDoAcesso,
+  estadoDaRevisao: EstadoDaRevisao | null = null,
+): boolean =>
+  apontamento.status !== "ENCERRADO" &&
+  estadoDaRevisao !== "WIP" &&
+  mesmoProjetoEDisciplina(acesso, apontamento, disciplina) &&
+  daEquipeOuDaCoordenacao(acesso, disciplina);
+
+export function exigirGerirVisibilidade(
+  acesso: AcessoAoProjeto,
+  apontamento: ApontamentoDaPolitica,
+  disciplina: DisciplinaDoAcesso,
+): void {
+  exigirVerApontamentos(acesso);
+  if (!mesmoProjetoEDisciplina(acesso, apontamento, disciplina) || !daEquipeOuDaCoordenacao(acesso, disciplina)) {
+    throw negado("Só a equipe da disciplina ou a coordenação podem alterar quem vê este apontamento.");
+  }
+}
+
+/** Iniciar (`ABERTO` → `EM_ANDAMENTO`) e resolver (`ABERTO`/`EM_ANDAMENTO` → `RESOLVIDO`). */
+export const podeTratarApontamento = (
+  acesso: AcessoAoProjeto,
+  apontamento: ApontamentoDaPolitica,
+  disciplina: DisciplinaDoAcesso,
+): boolean =>
+  (apontamento.status === "ABERTO" || apontamento.status === "EM_ANDAMENTO") &&
+  podeTratarPeloVinculo(acesso, apontamento, disciplina);
+
+export function exigirTratarApontamento(
+  acesso: AcessoAoProjeto,
+  apontamento: ApontamentoDaPolitica,
+  disciplina: DisciplinaDoAcesso,
+): void {
+  exigirVerApontamentos(acesso);
+  if (!podeTratarPeloVinculo(acesso, apontamento, disciplina)) {
+    throw negado("Só o responsável, a equipe da disciplina ou a coordenação podem tratar este apontamento.");
+  }
+}
+
+export const podeEncerrarApontamento = (
+  acesso: AcessoAoProjeto,
+  apontamento: Pick<ApontamentoDaPolitica, "projetoId" | "status" | "autorId">,
+): boolean => apontamento.status !== "ENCERRADO" && podeEncerrarPeloVinculo(acesso, apontamento);
+
+export function exigirEncerrarApontamento(
+  acesso: AcessoAoProjeto,
+  apontamento: Pick<ApontamentoDaPolitica, "projetoId" | "status" | "autorId">,
+): void {
+  exigirVerApontamentos(acesso);
+  if (!podeEncerrarPeloVinculo(acesso, apontamento)) {
+    throw negado("Só quem criou o apontamento ou a coordenação pode encerrá-lo.");
+  }
+}
+
+export const podeReabrirApontamento = (
+  acesso: AcessoAoProjeto,
+  apontamento: ApontamentoDaPolitica,
+  disciplina: DisciplinaDoAcesso,
+): boolean =>
+  (apontamento.status === "RESOLVIDO" || apontamento.status === "ENCERRADO") &&
+  podeAlterarPeloVinculo(acesso, apontamento, disciplina);
+
+export function exigirReabrirApontamento(
+  acesso: AcessoAoProjeto,
+  apontamento: ApontamentoDaPolitica,
+  disciplina: DisciplinaDoAcesso,
+): void {
+  exigirVerApontamentos(acesso);
+  if (!podeAlterarPeloVinculo(acesso, apontamento, disciplina)) {
+    throw negado("Só o autor, o responsável, a equipe da disciplina ou a coordenação podem reabrir este apontamento.");
+  }
+}
+
+/** Qualquer pessoa que vê o apontamento pode comentar enquanto ele não estiver encerrado. */
+export const podeComentarApontamento = (
+  acesso: AcessoAoProjeto,
+  apontamento: Pick<ApontamentoDaPolitica, "projetoId" | "status">,
+  podeVerEsteApontamento = true,
+): boolean =>
+  podeVerApontamentos(acesso) &&
+  podeVerEsteApontamento &&
+  acesso.projetoId === apontamento.projetoId &&
+  apontamento.status !== "ENCERRADO";
+
+export function exigirComentarApontamento(
+  acesso: AcessoAoProjeto,
+  apontamento: Pick<ApontamentoDaPolitica, "projetoId" | "status">,
+): void {
+  exigirVerApontamentos(acesso);
+  if (acesso.projetoId !== apontamento.projetoId) throw naoEncontrado();
+}
+
+export type AcaoDosApontamentos = "criar";
+
+export const allowedActionsDosApontamentos = (acesso: AcessoAoProjeto): AllowedActions<AcaoDosApontamentos> => ({
+  criar: acao(podeVerApontamentos(acesso)),
+});
+
+export type AcaoDoApontamento =
+  | "editar"
+  | "vincularPrancha"
+  | "editarPosicao"
+  | "anexarImagem"
+  | "removerImagem"
+  | "gerirVisibilidade"
+  | "iniciar"
+  | "resolver"
+  | "encerrar"
+  | "reabrir"
+  | "comentar";
+
+export const MOTIVO_VISIBILIDADE_EM_WIP =
+  "Enquanto a revisão estiver em WIP, o apontamento continua interno. Escolha quem verá ao pedir aprovação.";
+
+export function allowedActionsDoApontamento(
+  acesso: AcessoAoProjeto,
+  apontamento: ApontamentoDaPolitica,
+  disciplina: DisciplinaDoAcesso,
+  estadoDaRevisao: EstadoDaRevisao | null = null,
+): AllowedActions<AcaoDoApontamento> {
+  const podeEditar = podeEditarApontamento(acesso, apontamento, disciplina);
+  const podeGerirPeloPapel =
+    apontamento.status !== "ENCERRADO" &&
+    mesmoProjetoEDisciplina(acesso, apontamento, disciplina) &&
+    daEquipeOuDaCoordenacao(acesso, disciplina);
+  const podeTratar = podeTratarApontamento(acesso, apontamento, disciplina);
+  return {
+    editar: acao(podeEditar),
+    vincularPrancha: acao(apontamento.documentoId === null && podeEditar),
+    editarPosicao: acao(apontamento.documentoId !== null && podeEditar),
+    anexarImagem: acao(podeEditar),
+    removerImagem: acao(podeEditar),
+    gerirVisibilidade: acao(podeGerirPeloPapel, estadoDaRevisao === "WIP" ? MOTIVO_VISIBILIDADE_EM_WIP : null),
+    iniciar: acao(apontamento.status === "ABERTO" && podeTratar),
+    resolver: acao(podeTratar),
+    encerrar: acao(podeEncerrarApontamento(acesso, apontamento)),
+    reabrir: acao(podeReabrirApontamento(acesso, apontamento, disciplina)),
+    comentar: acao(podeComentarApontamento(acesso, apontamento)),
+  };
+}

@@ -48,6 +48,20 @@ export const retomarRevisao = actionAutenticada(
   (dados, sessao) => revisoes.retomarRevisao(sessao, dados),
 );
 
+const destinoDeApontamento = z.discriminatedUnion("destino", [
+  z.object({
+    apontamentoId: id,
+    destino: z.literal("RESOLVER"),
+  }),
+  z.object({
+    apontamentoId: id,
+    destino: z.literal("LIBERAR_VISIBILIDADE"),
+    novaVisibilidade: z.enum(["EQUIPES_SELECIONADAS", "TODAS_EQUIPES"]),
+    novasEquipesIds: z.array(id).max(200),
+    novoResponsavelId: id.nullable(),
+  }),
+]);
+
 /** `versao`: a que a pessoa tinha à vista. */
 export const pedirAprovacao = actionAutenticada(
   z.object({
@@ -56,6 +70,7 @@ export const pedirAprovacao = actionAutenticada(
     numero: z.number().int().min(0),
     versao: z.number().int().min(1),
     oQueMudou: z.string().max(5_000).optional(),
+    destinos: z.array(destinoDeApontamento).max(200).optional(),
   }),
   (dados, sessao) => pedidos.pedirAprovacao(sessao, dados),
 );

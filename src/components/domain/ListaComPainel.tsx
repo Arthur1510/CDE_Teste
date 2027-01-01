@@ -12,6 +12,8 @@ export function ListaComPainel({
   painel,
   painelNoLugarDaLista,
   emCartoes,
+  semCartaoNaLista,
+  topoRolaNoCelular,
   children,
 }: {
   titulo?: ReactNode;
@@ -27,6 +29,10 @@ export function ListaComPainel({
   painelNoLugarDaLista?: boolean;
   /** Cada item já é um cartão, e a lista não precisa de outro em volta. */
   emCartoes?: boolean;
+  /** Mantém largura toda com `topo` e `rodape`, mas sem envolver os itens em outro cartão branco. */
+  semCartaoNaLista?: boolean;
+  /** Em telas estreitas, `topo` rola junto com o conteúdo para não esmagar a lista. */
+  topoRolaNoCelular?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -57,17 +63,41 @@ export function ListaComPainel({
       <div className="flex min-h-0 flex-1 items-start gap-4">
         {lateral}
         {rodape ? (
-          <div
-            className={cn(
-              SUPERFICIE,
-              "@container/lista flex max-h-full min-w-0 flex-1 flex-col overflow-hidden",
-              painelNoLugarDaLista && "max-lg:hidden",
-            )}
-          >
-            {topo}
-            <div className="min-h-0 overflow-auto">{children}</div>
-            {rodape}
-          </div>
+          semCartaoNaLista ? (
+            <div
+              className={cn(
+                "@container/lista flex max-h-full min-h-0 min-w-0 flex-1 flex-col gap-4",
+                topoRolaNoCelular && "max-md:overflow-auto",
+                painelNoLugarDaLista && "max-lg:hidden",
+              )}
+            >
+              {topo && <div className={cn(SUPERFICIE, "shrink-0 overflow-hidden")}>{topo}</div>}
+              <div
+                className={cn(
+                  "-m-1 p-1",
+                  topoRolaNoCelular ? "md:min-h-0 md:flex-1 md:overflow-auto" : "min-h-0 flex-1 overflow-auto",
+                )}
+              >
+                {children}
+              </div>
+              <div className="shrink-0">{rodape}</div>
+            </div>
+          ) : (
+            <div
+              className={cn(
+                SUPERFICIE,
+                "@container/lista flex max-h-full min-w-0 flex-1 flex-col overflow-hidden",
+                topoRolaNoCelular && "max-md:overflow-auto",
+                painelNoLugarDaLista && "max-lg:hidden",
+              )}
+            >
+              {topo}
+              <div className={cn(topoRolaNoCelular ? "md:min-h-0 md:overflow-auto" : "min-h-0 overflow-auto")}>
+                {children}
+              </div>
+              {rodape}
+            </div>
+          )
         ) : (
           <div
             className={cn(

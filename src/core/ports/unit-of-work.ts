@@ -1,3 +1,4 @@
+import type { IApontamentoRepository } from "./apontamento-repository";
 import type { IDocumentoRepository } from "./documento-repository";
 import type { IEventoRepository } from "./evento-repository";
 import type { IProjetoRepository } from "./projeto-repository";
@@ -7,6 +8,7 @@ export interface Repositorios {
   readonly usuarios: IUsuarioRepository;
   readonly projetos: IProjetoRepository;
   readonly documentos: IDocumentoRepository;
+  readonly apontamentos: IApontamentoRepository;
   readonly eventos: IEventoRepository;
 }
 

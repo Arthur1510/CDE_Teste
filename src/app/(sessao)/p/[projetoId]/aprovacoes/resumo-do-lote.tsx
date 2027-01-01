@@ -27,12 +27,18 @@ const CONSEQUENCIAS: Readonly<Record<AcaoDaFila, string>> = {
 
 const Lista = ({ tipo, itens }: Pick<TelaDeAprovacoes, "tipo" | "itens">) => (
   <ul aria-label={tipo === "PEDIDO" ? "Pedidos selecionados" : "Revisões selecionadas"} className="grid divide-y divide-divider">
-    {itens.map(({ revisaoId, codigo, rxx, titulo }) => (
-      <li key={revisaoId} className="grid py-2 first:pt-0">
+    {itens.map(({ revisaoId, codigo, rxx, titulo, apontamentosEmAberto }) => (
+      <li key={revisaoId} className="grid gap-0.5 py-2 first:pt-0">
         <span className="font-mono text-xs wrap-anywhere">
           {codigo} <span className="font-semibold">{rxx}</span>
         </span>
         <bdi className="wrap-anywhere">{titulo}</bdi>
+        {apontamentosEmAberto && (
+          <span className="text-xs font-semibold text-status-wip-fg tabular-nums">
+            {apontamentosEmAberto}{" "}
+            {apontamentosEmAberto === 1 ? "apontamento em aberto" : "apontamentos em aberto"}
+          </span>
+        )}
       </li>
     ))}
   </ul>

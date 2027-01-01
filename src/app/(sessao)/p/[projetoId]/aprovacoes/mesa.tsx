@@ -18,7 +18,7 @@ import { Baixar } from "../documentos/baixar";
 import { OQueMudou } from "../documentos/painel-do-pedido";
 import { pedirEndereco } from "../documentos/pedir-endereco";
 import type { ArquivoNoInspetor } from "../documentos/tela";
-import { AvisosDaDecisao, QuemPassaAVer, useDecidir } from "./decidir";
+import { AvisosDaDecisao, BlocoDeApontamentosNaDecisao, QuemPassaAVer, useDecidir } from "./decidir";
 import { LARGURA_DA_MESA } from "./largura";
 import type { MesaNaTela, TelaDeAprovacoes } from "./tela";
 
@@ -162,6 +162,7 @@ function Conteudo({ projetoId, mesa }: { projetoId: string; mesa: MesaNaTela }) 
   return (
     <>
       <AvisosDaDecisao decisao={decisao} />
+      <BlocoDeApontamentosNaDecisao decisao={decisao} />
       {pdf ? (
         <PranchaDaMesa projetoId={projetoId} pdf={pdf} codigo={codigo} rxx={decisao.rxx} />
       ) : (

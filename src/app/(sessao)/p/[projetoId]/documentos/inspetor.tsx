@@ -1,9 +1,11 @@
 "use client";
 
 import { cn } from "cn";
+import { Calendar, ExternalLink, User } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ActionBar } from "@/components/domain/ActionBar";
+import { ApontamentoStatusBadge, SeloDeVisibilidade } from "@/components/domain/ApontamentoStatusBadge";
 import { CodigoDocumento } from "@/components/domain/CodigoDocumento";
 import { InspectorPanel } from "@/components/domain/InspectorPanel";
 import { RessalvaAviso } from "@/components/domain/RessalvaAviso";
@@ -17,7 +19,7 @@ import { useDecidir } from "../aprovacoes/decidir";
 import { AvisoDeAcesso, MoverDocumento, type MudancaExibida } from "./paineis";
 import { FormularioDoFluxo, OQueMudou, SituacaoDoFluxo, useAcoesDoFluxo } from "./painel-do-pedido";
 import { Revisoes } from "./revisoes";
-import type { DocumentoNoInspetor, RevisaoNoInspetor } from "./tela";
+import type { ApontamentoNoInspetor, DocumentoNoInspetor, RevisaoNoInspetor } from "./tela";
 
 const Situacao = ({ rxx, versao, estado, pedido, vigencia, atual }: Omit<RevisaoNoInspetor, "arquivos" | "data"> & Partial<Pick<DocumentoNoInspetor, "atual">>) => (
   <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -64,6 +66,84 @@ const Detalhes = ({ documento }: { documento: DocumentoNoInspetor }) => {
     </div>
   );
 };
+
+const ApontamentosDoInspetor = ({
+  apontamentos,
+  enderecoDosApontamentos,
+}: {
+  apontamentos: readonly ApontamentoNoInspetor[];
+  enderecoDosApontamentos?: string;
+}) => (
+  <div className="grid gap-3">
+    {apontamentos.length === 0 ? (
+      <div className="grid gap-2 rounded-lg bg-surface p-4 text-center text-xs text-muted-foreground">
+        <p>Nenhum apontamento neste documento.</p>
+        {enderecoDosApontamentos && (
+          <Link
+            href={enderecoDosApontamentos}
+            prefetch={false}
+            className={cn(buttonVariants({ variant: "outline", size: "sm" }), "mx-auto w-fit")}
+          >
+            Abrir na página do documento
+          </Link>
+        )}
+      </div>
+    ) : (
+      <ul aria-label="Apontamentos do documento" className="grid divide-y divide-divider">
+        {apontamentos.map((item) => (
+          <li key={item.id} className="py-2.5 first:pt-0 last:pb-0">
+            <Link
+              href={item.endereco}
+              prefetch={false}
+              className="group grid gap-1.5 rounded-lg p-1.5 -mx-1.5 outline-none hover:bg-surface focus-visible:ring-3 focus-visible:ring-ring"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <bdi className="font-semibold text-foreground wrap-anywhere group-hover:text-primary">
+                  {item.titulo}
+                </bdi>
+                <ExternalLink aria-hidden className="mt-0.5 size-3.5 shrink-0 text-muted-foreground group-hover:text-primary" />
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <ApontamentoStatusBadge status={item.status} />
+                <SeloDeVisibilidade
+                  visibilidade={item.visibilidade}
+                  quantidadeDeEquipes={item.quantidadeDeEquipes}
+                />
+                {item.relacao === "FASE_SEGUINTE" && (
+                  <span className="rounded-sm bg-surface px-1.5 py-0.5 text-xs text-muted-foreground">
+                    Fase anterior{item.revisaoOrigemRxx ? ` · ${item.revisaoOrigemRxx}` : ""}
+                  </span>
+                )}
+                {item.relacao === "RELACIONADO" && (
+                  <span className="rounded-sm bg-surface px-1.5 py-0.5 text-xs text-muted-foreground">
+                    Relacionado
+                  </span>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+                <span>{item.pavimento}</span>
+                <span className="inline-flex items-center gap-1">
+                  <User aria-hidden className="size-3" />
+                  <bdi>{item.responsavelNome}</bdi>
+                </span>
+                <span
+                  className={cn(
+                    "inline-flex items-center gap-1 tabular-nums",
+                    item.estaVencido && "font-semibold text-destructive",
+                  )}
+                >
+                  <Calendar aria-hidden className="size-3" />
+                  {item.prazoFormatado}
+                  {item.estaVencido && " · Vencido"}
+                </span>
+              </div>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    )}
+  </div>
+);
 
 interface PropriedadesDoInspetor {
   projetoId: string;
@@ -188,6 +268,9 @@ function DocumentoAberto({
         <TabsList aria-label="Sobre o documento">
           <TabsTrigger value="detalhes">Detalhes</TabsTrigger>
           <TabsTrigger value="revisoes">Revisões</TabsTrigger>
+          {documento.apontamentos !== undefined && (
+            <TabsTrigger value="apontamentos">{`Apontamentos (${documento.apontamentos.length})`}</TabsTrigger>
+          )}
         </TabsList>
         <TabsContent value="detalhes">
           <Detalhes documento={documento} />
@@ -195,6 +278,14 @@ function DocumentoAberto({
         <TabsContent value="revisoes">
           <Revisoes projetoId={projetoId} documentoId={documentoId} revisoes={revisoes} />
         </TabsContent>
+        {documento.apontamentos !== undefined && (
+          <TabsContent value="apontamentos">
+            <ApontamentosDoInspetor
+              apontamentos={documento.apontamentos}
+              enderecoDosApontamentos={documento.enderecoDosApontamentos}
+            />
+          </TabsContent>
+        )}
       </Tabs>
     </InspectorPanel>
   );

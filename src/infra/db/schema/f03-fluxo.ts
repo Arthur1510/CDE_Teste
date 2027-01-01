@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, foreignKey, index, integer, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { check, foreignKey, index, integer, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { TAMANHO_MAXIMO_DO_TEXTO_LONGO } from "@/core/domain/nome";
 import type { SituacaoDaSubmissao } from "@/core/domain/submissao";
 import { cde, usuario } from "./f00-fundacao";
@@ -29,6 +29,7 @@ export const submissao = cde
       motivo: text(),
     },
     (t) => [
+      unique("submissao_projeto_id_unico").on(t.projetoId, t.id),
       uniqueIndex("submissao_pendente_unica").on(t.revisaoId).where(sql`${t.situacao} = 'PENDENTE'`),
       uniqueIndex("submissao_aprovada_unica").on(t.revisaoId).where(sql`${t.situacao} = 'APROVADA'`),
       index("submissao_da_revisao").on(t.revisaoId, t.pedidaEm),

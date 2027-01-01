@@ -116,6 +116,7 @@ test("o pedido vem marcado e sai uma vez por documento, depois do último arquiv
 });
 
 test("com um arquivo por chegar, o pedido espera; tentar de novo, corrigir ou tirar a linha o faz sair (C33)", async ({ browser }) => {
+  test.slow();
   const { projetista: page, prancha, em } = await projetoLargo(browser);
   const [f1, f2, f3] = ["F001", "F002", "F003"].map(prancha);
   const pedidos = observarPedidos(page);

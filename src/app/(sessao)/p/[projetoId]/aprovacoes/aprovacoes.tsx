@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "cn";
-import { ListFilter } from "lucide-react";
+import { ListFilter, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useOptimistic, useState, useTransition } from "react";
@@ -38,26 +38,40 @@ const colunasDe = (tipo: TelaDeAprovacoes["tipo"], abrir: (item: ItemNaTela) => 
     className: COLUNA_DO_DOCUMENTO,
     celula: (item) => (
       <span className="grid gap-0.5">
-        <Link
-          id={idDaLinha(item.revisaoId)}
-          href={item.endereco}
-          prefetch={false}
-          scroll={false}
-          onNavigate={(evento) => {
-            evento.preventDefault();
-            abrir(item);
-          }}
-          className={cn(ACIONA_A_LINHA, "flex w-fit max-w-full items-baseline gap-1.5 text-primary")}
-        >
-          <CodigoDocumento codigo={item.codigo} className="min-w-0 text-xs md:max-w-[clamp(6rem,38cqw,16rem)]" />
-          <span className="shrink-0 font-mono text-xs text-foreground">
-            {item.rxx}
-            {item.versao && <span className="font-normal text-muted-foreground">{` ${item.versao}`}</span>}
-          </span>
-        </Link>
+        <span className="flex min-w-0 items-center gap-1.5">
+          <Link
+            id={idDaLinha(item.revisaoId)}
+            href={item.endereco}
+            prefetch={false}
+            scroll={false}
+            onNavigate={(evento) => {
+              evento.preventDefault();
+              abrir(item);
+            }}
+            className={cn(ACIONA_A_LINHA, "flex min-w-0 items-baseline gap-1.5 text-primary")}
+          >
+            <CodigoDocumento codigo={item.codigo} className="min-w-0 text-xs md:max-w-[clamp(6rem,38cqw,16rem)]" />
+            <span className="shrink-0 font-mono text-xs text-foreground">
+              {item.rxx}
+              {item.versao && <span className="font-normal text-muted-foreground">{` ${item.versao}`}</span>}
+            </span>
+          </Link>
+          {item.apontamentosEmAberto && (
+            <span
+              title={`${item.apontamentosEmAberto} ${item.apontamentosEmAberto === 1 ? "apontamento em aberto" : "apontamentos em aberto"}`}
+              className="inline-flex shrink-0 items-center gap-1 rounded-sm border border-status-wip-fg/60 bg-status-wip-bg px-1.5 py-0.5 text-xs leading-none font-semibold text-status-wip-fg tabular-nums"
+            >
+              <TriangleAlert aria-hidden className="size-3 shrink-0" />
+              {item.apontamentosEmAberto}
+              <span className="sr-only">
+                {item.apontamentosEmAberto === 1 ? " apontamento em aberto" : " apontamentos em aberto"}
+              </span>
+            </span>
+          )}
+        </span>
         <bdi className="wrap-anywhere">{item.titulo}</bdi>
         {item.maisNova && (
-          <span className="mt-1">
+          <span className="mt-1 flex flex-wrap items-center gap-2">
             <SeloDaMaisNova maisNova={item.maisNova} />
           </span>
         )}

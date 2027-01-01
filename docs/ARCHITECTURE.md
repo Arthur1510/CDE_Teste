@@ -64,7 +64,7 @@ Termos do domínio em português sem acento, como no PRD (`Revisao`, `COMPARTILH
 | `Arquivo` | Entidade imutável | Formato, tamanho, SHA-256, chave no storage, versão e a anotação opcional do que mudou, só para a equipe autora e a coordenação |
 | `Envio` | Entidade | Reserva de upload: `AGUARDANDO`, `CONFIRMADO`, `RECUSADO` ou `EXPIRADO` |
 | `Submissao` | Entidade | Pedido de aprovação de uma versão, para compartilhar: `PENDENTE`, `APROVADA`, `DEVOLVIDA` ou `CANCELADA`. Guarda o texto opcional do que mudou, quem pediu, quem decidiu e, só na devolvida, o motivo. Decidida, não muda |
-| `Apontamento` | Entidade, union por `tipo`: `PROJETO` ou `RFI` (ADR-010) | Comum: revisão de origem, responsável, prazo, prioridade, pavimento, local, posição opcional em um arquivo (ADR-012), status, comentários e imagens. `PROJETO`: visibilidade (`INTERNO` ou `EQUIPES`), documentos relacionados, documento da fase seguinte e revisão em que foi resolvido. `RFI`: número no projeto e serviço parado. As imagens usam o upload em 2 fases e só são vistas por quem vê o apontamento |
+| `Apontamento` | Entidade, union por `tipo`: `PROJETO` ou `RFI` (ADR-010) | Comum: `disciplinaId` próprio obrigatório, responsável, prazo, prioridade, pavimento, local, posição opcional em um arquivo (ADR-012), status, comentários e imagens. `PROJETO`: `documentoId`/`revisaoId` opcionais (avulso com vínculo posterior; quando vinculados, FK composta garante mesma disciplina), visibilidade em 3 modos (`INTERNO`, `EQUIPES_SELECIONADAS` com tabela `apontamento_equipe_visivel` e `TODAS_EQUIPES`), um documento relacionado opcional, propagação entre fases (`apontamento_fase_seguinte`) e revisão em que foi resolvido. `RFI`: documento e revisão obrigatórios, número no projeto e serviço parado. As imagens usam o upload em 2 fases e só são vistas por quem vê o apontamento |
 | `EventoDeDominio` | Union type | Fatos que alimentam auditoria e notificações (ADR-005) |
 | `policies.ts` | Políticas puras | Permissões, transições, visibilidade e `allowedActions` |
 
@@ -73,7 +73,7 @@ Termos do domínio em português sem acento, como no PRD (`Revisao`, `COMPARTILH
 2. **Revisão ou versão (ADR-013):** com uma revisão em `WIP`, o RXX do arquivo decide. O mesmo entra nela, na versão atual se aquele formato ainda não foi enviado nessa versão, ou abrindo a próxima, que herda os demais. O seguinte cria a revisão e arquiva a anterior em `WIP`; entre revisões, nada é herdado. Toda devolução encerra a versão atual: o próximo arquivo com o mesmo RXX abre outra, qualquer que seja o formato.
 3. **Publicação sem pedido:** só o compartilhamento passa por `Submissao`; a coordenação publica direto uma `COMPARTILHADO`. Compartilhar a `R01` não mexe na `R00` publicada, e publicar a `R01` não muda uma `R02` a caminho nem o pedido dela.
 4. **Vigente para quem olha:** é a revisão de maior `RXX` entre as `COMPARTILHADO` e `PUBLICADO` que a pessoa pode ver. WIP nunca é "vigente": se só houver WIP, a linha aparece para quem pode vê-lo, sem selo.
-5. **Visibilidade do apontamento** é gravada nele, não deduzida do estado da revisão. Criado em WIP, nasce `INTERNO`; a passagem para `EQUIPES` é explícita e sem volta. Ao pedir aprovação, a escolha "levar para as equipes" fica na `Submissao` e só é aplicada na aprovação. `LEITOR` não vê apontamentos; `OBRA` só vê os do tipo `RFI`.
+5. **Visibilidade do apontamento** é gravada nele (`INTERNO`, `EQUIPES_SELECIONADAS` com `apontamento_equipe_visivel`, ou `TODAS_EQUIPES`), não deduzida do estado da revisão. Ligado a uma revisão em `WIP`, permanece `INTERNO` até o compartilhamento; não se vincula revisão `WIP` a apontamento já visível a outras equipes. Fora de `WIP` (avulso ou em revisão compartilhada/publicada), equipe da disciplina e coordenação podem adicionar e remover equipes mantendo o responsável atual visível. Ao pedir aprovação, os destinos ("Resolvido nesta revisão" e "Liberar para equipes") ficam na `Submissao` (`submissao_destino_apontamento`) e só são aplicados na aprovação. `LEITOR` não vê apontamentos; `OBRA` só vê os do tipo `RFI`.
 6. **Fora do alcance = inexistente:** o que a pessoa não pode ver responde `404`, nunca `403`. `403` só vale para ação negada sobre algo visível.
 7. **Subpasta vazia** aparece, em qualquer pasta de estado, só para quem pode organizá-la: a equipe da disciplina e a coordenação.
 8. **Vários coordenadores:** a fila é comum e vale a primeira decisão. Quem chega depois recebe "já decidida por" e o nome.
@@ -126,7 +126,7 @@ Não crie outras portas sem ADR. Data atual entra como argumento (`agora`), sem 
 | **F01** | `cadastrarDisciplinas`, `alterarDisciplina`, `excluirDisciplina`, `definirPadrao`, `testarNome`, `definirEstruturaPastas` |
 | **F02** | `conferirLote`, `iniciarEnvio`, `confirmarEnvio`, `listarDocumentos`, `obterHistorico`, `emitirDownload`, `organizarSubpastas`, `moverDocumento`, `abrirDocumento`, `liberarAcessoPasta`, `removerAcessoPasta` |
 | **F03** | `pedirAprovacao`, `cancelarPedido`, `aprovar`, `devolver`, `publicar`, `listarFila`, `consultarAuditoria` |
-| **F04** | `criarApontamento`, `atualizarApontamento`, `anexarImagem`, `comentar`, `listarApontamentos`, `levarParaEquipes`, `reabrirApontamento`; estende `pedirAprovacao` e `aprovar` (F03) e `confirmarEnvio` (F02) |
+| **F04** | `criarApontamento`, `atualizarApontamento`, `vincularPranchaApontamento`, `alterarVisibilidadeApontamento`, `alterarStatusApontamento`, `comentarApontamento`, `iniciarEnvioImagem`, `confirmarEnvioImagem`, `removerImagemApontamento`, `listarApontamentos`, `abrirApontamento`, `prepararNovoApontamento`, `contarApontamentos`; estende `pedirAprovacao`, `aprovar`, `prepararDecisao` e `listarFila` (F03), `confirmarEnvio` e `abrirDocumento` (F02) |
 | **F05** | `notificar` (consome eventos), `listarNotificacoes`, `enviarResumoDiario` |
 | **F06** | `resolverLinkPermanente`, `verificarArquivo` |
 | **F07** | `consultarPainel` |
@@ -299,7 +299,7 @@ Partir de `eslint.boundaries.snippet.mjs` e acrescentar na F00:
 | `src/components/**`, `src/app/**` | Proibir comparação com `papel` ou `role` e classes de cor da paleta padrão do Tailwind (`no-restricted-syntax`) |
 
 ### Testes permanentes
-- **Matriz de acesso:** todos os papéis, em todos os estados e fases, incluindo outra equipe, outro projeto e liberações válidas, vencidas e removidas; e, para apontamentos, `INTERNO`, `EQUIPES` e `RFI`.
+- **Matriz de acesso:** todos os papéis, em todos os estados e fases, incluindo outra equipe, outro projeto e liberações válidas, vencidas e removidas; e, para apontamentos, `INTERNO`, `EQUIPES_SELECIONADAS`, `TODAS_EQUIPES` e `RFI`.
 - **Equivalência** entre `podeVer` e o filtro SQL.
 - **Constraints e triggers** exercitados diretamente no banco.
 - **Concorrência (CI):** duas aprovações simultâneas, dois envios do mesmo `RXX`, dois RFIs abertos ao mesmo tempo e a saída simultânea dos dois últimos coordenadores.

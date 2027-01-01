@@ -26,6 +26,7 @@ import {
   pasta as tabelaDePastas,
   revisao as tabelaDeRevisoes,
 } from "../schema/f02-documentos";
+import { apontamento as tabelaDeApontamentos } from "../schema/f04-apontamentos";
 
 export class EventoRepository implements IEventoRepository {
   constructor(private readonly banco: Banco) {}
@@ -157,6 +158,7 @@ export class EventoRepository implements IEventoRepository {
     const disciplinaIds = validos(ids.disciplinas);
     const pastaIds = validos(ids.pastas);
     const documentoIds = validos(ids.documentos);
+    const apontamentoIds = validos(ids.apontamentos);
 
     const usuarios = new Map<string, string>();
     if (usuarioIds.length > 0) {
@@ -261,6 +263,15 @@ export class EventoRepository implements IEventoRepository {
       }
     }
 
-    return { usuarios, membros, equipes, disciplinas, pastas, documentos };
+    const apontamentos = new Map<string, string>();
+    if (apontamentoIds.length > 0) {
+      const linhas = await this.banco
+        .select({ id: tabelaDeApontamentos.id, titulo: tabelaDeApontamentos.titulo })
+        .from(tabelaDeApontamentos)
+        .where(and(eq(tabelaDeApontamentos.projetoId, projetoId), inArray(tabelaDeApontamentos.id, apontamentoIds)));
+      for (const { id, titulo } of linhas) apontamentos.set(id, titulo);
+    }
+
+    return { usuarios, membros, equipes, disciplinas, pastas, documentos, apontamentos };
   }
 }

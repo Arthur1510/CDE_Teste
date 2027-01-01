@@ -118,7 +118,7 @@ Os fundos dos badges são claros demais para barras e linhas. Os gráficos usam 
   | :--- | :--- |
   | 1200 px ou mais | Aberto, empurra o conteúdo. A escolha da pessoa é lembrada; na primeira vez, vem fechado |
   | 768 a 1199 px | Sempre começa fechado. Aberto, cobre o conteúdo e fecha com Esc, clique fora ou escolha de um item |
-  | Abaixo de 768 px | Barra inferior com ícone e texto, sem sanduíche |
+  | Abaixo de 768 px | Barra inferior com ícone e texto, sem sanduíche; a largura se distribui proporcionalmente aos rótulos para caber a partir de 360 px sem cortar texto nem gerar rolagem horizontal |
 
 - **Largura do conteúdo:** nada de conteúdo estreito encostado à esquerda com o resto da tela vazio.
   - *Tabelas e listas:* largura toda, dentro de um cartão.
@@ -133,7 +133,7 @@ Os fundos dos badges são claros demais para barras e linhas. Os gráficos usam 
 - **Abas:** quando não cabem, rolam, e a atual sempre aparece.
 - **Pastas:** "Todos os documentos" no topo; depois, uma pasta por estado que a pessoa vê, com o ícone e a cor do estado. Dentro, ícone cheio nos níveis gerais e contornado nas subpastas. Para o projetista, a pasta de WIP se chama "WIP da minha equipe", salvo se ele tiver recebido acesso ao de outra. Quem só vê um estado não vê esse nível.
 - **Conta:** iniciais, nome e papel no projeto, sempre com seta. No celular, só as iniciais e a seta. O menu traz Meus projetos, Meu perfil e senha, Avisos por e-mail e Sair.
-- **URL como estado:** `?estado=&disciplina=&fase=&pasta=&q=&pedido=&doc=` em Documentos, `?rev=&aba=&apontamento=` na página do documento e `?aba=&disciplina=&item=&pagina=` em Aprovações. Recarregar ou compartilhar o endereço reproduz a tela.
+- **URL como estado:** `?estado=&disciplina=&fase=&pasta=&q=&pedido=&doc=` em Documentos, `?rev=&aba=&apontamento=` na página do documento, `?aba=&disciplina=&item=&pagina=` em Aprovações e `?visao=&status=&disciplina=&prioridade=&responsavel=&visibilidade=&vinculo=&q=&apontamento=&pagina=` em Apontamentos. Recarregar ou compartilhar o endereço reproduz a tela.
 
 | Tela | Rota | Layout | Feature |
 | :--- | :--- | :--- | :--- |
@@ -146,7 +146,7 @@ Os fundos dos badges são claros demais para barras e linhas. Os gráficos usam 
 | Fases e estados | `/p/[projetoId]/documentos/[documentoId]/fases` | Tabela fase × estado, com explicação | F02 |
 | **Enviar** | `/p/[projetoId]/enviar` | Página inteira: área de soltar + tabela de conferência | F02 |
 | **Aprovações** | `/p/[projetoId]/aprovacoes` | Lista (45%) + mesa de decisão (55%) | F03 |
-| Apontamentos | `/p/[projetoId]/apontamentos` | Cards ou tabela + inspetor | F04 |
+| Apontamentos | `/p/[projetoId]/apontamentos` | Cards, tabela ou Kanban + inspetor | F04 |
 | RFIs (obra) | `/p/[projetoId]/rfis` | A mesma tela, só com RFIs | F08 |
 | Auditoria | `/p/[projetoId]/auditoria` | Tabela com filtros | F03 |
 | Configurações | `/p/[projetoId]/configuracoes/*` | Abas: Projeto, Disciplinas, Equipes, Membros, Permissões, Nomenclatura, Pastas | F00, F01 |
@@ -163,7 +163,7 @@ Ao abrir uma pasta, as subpastas vêm primeiro, com a contagem de documentos por
 
 **Página do documento.** Cabeçalho em faixa única compacta no desktop (`56 px`), com voltar para a pasta, código e atalho em menu das outras fases da mesma prancha (abaixo de 768 px, as fases continuam em cartão abaixo da prancha), título compacto, seletor de revisão, estado, vigência, botão único de baixar (que abre o menu de formatos quando houver mais de um), ações de fluxo/overflow e botão para recolher o painel lateral. Quando há ressalvas, uma faixa compacta de destaque aparece no topo do cabeçalho, **acima do botão de baixar**, tanto no desktop quanto no celular (com opção de expandir textos longos). A prancha ocupa a esquerda com controles flutuantes de zoom, ajustar e tela cheia sobre a área do desenho; o painel de 420 px à direita (recolhível no desktop; reabre automaticamente ao iniciar um formulário) tem as abas Apontamentos (RFIs, para a obra; ausente para o leitor), Revisões e Histórico. O alerta de apontamentos em aberto (para quem decide) e o que mudou na revisão ficam acima das abas. Formulários abrem no próprio painel, sem cobrir a prancha. Na F04, os apontamentos com ponto marcado aparecem sobre ela; marca e item da aba Apontamentos se destacam juntos. Marcar é opcional: pavimento e local em texto bastam, também para quem usa só o teclado.
 
-**Pedir aprovação.** Formulário no painel: o que mudou (opcional), com o aviso de quem lerá o texto. Na F04, também um bloco por apontamento em aberto, com título, quem vê e o destino. Ao escolher "Levar para as equipes", aparece "Quem deve resolver". O texto diz que nada ali impede o pedido e que levar para as equipes não tem volta. Com o pedido pendente, o envio aparece bloqueado, com o motivo, e há "Cancelar pedido".
+**Pedir aprovação.** Formulário no painel: o que mudou (opcional), com o aviso de quem lerá o texto. Na F04, também um bloco por apontamento em aberto, com título, quem vê e o destino. Ao escolher "Liberar para equipes", abre o seletor de equipes (todas ou equipes escolhidas) e "Quem deve resolver". O texto diz que nada ali impede o pedido e que os destinos escolhidos só são aplicados quando a coordenação aprovar. Com o pedido pendente, o envio aparece bloqueado, com o motivo, e há "Cancelar pedido".
 
 **Fases e estados.** Uma linha por fase e uma coluna por estado, com a revisão que a pessoa pode ver em cada cruzamento, o que "Publicado" quer dizer naquela fase e se a obra a recebe. Fase não prevista para a disciplina aparece em cinza, e cruzamento vazio, com travessão cinza.
 
@@ -175,9 +175,9 @@ A mesa segue esta ordem: avisos, prancha, "Se aprovar" ou "Se publicar" com quem
 
 Na mesa, as ações ficam no rodapé, sempre à vista, e os formulários tomam o lugar delas, para a prancha continuar acima. A prancha só começa a carregar meio segundo depois de a pessoa parar em um item, e fecha quando ela passa a outro. "Publicar" e as decisões em lote confirmam em `AlertDialog`, que abre com o foco em "Voltar". A lista tem uma caixa de seleção por linha; com alguma marcada, uma barra acima dela diz quantas são, com o nome do que se marca ("3 pedidos selecionados", "4 revisões selecionadas", como no resumo do lote), e oferece "Ver resumo" e "Limpar seleção". Abrir um item não perde a seleção. Depois do lote, o resultado fica na mesa até a pessoa o dispensar: quantos passaram e o motivo de cada recusa. Abaixo de 1024 px, a mesa toma o lugar da lista, em vez de um `Sheet`, porque a confirmação já é um diálogo.
 
-**Apontamentos.** Um controle no topo alterna entre cards (padrão) e tabela; a escolha é lembrada, e filtros e ordem não mudam. O card mostra a primeira imagem, a quantidade de imagens, título, documento, pavimento, responsável, prioridade, prazo e status; sem imagem, o espaço diz "Sem imagem". A tabela troca a miniatura pela contagem. Nas duas, o clique abre o inspetor com a imagem grande, as miniaturas, a descrição e as ações; clicar na imagem a amplia, e as setas do teclado passam para as outras. Prioridade é texto, sem cor própria, para não competir com o prazo vencido.
+**Apontamentos.** Um controle no topo alterna entre **cards** (padrão), **tabela** e **Kanban** (colunas por status); a escolha é lembrada no navegador e refletida na URL (`?visao=`), compartilhando os mesmos filtros (status, **disciplina**, prioridade, responsável, visibilidade, com ou sem prancha e busca) e a mesma ordenação. O card mostra a primeira imagem, a quantidade de imagens, disciplina, título, documento (ou indicação de avulso), pavimento, responsável, prioridade, prazo e status; sem imagem, o espaço diz "Sem imagem". A tabela troca a miniatura pela contagem e, quando falta largura abaixo de 1280 px, oculta anexos, prioridade e pavimento nesta ordem (o inspetor continua mostrando tudo). No Kanban, arrastar ou mover por teclado/menu respeita `allowedActions` e só muda o card de coluna após resposta do servidor (no filtro padrão "Em aberto", exibe Aberto, Em andamento e Resolvido; Encerrado aparece quando o filtro inclui encerrados). Em qualquer visualização, o clique abre o inspetor com a imagem grande, as miniaturas (com opção de anexar ou remover imagem enquanto não encerrado), a descrição, o vínculo de prancha (com opção de vincular prancha posterior em apontamentos avulsos) e as ações; clicar na imagem a amplia em lightbox navegável pelas setas do teclado. Prioridade é texto, sem cor própria, para não competir com o prazo vencido.
 
-O detalhe sempre tem a linha "Quem vê". O formulário segue esta ordem: documento e revisão, com o aviso de quem verá; imagens; título; descrição; pavimento e local; responsável; prazo e prioridade; documento relacionado. O botão secundário é "Criar e adicionar outro". Itens resolvidos ou encerrados têm o botão "Reabrir".
+O detalhe sempre tem a linha "Quem vê" e, para a equipe da disciplina e a coordenação (fora de `WIP` e enquanto não encerrado), o seletor de equipes visíveis (`SeletorDeEquipesVisiveis`, permitindo alternar entre Interno, Equipes escolhidas e Todas as equipes). O formulário suporta modo avulso (disciplina obrigatória) ou ligado a prancha (documento e revisão, com visibilidade travada em Interno quando em `WIP`), seguindo esta ordem: disciplina / documento e revisão, quem vê, imagens, título, descrição, pavimento e local, responsável, prazo e prioridade, documento relacionado. O botão secundário é "Criar e adicionar outro". Itens resolvidos ou encerrados têm o botão "Reabrir".
 
 **RFIs.** Usam os mesmos cards, com o número na imagem e "Serviço parado" em destaque. O detalhe mostra a conversa: pergunta, resposta com barra lateral em `--primary` e novas dúvidas, e uma frase com o próximo passo. O campo de resposta avisa que a obra verá o texto e o nome. O formulário da obra é curto: fotos, pergunta, detalhes, pavimento e local, prazo da resposta e "O serviço está parado?".
 
@@ -213,7 +213,7 @@ Obra e cliente consultam pelo celular. **Entrar, criar conta e aceitar convite, 
 | `HistoricoRevisoes` | Uma linha por revisão, com um só botão de baixar, que abre a escolha do formato. Versões e arquivadas ficam recolhidas; "Retomar" fica no menu da revisão. Protótipo: `docs/prototipos/revisoes-e-versoes.html` |
 | `PranchaViewer` | Visualizador de prancha com controles flutuantes (zoom, ajustar e tela cheia), aviso se passar 15 segundos sem avançar (com "Tentar de novo" e baixar) e base para seletor de formato (PDF / DWG 2D) e marcas da F04; sem formato visualizável, mostra os dados do arquivo e o botão de baixar |
 | `FasesDaPrancha` | Atalhos para a mesma prancha em outras fases visíveis (em menu compacto no cabeçalho do desktop e em cartão no celular) |
-| `ApontamentoCard`, `ApontamentoDetalhe`, `ApontamentoForm` | Servem a apontamentos e RFIs; o tipo define os campos |
+| `ApontamentoCard`, `ApontamentoDetalhe`, `ApontamentoForm`, `SeletorDeEquipesVisiveis`, `GaleriaDeImagens`, `KanbanApontamentos` | Servem a apontamentos (cards, tabela, Kanban, detalhe, galeria com lightbox e gestão de equipes visíveis) e RFIs; o tipo define os campos |
 | `AcessoPastaPanel` | Quem vê a pasta e novas liberações |
 
 Antes de criar um componente, verificar se um destes atende.

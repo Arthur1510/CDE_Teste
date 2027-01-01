@@ -147,6 +147,8 @@ export interface LeiturasSemEscopo {
   pastas(projetoId: string): Promise<Pasta[]>;
   /** As que existem entre as pedidas. Os `arquivos` são só os enviados na versão atual. */
   pranchas(projetoId: string, pedidas: readonly PranchaNaFase[]): Promise<ContextoDaConferencia["documentos"]>;
+  /** O documento da mesma `chavePrancha` na fase anterior mais próxima (ordem de `FASES`), ou nulo se não houver. */
+  documentoNaFaseAnterior(projetoId: string, chavePrancha: string, fase: Fase): Promise<Documento | null>;
   /** Da mais nova à mais antiga. Trave antes o documento, com `criarOuBloquear`, ou o projeto, com `bloquear`. */
   revisoes(documentoId: string): Promise<RevisaoComSubmissoes[]>;
   /**

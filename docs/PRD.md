@@ -27,7 +27,7 @@
 | Pastas por estado, com a estrutura geral da coordenação e subpastas livres das equipes; liberação de acesso por pasta | Listas por local da obra ou outro critério, reunindo documentos de várias disciplinas |
 | Estados WIP, Compartilhado, Publicado e Arquivado, com aprovação e publicação com ressalvas | Aprovação por líder de equipe ou em várias etapas |
 | Página do documento, com o PDF, os apontamentos, as revisões e o histórico | Visualizador IFC, com apontamentos marcados no modelo 3D; desenho livre sobre o PDF (nuvem, seta, cota); *clash detection* |
-| Apontamentos internos ou para todas as equipes, com imagens e um ponto marcado no PDF; avisam na aprovação, sem travá-la | Apontamento que impede a publicação; marcar como "aguardando outra equipe" |
+| Apontamentos avulsos (por disciplina, com vínculo posterior de prancha) ou em revisões, com seleção granular de equipes visíveis (`INTERNO`, equipes escolhidas ou todas), imagens e um ponto marcado no PDF; avisam na aprovação, sem travá-la | Apontamento que impede a publicação; marcar como "aguardando outra equipe" |
 | RFIs: perguntas da obra sobre as pranchas publicadas | RFI aberto pelo cliente; modelo de RFI configurável |
 | Notificações no sistema e resumo por e-mail | App móvel; integração com mensageiros |
 | Selo de vigência, link permanente e "Verificar arquivo" | QR code no carimbo |
@@ -91,13 +91,13 @@ O menu é fixo por papel. O que a pessoa não pode usar não aparece, nem com ca
 | **Empresa e centro de custo** | A contratante dos projetos e o número do empreendimento, se a coordenação os incluir no padrão. São os mesmos em todos os arquivos do projeto |
 | **Descrição** | Texto livre no nome do arquivo, se a coordenação o incluir no padrão. É só informação: pode faltar ou mudar entre revisões sem criar outro documento |
 | **Título** | A descrição lida do nome. Se o padrão não a tem ou ela falta, pode ser digitada no envio; sem nenhuma, fica a da revisão anterior ou, se não há, o tipo e a folha. Pertence à revisão |
-| **Disciplina** | Especialidade do projeto (ex.: `ARQ` Arquitetura), cadastrada pela coordenação. Liga a equipe que envia, o código no nome do arquivo e a pasta. O apontamento segue a disciplina do seu documento |
+| **Disciplina** | Especialidade do projeto (ex.: `ARQ` Arquitetura), cadastrada pela coordenação. Liga a equipe que envia, o código no nome do arquivo e a pasta. O apontamento tem disciplina própria e, quando ligado a um documento, segue obrigatoriamente a disciplina dele |
 | **Equipe autora** | A equipe que responde hoje pela disciplina do documento. Se a coordenação trocar a equipe da disciplina, a nova assume tudo, inclusive o WIP, e a antiga deixa de vê-lo |
 | **Fase** | Estudo preliminar, anteprojeto, legal, pré-executivo ou executivo. Faz parte do código; mudar de fase cria outro documento, com contagem a partir de `R00`, e preserva o da fase anterior |
 | **Revisão (RXX)** | O número do selo da prancha. Reúne um arquivo por formato: o PDF e o DWG da mesma folha formam uma só `R02`. Um número nunca é reutilizado, e quem está fora da equipe pode ver saltos, como `R00` e depois `R03` |
 | **Versão** | Cada reenvio da mesma revisão em WIP (`R01 v1`, `v2`...), para ajustes que não mudam o selo. Quem envia decide entre nova versão e nova revisão. Só a equipe autora e a coordenação veem as versões |
 | **Estado** | Pertence à **revisão**, não ao documento: a `R02` pode estar em WIP enquanto a `R01` segue Compartilhada |
-| **Apontamento** | Problema ou pendência de projeto, registrado pela coordenação ou por um projetista em uma revisão |
+| **Apontamento** | Problema ou pendência de projeto, registrado pela coordenação ou por um projetista de forma avulsa (por disciplina, podendo vincular uma prancha depois) ou direto em uma revisão |
 | **RFI** | Pergunta da obra sobre uma prancha publicada. Tem número próprio no projeto (ex.: `RFI 014`) |
 
 ### Fase e estado
@@ -158,17 +158,20 @@ A **fase** diz quanto o projeto amadureceu e muda poucas vezes, em uma entrega. 
 
 | Destino | Efeito |
 | :--- | :--- |
-| Resolvido nesta revisão | Passa a `RESOLVIDO`, com a revisão em que foi resolvido |
+| Resolvido nesta revisão | Se o pedido for aprovado, passa a `RESOLVIDO`, com a revisão em que foi resolvido. Se devolvido ou cancelado, nada muda |
 | Continua interno (padrão dos internos) | Nada muda; segue visível só para a equipe autora e a coordenação |
-| Levar para as equipes | Se o pedido for aprovado, todas as equipes passam a vê-lo. A equipe pode trocar o responsável. Se o pedido for devolvido, continua interno |
-| Continua em aberto (padrão dos que as equipes já veem) | Nada muda |
+| Liberar para equipes | Se o pedido for aprovado, passa a ficar visível para todas as equipes ou para as equipes selecionadas, podendo trocar o responsável. Se devolvido ou cancelado, continua interno |
+| Continua em aberto (padrão dos que outras equipes já veem) | Nada muda |
 
 ### Apontamentos: avisam, não travam
 
 - **Nenhum apontamento bloqueia envio, compartilhamento, publicação ou mudança de fase.** Quem aprova vê os que estão em aberto e decide. Compartilhado quer dizer "pode servir de referência", não "sem problemas".
-- **Interno:** todo apontamento criado em uma revisão em WIP. Só a equipe autora e a coordenação o veem, inclusive depois do compartilhamento, até que a própria equipe ou a coordenação o leve para as equipes. O responsável precisa poder vê-lo.
-- **Para as equipes:** o que foi criado em revisão compartilhada ou publicada, ou levado depois. Não volta a ser interno.
-- **Entre disciplinas:** é um só apontamento, no documento que precisa mudar, com um só responsável. O outro documento entra como relacionado, e o apontamento aparece nos dois.
+- **Visibilidade em três modos:**
+  - **Interno:** apenas a coordenação e a equipe que responde hoje pela disciplina do apontamento. Todo apontamento ligado a uma revisão em `WIP` permanece `INTERNO` até o compartilhamento, e não se vincula revisão em `WIP` a um apontamento já visível a outras equipes.
+  - **Equipes escolhidas:** coordenação, equipe da disciplina e as equipes selecionadas.
+  - **Todas as equipes:** coordenação e todos os projetistas ativos do projeto (inclusive equipes criadas no futuro).
+- **Gerir quem vê:** em apontamentos sem prancha ou ligados a revisão `COMPARTILHADO`/`PUBLICADO`, a equipe da disciplina e a coordenação podem adicionar e remover equipes enquanto não estiverem encerrados, sempre mantendo o responsável atual visível (ou reatribuindo-o na mesma operação).
+- **Entre disciplinas:** é um só apontamento, na disciplina (e no documento, se vinculado) que precisa mudar, com um só responsável. Outro documento já compartilhado ou publicado pode entrar como relacionado, e o apontamento aparece nos dois.
 - **Reabrir:** o autor, o responsável, a equipe da disciplina ou a coordenação devolve um item `RESOLVIDO` ou `ENCERRADO` para `EM_ANDAMENTO`, sem justificativa obrigatória. A auditoria registra quem reabriu.
 
 ### RFI: da pergunta à resposta
@@ -245,18 +248,18 @@ A **fase** diz quanto o projeto amadureceu e muda poucas vezes, em uma entrega. 
   - Quem coordena pode decidir sobre o que ele mesmo enviou ou pediu quando era projetista. A tela avisa, e a auditoria registra.
   - Consulta à auditoria, só para a coordenação.
 
-### F04 — Apontamentos por revisão
-- **História:** Como coordenador ou projetista, quero registrar um problema em uma revisão, para acompanhar sua solução dentro da equipe ou com as outras disciplinas.
+### F04 — Apontamentos por revisão e por disciplina
+- **História:** Como coordenador ou projetista, quero registrar um problema de forma avulsa por disciplina ou direto em uma revisão, para acompanhar sua solução dentro da equipe ou com as equipes escolhidas.
 - **Regras chave:**
-  - Visibilidade, destinos ao compartilhar e reabertura, com as regras da seção 4. O formulário e o apontamento sempre dizem quem pode vê-lo.
-  - **Obrigatórios:** documento e revisão, título, pavimento, responsável e prazo. **Opcionais:** descrição, local, imagens e um documento relacionado, já compartilhado ou publicado.
+  - Visibilidade em três modos (`INTERNO`, `EQUIPES_SELECIONADAS` e `TODAS_EQUIPES`), destinos ao pedir aprovação (aplicados somente na aprovação) e reabertura, com as regras da seção 4. O formulário e o apontamento sempre dizem quem pode vê-lo.
+  - **Obrigatórios:** disciplina (ou documento e revisão, que determinam a disciplina), título, pavimento, responsável e prazo. **Opcionais:** documento e revisão (podendo vincular uma prancha principal da mesma disciplina depois na edição), descrição, local, imagens e um documento relacionado, já compartilhado ou publicado.
   - Status (`ABERTO`, `EM_ANDAMENTO`, `RESOLVIDO`, `ENCERRADO`) e comentários.
-  - "Criar e adicionar outro" mantém documento, pavimento e responsável.
+  - "Criar e adicionar outro" mantém o contexto (disciplina ou documento/revisão, pavimento e responsável).
   - **Localização:** pavimento escolhido em uma lista ou digitado e local em texto livre (ex.: "Shaft da cozinha").
-  - **Ponto na prancha (opcional):** ao criar ou depois, a pessoa marca no PDF onde está o problema. Escolher a marca abre o apontamento, e o apontamento leva à marca. Ela pertence ao arquivo em que foi feita e não passa para a nova revisão, em que o desenho pode ter mudado. Só aparece para quem pode ver o apontamento **e** aquele arquivo.
+  - **Ponto na prancha (opcional, quando há prancha vinculada):** ao criar ou depois, a pessoa marca no PDF onde está o problema. Escolher a marca abre o apontamento, e o apontamento leva à marca. Ela pertence ao arquivo em que foi feita e não passa para a nova revisão, em que o desenho pode ter mudado. Só aparece para quem pode ver o apontamento **e** aquele arquivo.
   - **Prioridade:** `BAIXA`, `MEDIA` (padrão) ou `ALTA`.
-  - **Imagens:** várias por apontamento, coladas com Ctrl+V ou escolhidas no computador, na criação ou depois.
-  - A lista alterna entre cards (padrão) e tabela, com os mesmos filtros; abrir um item mostra suas imagens ao lado.
+  - **Imagens:** várias por apontamento, coladas com Ctrl+V ou escolhidas no computador, na criação ou depois; quem pode editar também pode remover imagens enquanto o apontamento não estiver encerrado.
+  - A lista alterna entre **cards** (padrão), **tabela** e **Kanban** (por status), com os mesmos filtros — incluindo filtro por **disciplina**; abrir um item mostra suas imagens ao lado.
   - O responsável, a equipe da disciplina ou a coordenação marca como resolvido; o autor ou a coordenação encerra.
   - Ao surgir nova revisão, apontamentos não encerrados seguem visíveis no documento, com a revisão de origem. Quem não abre mais essa revisão, por estar arquivada, continua lendo o apontamento, sem a marca na prancha.
   - Apontamentos em aberto geram alerta na aprovação, mas não a bloqueiam.

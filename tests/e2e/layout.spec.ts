@@ -533,3 +533,34 @@ test("em Enviar, o nome do arquivo fica em uma linha, e a mensagem da situação
     if (largura >= 1280) expect(await altura(mensagem), `${largura} px`).toBeLessThanOrEqual(2 * 20 + 1);
   }
 });
+
+test("em Apontamentos (tabela) e na barra inferior de 5 itens, nada corta nem transborda em 360 e 1024 px", async ({
+  page,
+}) => {
+  const id = await abrirProjetoSemeado(page, 1024);
+  await page.goto(`/p/${id}/apontamentos?visao=tabela`);
+  const lista = page.getByRole("table", { name: "Lista de apontamentos" });
+  await expect(lista).toBeVisible();
+  for (const largura of [1024, 1280, 1440]) {
+    await page.setViewportSize({ width: largura, height: 900 });
+    expect(await sobraNaLargura(page), `${largura} px`).toBe(0);
+    expect(
+      await lista.locator("..").evaluate(({ scrollWidth, clientWidth }) => scrollWidth - clientWidth),
+      `tabela em ${largura} px`,
+    ).toBe(0);
+  }
+
+  await page.setViewportSize({ width: 360, height: 640 });
+  await expect.poll(() => sobraNaLargura(page), { message: "360 px" }).toBe(0);
+  const rotulos = page.getByRole("navigation", { name: "Navegação do projeto" }).locator("a > span:first-of-type");
+  await expect(rotulos).toHaveCount(5);
+  await expect
+    .poll(() =>
+      rotulos.evaluateAll((spans) =>
+        spans
+          .filter((span) => span.scrollWidth - span.clientWidth > 1)
+          .map((span) => `${span.textContent} (${span.scrollWidth}>${span.clientWidth})`),
+      ),
+    )
+    .toEqual([]);
+});

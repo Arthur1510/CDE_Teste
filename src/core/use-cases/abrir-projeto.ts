@@ -14,6 +14,7 @@ import {
   allowedActionsDoMembro,
   allowedActionsDoProjeto,
   exigirAbrirProjeto,
+  exigirVerApontamentos,
   exigirVerAprovacoes,
   exigirVerAuditoria,
   exigirVerDocumentos,
@@ -25,6 +26,7 @@ import {
 } from "@/core/domain/policies";
 import type { Projeto } from "@/core/domain/projeto";
 import type { MembroComPessoa } from "@/core/ports/projeto-repository";
+import { contarApontamentosDoMenu } from "./contar-apontamentos";
 import { mostrarConvite, type ConviteVisivel } from "./convidar-membro";
 import { contarPedidosADecidir } from "./contar-pedidos";
 import { acessarProjeto, type Contexto } from "./contexto";
@@ -39,7 +41,7 @@ export interface ProjetoAberto {
   readonly allowedActions: AllowedActions<AcaoDoProjeto>;
 }
 
-type Tela = "DOCUMENTOS" | "APROVACOES" | "AUDITORIA" | AbaDeConfiguracoes;
+type Tela = "DOCUMENTOS" | "APROVACOES" | "APONTAMENTOS" | "AUDITORIA" | AbaDeConfiguracoes;
 
 /** Porta de entrada de toda rota `/p/[projetoId]`: tela fora do alcance é inexistente, e não negada. */
 export const abrirProjeto = (
@@ -51,14 +53,23 @@ export const abrirProjeto = (
     exigirAbrirProjeto(acesso);
     if (tela === "DOCUMENTOS") exigirVerDocumentos(acesso);
     else if (tela === "APROVACOES") exigirVerAprovacoes(acesso);
+    else if (tela === "APONTAMENTOS") exigirVerApontamentos(acesso);
     else if (tela === "AUDITORIA") exigirVerAuditoria(acesso);
     else if (tela) exigirAba(acesso, tela);
+
+    const [pedidosPendentes, apontamentosPendentes] = await Promise.all([
+      contarPedidosADecidir(repositorios, acesso),
+      contarApontamentosDoMenu(repositorios, acesso),
+    ]);
 
     return {
       projeto,
       pessoa: { nome: usuario.nome, email: usuario.email },
       papel: acesso.membro && descreverPapel(acesso.membro.papel),
-      menu: menuExibido(acesso, { APROVACOES: await contarPedidosADecidir(repositorios, acesso) }),
+      menu: menuExibido(acesso, {
+        APROVACOES: pedidosPendentes,
+        APONTAMENTOS: apontamentosPendentes,
+      }),
       abas: abasDeConfiguracoes(acesso),
       allowedActions: allowedActionsDoProjeto(acesso),
     };

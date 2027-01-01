@@ -151,14 +151,14 @@ describe("arquivo imutável (C20)", () => {
     ["DELETE", "DELETE FROM cde.arquivo"],
     ["DELETE sem linhas", "DELETE FROM cde.arquivo WHERE false"],
     ["TRUNCATE em cascata", "TRUNCATE cde.arquivo CASCADE"],
-    ["TRUNCATE junto com quem o referencia", "TRUNCATE cde.arquivo, cde.envio"],
+    ["TRUNCATE junto com quem o referencia", "TRUNCATE cde.arquivo, cde.envio CASCADE"],
     ["TRUNCATE em cascata da revisão", "TRUNCATE cde.revisao CASCADE"],
     ["TRUNCATE em cascata do documento", "TRUNCATE cde.documento CASCADE"],
     ["TRUNCATE em cascata da subpasta", "TRUNCATE cde.pasta CASCADE"],
     ["TRUNCATE em cascata da fase", "TRUNCATE cde.disciplina_fase CASCADE"],
     ["UPSERT", "INSERT INTO cde.arquivo SELECT * FROM cde.arquivo ON CONFLICT (id) DO UPDATE SET tamanho = 1"],
   ])("recusa %s", async (_, comando) => {
-    await expect(consultar(comando)).rejects.toThrow(/arquivos enviados são imutáveis/);
+    await expect(consultar(comando)).rejects.toThrow(/arquivos enviados são imutáveis|Os apontamentos ficam registrados/);
     expect(await consultar("SELECT * FROM cde.arquivo")).toEqual(antes);
   });
 
@@ -739,7 +739,7 @@ describe("o que foi pedido, decidido e publicado não muda (F03, C14)", () => {
     ["DELETE do pendente", "DELETE FROM cde.submissao WHERE situacao = 'PENDENTE'"],
     ["DELETE do decidido", "DELETE FROM cde.submissao WHERE situacao <> 'PENDENTE'"],
     ["DELETE sem linhas", "DELETE FROM cde.submissao WHERE false"],
-    ["TRUNCATE", "TRUNCATE cde.submissao"],
+    ["TRUNCATE", "TRUNCATE cde.submissao CASCADE"],
   ])("recusa %s", async (_, comando) => {
     const revisao = await novaRevisao(await novoDocumento());
     await novaSubmissao(revisao, decisao("DEVOLVIDA"));

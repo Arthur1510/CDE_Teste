@@ -36,16 +36,19 @@ const HIPOTESES: Readonly<Record<AcaoDaFila, string>> = {
 /** O que muda se todos os itens passarem. `antesDeEscolher`: no resumo, a pessoa ainda não disse o que vai fazer. */
 export function descreverLote(
   acao: AcaoDaFila,
-  itens: readonly Pick<ItemNaTela, "conteudoProprio" | "arquivaOutra" | "maisNova">[],
+  itens: readonly Pick<ItemNaTela, "conteudoProprio" | "arquivaOutra" | "maisNova" | "apontamentosEmAberto">[],
   { antesDeEscolher = false } = {},
 ): string[] {
   const quantos = (vale: (item: (typeof itens)[number]) => unknown) => itens.filter(vale).length;
   const arquivam = acao === "devolver" ? 0 : quantos(({ arquivaOutra }) => arquivaOutra);
   const comMaisNova = quantos(({ maisNova }) => maisNova);
   const proprios = quantos(({ conteudoProprio }) => conteudoProprio);
+  const comApontamentos = acao === "devolver" ? 0 : quantos(({ apontamentosEmAberto }) => (apontamentosEmAberto ?? 0) > 0);
   return [
     arquivam > 0 && `${antesDeEscolher ? HIPOTESES[acao] : ""}${contar(arquivam, "revisão anterior vai", "revisões anteriores vão")} para Arquivado.`,
     comMaisNova > 0 && `${contar(comMaisNova, "tem", "têm")} uma revisão mais nova a caminho.`,
+    comApontamentos > 0 &&
+      `${contar(comApontamentos, "tem", "têm")} apontamentos em aberto (isso não impede aprovar nem publicar).`,
     proprios > 0 &&
       `${contar(proprios, "é", "são")} de conteúdo seu: você pediu a aprovação ou enviou um dos arquivos. Isso fica registrado.`,
   ].filter((frase) => frase !== false);

@@ -63,6 +63,17 @@ describe("o resumo do lote", () => {
     expect(descreverLote("devolver", [item(1, { arquivaOutra: true })])).toEqual([]);
   });
 
+  it("resume itens com apontamentos em aberto sem bloquear aprovar ou publicar (F04, C47)", () => {
+    const comPendencias = [item(1, { apontamentosEmAberto: 2 }), item(2)];
+    expect(descreverLote("aprovar", comPendencias)).toEqual([
+      "1 tem apontamentos em aberto (isso não impede aprovar nem publicar).",
+    ]);
+    expect(descreverLote("publicar", [item(1, { apontamentosEmAberto: 1 }), item(2, { apontamentosEmAberto: 3 })])).toEqual([
+      "2 têm apontamentos em aberto (isso não impede aprovar nem publicar).",
+    ]);
+    expect(descreverLote("devolver", comPendencias)).toEqual([]);
+  });
+
   it("usa o singular com um só", () => {
     expect(contarItens("aprovar", 1)).toBe("1 pedido");
     expect(contarItens("publicar", 3)).toBe("3 revisões");

@@ -80,6 +80,7 @@ export const documento = cde
     (t) => [
       unique("documento_prancha_unica").on(t.projetoId, t.fase, t.chavePrancha),
       unique("documento_projeto_id_unico").on(t.projetoId, t.id),
+      unique("documento_disciplina_id_unico").on(t.projetoId, t.disciplinaId, t.id),
       index("documento_lugar").on(t.disciplinaId, t.fase, t.pastaId),
       // Sem cascata: é o que impede retirar uma fase ou disciplina com documentos.
       foreignKey({
@@ -120,6 +121,7 @@ export const revisao = cde
     (t) => [
       unique("revisao_numero_unico").on(t.documentoId, t.numero),
       unique("revisao_projeto_id_unico").on(t.projetoId, t.id),
+      unique("revisao_documento_id_unico").on(t.projetoId, t.documentoId, t.id),
       uniqueIndex("revisao_estado_unico").on(t.documentoId, t.estado).where(sql`${t.estado} <> 'ARQUIVADO'`),
       check("revisao_numero_valido", sql`${t.numero} >= 0`),
       check("revisao_estado_valido", sql`${t.estado} in ('WIP', 'COMPARTILHADO', 'PUBLICADO', 'ARQUIVADO')`),
@@ -175,6 +177,7 @@ export const arquivo = cde
       unique("arquivo_formato_unico_na_versao").on(t.revisaoId, t.versaoInterna, t.formato),
       unique("arquivo_chave_unica").on(t.chaveStorage),
       unique("arquivo_projeto_id_unico").on(t.projetoId, t.id),
+      unique("arquivo_revisao_id_unico").on(t.projetoId, t.revisaoId, t.id),
       check("arquivo_versao_positiva", sql`${t.versaoInterna} > 0`),
       check("arquivo_formato_valido", sql`${t.formato} in (${CATALOGO_DE_FORMATOS})`),
       check("arquivo_tamanho_positivo", sql`${t.tamanho} > 0`),

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { LIMITE_DE_IMAGENS_POR_APONTAMENTO } from "@/core/domain/apontamento";
 import type { LimitesDeArquivos } from "@/core/domain/envio";
 import type { AcessoAoR2 } from "./cloud/storage-r2";
 
@@ -76,6 +77,25 @@ export function lerConfigDeArquivos(ambiente: Ambiente): ConfigDeArquivos {
       espacoTotal: valores.ARQUIVOS_ESPACO_TOTAL_GB * GIGABYTE,
     },
     portaLocal: valores.APP_LOCAL_PORTA_ARQUIVOS,
+  };
+}
+
+const imagensSchema = z.object({
+  IMAGEM_TAMANHO_MAXIMO_MB: z.coerce.number().int().min(1).max(100).default(10),
+});
+
+/** Em bytes e quantidade por apontamento. */
+export interface LimitesDeImagens {
+  readonly tamanhoMaximo: number;
+  readonly maximoPorApontamento: number;
+}
+
+/** Tem valores padrão em todos os modos. */
+export function lerConfigDeImagens(ambiente: Ambiente): LimitesDeImagens {
+  const valores = conferir(imagensSchema, somentePreenchidas(ambiente));
+  return {
+    tamanhoMaximo: valores.IMAGEM_TAMANHO_MAXIMO_MB * MEGABYTE,
+    maximoPorApontamento: LIMITE_DE_IMAGENS_POR_APONTAMENTO,
   };
 }
 

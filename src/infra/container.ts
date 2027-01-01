@@ -7,7 +7,15 @@ import type { IStorageGateway } from "@/core/ports/storage-gateway";
 import type { IUnitOfWork } from "@/core/ports/unit-of-work";
 import { AuthSupabase } from "./cloud/auth-supabase";
 import { StorageR2 } from "./cloud/storage-r2";
-import { ConfiguracaoInvalida, lerConfig, lerConfigDeArquivos, lerConfigDoR2, type Config } from "./config";
+import {
+  ConfiguracaoInvalida,
+  lerConfig,
+  lerConfigDeArquivos,
+  lerConfigDeImagens,
+  lerConfigDoR2,
+  type Config,
+  type LimitesDeImagens,
+} from "./config";
 import { abrirBancoLocal, fecharBancoLocal } from "./db/conexao-local";
 import { abrirBancoNuvem } from "./db/conexao-nuvem";
 import { criarUnitOfWork } from "./db/unit-of-work";
@@ -30,6 +38,7 @@ export interface Container {
   /** Nulo na nuvem enquanto as variáveis do R2 não forem preenchidas. */
   readonly armazenamento: IStorageGateway | null;
   readonly limitesDeArquivos: LimitesDeArquivos;
+  readonly limitesDeImagens: LimitesDeImagens;
 }
 
 const CHAVE = Symbol.for("cde.banco-da-nuvem");
@@ -57,6 +66,7 @@ async function abrirUnitOfWork(config: Config): Promise<IUnitOfWork> {
 export async function criarContainer(requisicao: Requisicao): Promise<Container> {
   const config = lerConfig(process.env);
   const { limites, portaLocal } = lerConfigDeArquivos(process.env);
+  const limitesDeImagens = lerConfigDeImagens(process.env);
   return {
     auth: criarAuth(config, requisicao),
     unitOfWork: await abrirUnitOfWork(config),
@@ -66,6 +76,7 @@ export async function criarContainer(requisicao: Requisicao): Promise<Container>
         ? new StorageLocal({ pastaLocal: config.pastaLocal, porta: portaLocal, origem: requisicao.origem })
         : abrirStorageDaNuvem(),
     limitesDeArquivos: limites,
+    limitesDeImagens,
   };
 }
 
@@ -102,6 +113,7 @@ export function validarAmbiente(): void {
   try {
     const { runtime } = lerConfig(process.env);
     lerConfigDeArquivos(process.env);
+    lerConfigDeImagens(process.env);
     if (runtime === "cloud") lerConfigDoR2(process.env);
   } catch (erro) {
     encerrarSe(erro, ConfiguracaoInvalida);

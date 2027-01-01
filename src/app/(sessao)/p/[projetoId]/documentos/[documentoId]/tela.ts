@@ -1,10 +1,30 @@
+import {
+  descreverQuemVe,
+  type ApontamentoDetalheNaUi,
+  type EquipeSimples,
+} from "@/components/domain/apontamento-tipos";
 import type { FaseComPrancha } from "@/components/domain/FasesDaPrancha";
 import type { RevisaoNoHistorico } from "@/components/domain/HistoricoRevisoes";
-import { formatarDataHora } from "@/components/lib/data-hora";
+import { formatarDataHora, formatarDia } from "@/components/lib/data-hora";
 import { semInverterDirecao } from "@/components/lib/texto-exibido";
+import {
+  descreverPrioridadeDoApontamento,
+  type PosicaoNaPrancha,
+  type PrioridadeDoApontamento,
+  type StatusDoApontamento,
+  type VisibilidadeDoApontamento,
+} from "@/core/domain/apontamento";
 import { revisaoExibida, type EstadoDaRevisao, type Vigencia } from "@/core/domain/documento";
 import { descreverFormato } from "@/core/domain/formato";
-import { abrirVersao, type ArquivoExibido, type DocumentoDaPessoa, type FaseDaPrancha } from "@/core/use-cases/abrir-documento";
+import type { AcaoDoApontamento, AllowedActions } from "@/core/domain/policies";
+import type { RelacaoComDocumento } from "@/core/ports/apontamento-repository";
+import {
+  abrirVersao,
+  type ApontamentoNoDocumento,
+  type ArquivoExibido,
+  type DocumentoDaPessoa,
+  type FaseDaPrancha,
+} from "@/core/use-cases/abrir-documento";
 import type { DecisaoPreparada } from "@/core/use-cases/preparar-decisao";
 import type {
   AcessoAoArquivo,
@@ -36,8 +56,43 @@ export interface FatoNaTela {
   readonly quando: string;
 }
 
+export interface ApontamentoNaPagina {
+  readonly id: string;
+  /** Número sequencial estável (1..N) exibido no pino sobre o PDF e na lista. */
+  readonly numero: number;
+  readonly disciplinaId: string;
+  readonly documentoId: string | null;
+  readonly revisaoId: string | null;
+  readonly revisaoOrigemRxx: string | null;
+  readonly documentoOrigemCodigo: string | null;
+  readonly relacao: RelacaoComDocumento;
+  readonly visibilidade: VisibilidadeDoApontamento;
+  readonly equipesVisiveis: readonly EquipeSimples[];
+  readonly quemVeResumo: string;
+  readonly titulo: string;
+  readonly pavimento: string;
+  readonly local: string | null;
+  readonly prioridade: PrioridadeDoApontamento;
+  readonly prioridadeNome: string;
+  readonly status: StatusDoApontamento;
+  readonly prazo: string;
+  readonly prazoFormatado: string;
+  readonly estaEmAberto: boolean;
+  readonly estaVencido: boolean;
+  readonly responsavel: { readonly id: string; readonly nome: string };
+  readonly autor: { readonly id: string; readonly nome: string };
+  readonly posicao: PosicaoNaPrancha | null;
+  readonly totalComentarios: number;
+  readonly totalImagens: number;
+  /** Quando o apontamento é de origem em outra revisão deste documento, link direto para aquela revisão. */
+  readonly enderecoDaRevisaoDeOrigem: string | null;
+  readonly allowedActions: AllowedActions<AcaoDoApontamento>;
+}
+
 export interface TelaDoDocumento {
   readonly documentoId: string;
+  readonly disciplinaId: string;
+  readonly revisaoId: string;
   readonly codigo: string;
   readonly titulo: string;
   readonly rxx: string;
@@ -61,6 +116,12 @@ export interface TelaDoDocumento {
   readonly pdf: ArquivoNaPagina | null;
   readonly revisoes: readonly RevisaoNoHistorico[];
   readonly eventos: readonly FatoNaTela[];
+  /** Ausente para quem não vê apontamentos (OBRA e LEITOR). */
+  readonly apontamentos?: readonly ApontamentoNaPagina[];
+  /** Verdadeiro quando o usuário pode criar um apontamento na revisão aberta. */
+  readonly podeCriarApontamento: boolean;
+  /** Detalhe pré-carregado quando `?apontamento=<id>` veio na URL. */
+  readonly apontamentoInicial?: ApontamentoDetalheNaUi | null;
   /** Ausente para quem não é da coordenação. */
   readonly acessos?: { readonly resumo: string; readonly recentes: readonly FatoNaTela[] };
 }
@@ -164,12 +225,62 @@ function resumirAcessos({ total, recentes }: NonNullable<HistoricoDoDocumento["a
   return total > recentes.length ? `Os ${recentes.length} mais recentes, de ${total}.` : `${total} no total.`;
 }
 
+function mostrarApontamentoNaPagina(
+  projetoId: string,
+  documentoId: string,
+  rxxAberta: string,
+  equipeNome: string | null,
+  item: ApontamentoNoDocumento,
+  indice: number,
+): ApontamentoNaPagina {
+  const equipesVisiveis = item.equipesVisiveis.map(({ id, nome }) => ({ id, nome: semInverterDirecao(nome) }));
+  const outraRevisaoDoMesmoDocumento =
+    item.relacao === "ORIGEM" && item.revisaoOrigemRxx !== null && item.revisaoOrigemRxx !== rxxAberta;
+  return {
+    id: item.id,
+    numero: indice + 1,
+    disciplinaId: item.disciplinaId,
+    documentoId: item.documentoId,
+    revisaoId: item.revisaoId,
+    revisaoOrigemRxx: item.revisaoOrigemRxx,
+    documentoOrigemCodigo: item.documentoOrigemCodigo ? semInverterDirecao(item.documentoOrigemCodigo) : null,
+    relacao: item.relacao,
+    visibilidade: item.visibilidade,
+    equipesVisiveis,
+    quemVeResumo: descreverQuemVe(item.visibilidade, equipeNome, equipesVisiveis),
+    titulo: semInverterDirecao(item.titulo),
+    pavimento: semInverterDirecao(item.pavimento),
+    local: item.local ? semInverterDirecao(item.local) : null,
+    prioridade: item.prioridade,
+    prioridadeNome: descreverPrioridadeDoApontamento(item.prioridade).nome,
+    status: item.status,
+    prazo: item.prazo,
+    prazoFormatado: formatarDia(item.prazo),
+    estaEmAberto: item.estaEmAberto,
+    estaVencido: item.estaVencido,
+    responsavel: { id: item.responsavel.id, nome: semInverterDirecao(item.responsavel.nome) },
+    autor: { id: item.autor.id, nome: semInverterDirecao(item.autor.nome) },
+    posicao: item.posicao,
+    totalComentarios: item.totalComentarios,
+    totalImagens: item.totalImagens,
+    enderecoDaRevisaoDeOrigem: outraRevisaoDoMesmoDocumento
+      ? enderecoDoDocumento(projetoId, documentoId, {
+          rxx: item.revisaoOrigemRxx!,
+          aba: "apontamentos",
+          apontamentoId: item.id,
+        })
+      : null,
+    allowedActions: item.allowedActions,
+  };
+}
+
 /** Nula se `rxx` ou `versao`, os da URL, não existem para esta pessoa. Vazios, abre a revisão que vale hoje. */
 export function montarPagina({
   projetoId,
   documento,
   historico: { eventos, acessos },
   preparadas,
+  apontamentoInicial,
   rxx,
   versao: versaoPedida,
 }: {
@@ -178,10 +289,12 @@ export function montarPagina({
   readonly historico: HistoricoDoDocumento;
   /** As de `prepararDecisoes`, para quem decide. */
   readonly preparadas?: readonly DecisaoPreparada[];
+  /** Pré-carregado quando `?apontamento=<id>` veio na URL. */
+  readonly apontamentoInicial?: ApontamentoDetalheNaUi | null;
   readonly rxx: string;
   readonly versao: string;
 }): TelaDoDocumento | null {
-  const { documentoId, revisoes } = documento;
+  const { documentoId, disciplina, equipe, revisoes, apontamentos, revisoesParaCriarApontamento } = documento;
   const escolhida = abrirVersao(documento, { rxx, versao: lerVersao(versaoPedida) });
   if (!escolhida) return null;
 
@@ -189,8 +302,11 @@ export function montarPagina({
   const anterior = versao?.atual === false ? versao.numero : undefined;
   const vigente = aberta.vigencia === "SUBSTITUIDA" && revisoes.find(({ vigencia }) => vigencia === "VIGENTE");
   const arquivos = mostrarNaPagina(escolhida.arquivos);
+  const equipeNome = equipe ? semInverterDirecao(equipe) : null;
   return {
     documentoId,
+    disciplinaId: disciplina.id,
+    revisaoId: aberta.id,
     codigo: semInverterDirecao(aberta.codigo),
     titulo: semInverterDirecao(aberta.titulo),
     rxx: aberta.rxx,
@@ -216,6 +332,15 @@ export function montarPagina({
     pdf: arquivos.find(({ formato }) => formato === "PDF") ?? null,
     revisoes: mostrarNoHistorico(projetoId, documento, { rxx: aberta.rxx, versao: anterior }),
     eventos: eventos.map(mostrarFato),
+    ...(apontamentos !== null && {
+      apontamentos: apontamentos.map((item, indice) =>
+        mostrarApontamentoNaPagina(projetoId, documentoId, aberta.rxx, equipeNome, item, indice),
+      ),
+    }),
+    podeCriarApontamento: Boolean(
+      apontamentos !== null && anterior === undefined && (revisoesParaCriarApontamento?.includes(aberta.id) ?? false),
+    ),
+    ...(apontamentos !== null && apontamentoInicial !== undefined && { apontamentoInicial }),
     ...(acessos && { acessos: { resumo: resumirAcessos(acessos), recentes: acessos.recentes.map(mostrarFato) } }),
   };
 }

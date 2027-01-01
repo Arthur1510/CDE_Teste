@@ -124,7 +124,17 @@ const Quem = ({ quem, quando }: { quem?: string; quando: string }) => (
   </>
 );
 
-function PranchaDaMesa({ projetoId, pdf }: { projetoId: string; pdf: ArquivoNoInspetor }) {
+function PranchaDaMesa({
+  projetoId,
+  pdf,
+  codigo,
+  rxx,
+}: {
+  projetoId: string;
+  pdf: ArquivoNoInspetor;
+  codigo: string;
+  rxx: string;
+}) {
   const [parou, setParou] = useState(false);
   useEffect(() => {
     const relogio = setTimeout(() => setParou(true), ESPERA_EM_MS);
@@ -136,19 +146,24 @@ function PranchaDaMesa({ projetoId, pdf }: { projetoId: string; pdf: ArquivoNoIn
     <PranchaViewer
       pedirEndereco={() => pedirEndereco(projetoId, pdf.id)}
       baixar={<Baixar projetoId={projetoId} arquivos={[pdf]} />}
-      zoomAoLado
+      cabecalhoTelaCheia={
+        <>
+          <CodigoDocumento codigo={codigo} />
+          <span className="font-mono text-xs font-semibold">{rxx}</span>
+        </>
+      }
       className={ALTURA_DA_PRANCHA}
     />
   );
 }
 
 function Conteudo({ projetoId, mesa }: { projetoId: string; mesa: MesaNaTela }) {
-  const { decisao, estado, disciplina, fase, pedida, compartilhada, oQueMudou, devolucao, valendo, arquivos, pdf } = mesa;
+  const { codigo, decisao, estado, disciplina, fase, pedida, compartilhada, oQueMudou, devolucao, valendo, arquivos, pdf } = mesa;
   return (
     <>
       <AvisosDaDecisao decisao={decisao} />
       {pdf ? (
-        <PranchaDaMesa projetoId={projetoId} pdf={pdf} />
+        <PranchaDaMesa projetoId={projetoId} pdf={pdf} codigo={codigo} rxx={decisao.rxx} />
       ) : (
         <p className="rounded-lg bg-surface px-3 py-2">
           Esta revisão não tem PDF. Baixe o arquivo para abri-lo no programa em que foi feito.

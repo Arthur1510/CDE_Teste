@@ -114,7 +114,13 @@ const comArquivo = (responder: (rota: Route) => unknown, depois: (page: Page) =>
   await abrirPrancha(depois)(page);
 };
 const emFases = async (page: Page) => {
-  await page.getByRole("link", { name: "Entender fases e estados" }).click();
+  const botaoFases = page.getByRole("button", { name: /^Fase atual:/ });
+  if (await botaoFases.isVisible()) {
+    await botaoFases.click();
+    await page.getByRole("menuitem", { name: "Entender fases e estados" }).click();
+  } else {
+    await page.getByRole("link", { name: "Entender fases e estados" }).click();
+  }
   await expect(page.getByRole("heading", { level: 1, name: "Fases e estados" })).toBeVisible();
 };
 

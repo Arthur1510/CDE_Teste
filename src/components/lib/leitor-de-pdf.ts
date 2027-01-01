@@ -142,8 +142,23 @@ export async function abrirLeitor({
 
   let escalaAjustada = 0;
   const mudarPara = (escala: number, origem?: [number, number]) => {
-    if (escala <= escalaAjustada) visor.currentScaleValue = AJUSTADO;
-    else visor.updateScale({ scaleFactor: Math.min(escala, ESCALA_MAXIMA) / visor.currentScale, origin: origem });
+    if (escala <= escalaAjustada) {
+      visor.currentScaleValue = AJUSTADO;
+      return;
+    }
+    // Com a folha centralizada por flex, a folga vertical some ao ampliar e o PDF.js desloca o foco para baixo.
+    const folha = visor.getPageView(visor.currentPageNumber - 1)?.div;
+    const antes = folha && origem ? folha.getBoundingClientRect() : null;
+    const vista = antes ? area.getBoundingClientRect() : null;
+    const fracaoX = antes && vista && antes.width > 0 ? (vista.left + origem![0] - antes.left) / antes.width : null;
+    const fracaoY = antes && vista && antes.height > 0 ? (vista.top + origem![1] - antes.top) / antes.height : null;
+    visor.updateScale({ scaleFactor: Math.min(escala, ESCALA_MAXIMA) / visor.currentScale, origin: origem });
+    if (folha && origem && fracaoX !== null && fracaoY !== null) {
+      const depois = folha.getBoundingClientRect();
+      const vistaDepois = area.getBoundingClientRect();
+      area.scrollLeft += depois.left + fracaoX * depois.width - (vistaDepois.left + origem[0]);
+      area.scrollTop += depois.top + fracaoY * depois.height - (vistaDepois.top + origem[1]);
+    }
   };
   const noCentro = (): [number, number] => [area.clientWidth / 2, area.clientHeight / 2];
 

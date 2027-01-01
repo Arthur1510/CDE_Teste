@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "cn";
-import { FileText, Minus, Plus, TriangleAlert } from "lucide-react";
+import { FileText, Maximize2, Minimize2, Minus, Plus, TriangleAlert } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
@@ -27,8 +27,7 @@ const PORCENTAGEM = new Intl.NumberFormat("pt-BR", { style: "percent", maximumFr
 
 const MOLDURA = "flex min-h-0 min-w-0 flex-col";
 /** Abaixo de 1024 px, a página rola, e a área tem a altura da folha. A partir daí, a que sobra na tela. */
-const FUNDO =
-  "relative aspect-(--folha) max-h-[60dvh] min-h-40 overflow-hidden rounded-xl bg-border/60 lg:aspect-auto lg:max-h-none lg:min-h-0 lg:flex-1";
+const FUNDO_COMUM = "aspect-(--folha) max-h-[60dvh] min-h-40 lg:aspect-auto lg:max-h-none lg:min-h-0 lg:flex-1";
 
 const Saidas = ({ repetir, baixar }: { repetir: (() => void) | null; baixar: ReactNode }) => (
   <div className="flex flex-wrap justify-center gap-2">
@@ -90,21 +89,23 @@ const Falhou = ({ mensagem, repetir, baixar }: { mensagem: string; repetir: (() 
 export function PranchaViewer({
   pedirEndereco,
   baixar,
-  zoomAoLado = false,
+  cabecalhoTelaCheia,
   className,
 }: {
   pedirEndereco: () => Promise<EnderecoDaPrancha>;
   baixar: ReactNode;
-  /** A partir de 1024 px, onde a área é baixa e larga: abaixo dela, os botões tirariam altura do desenho. */
-  zoomAoLado?: boolean;
+  /** Exibido no topo quando o visualizador está em tela cheia (ex.: código, revisão e aviso de ressalva). */
+  cabecalhoTelaCheia?: ReactNode;
   className?: string;
 }) {
   const moldura = useRef<HTMLElement>(null);
   const area = useRef<HTMLDivElement>(null);
+  const botaoTelaCheia = useRef<HTMLButtonElement>(null);
   const [situacao, setSituacao] = useState<Situacao>(NO_COMECO);
   const [zoom, setZoom] = useState<Zoom | null>(null);
   const [tentativa, setTentativa] = useState(0);
   const [proporcao, setProporcao] = useState(PROPORCAO_COMUM);
+  const [telaCheia, setTelaCheia] = useState(false);
 
   const pedir = useEffectEvent(() => pedirEndereco());
 
@@ -143,6 +144,19 @@ export function PranchaViewer({
     return () => clearTimeout(relogio);
   }, [situacao]);
 
+  useEffect(() => {
+    if (!telaCheia) return;
+    const aoTeclar = (evento: KeyboardEvent) => {
+      if (evento.key !== "Escape") return;
+      evento.preventDefault();
+      evento.stopPropagation();
+      setTelaCheia(false);
+      botaoTelaCheia.current?.focus();
+    };
+    window.addEventListener("keydown", aoTeclar, true);
+    return () => window.removeEventListener("keydown", aoTeclar, true);
+  }, [telaCheia]);
+
   const repetir = () => {
     // O botão acionado some, e o foco se perderia com ele.
     moldura.current?.focus();
@@ -152,12 +166,23 @@ export function PranchaViewer({
   const comAviso = situacao.etapa === "FALHOU" || (situacao.etapa === "ABRINDO" && situacao.demorando);
   const leitor = situacao.etapa === "PRONTA" ? situacao.leitor : null;
   return (
-    <section ref={moldura} aria-label="Prancha" tabIndex={-1} className={cn(MOLDURA, "gap-3 outline-none", zoomAoLado && "lg:flex-row", className)}>
+    <section
+      ref={moldura}
+      aria-label="Prancha"
+      tabIndex={-1}
+      className={cn(MOLDURA, "outline-none", telaCheia ? "fixed inset-0 z-50 gap-2 bg-background p-3" : className)}
+    >
+      {telaCheia && cabecalhoTelaCheia && (
+        <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-card px-4 py-2 shadow-barra">
+          {cabecalhoTelaCheia}
+        </div>
+      )}
       <div
         style={{ "--folha": proporcao } as CSSProperties}
         className={cn(
-          FUNDO,
-          comAviso && "max-lg:min-h-72",
+          "relative overflow-hidden rounded-xl bg-border/60",
+          telaCheia ? "min-h-0 flex-1" : FUNDO_COMUM,
+          !telaCheia && comAviso && "max-lg:min-h-72",
           "has-[>[tabindex]:focus-visible]:ring-3 has-[>[tabindex]:focus-visible]:ring-ring",
         )}
       >
@@ -171,47 +196,65 @@ export function PranchaViewer({
         >
           <div className="pdfViewer flex min-h-full flex-col justify-center" />
         </div>
+        {leitor && (
+          <div
+            role="group"
+            aria-label="Zoom"
+            className="absolute bottom-3 left-1/2 z-10 flex h-10 -translate-x-1/2 items-center gap-0.5 rounded-lg border border-border/80 bg-card/95 px-2 shadow-barra backdrop-blur-sm max-md:h-auto max-md:min-h-11 max-md:px-1"
+          >
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Diminuir"
+              disabled={zoom?.noMinimo}
+              focusableWhenDisabled
+              onClick={leitor.afastar}
+              className="text-primary data-disabled:opacity-50 max-md:size-11"
+            >
+              <Minus />
+            </Button>
+            <span role="status" className="w-12 text-center text-xs font-semibold tabular-nums">
+              {zoom && PORCENTAGEM.format(zoom.escala)}
+            </span>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Aumentar"
+              disabled={zoom?.noMaximo}
+              focusableWhenDisabled
+              onClick={leitor.aproximar}
+              className="text-primary data-disabled:opacity-50 max-md:size-11"
+            >
+              <Plus />
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={leitor.ajustar}
+              className="text-primary max-md:h-11 max-md:px-2.5 max-md:text-sm"
+            >
+              Ajustar
+            </Button>
+            <span aria-hidden className="mx-1 h-5 w-px bg-divider" />
+            <Button
+              ref={botaoTelaCheia}
+              variant="ghost"
+              size="icon-sm"
+              aria-label={telaCheia ? "Sair da tela cheia" : "Tela cheia"}
+              title={telaCheia ? "Sair da tela cheia" : "Tela cheia"}
+              onClick={() => setTelaCheia((anterior) => !anterior)}
+              className="text-primary max-md:size-11"
+            >
+              {telaCheia ? <Minimize2 /> : <Maximize2 />}
+            </Button>
+          </div>
+        )}
         {situacao.etapa === "ABRINDO" && (
           <Abrindo fracao={situacao.fracao} demorando={situacao.demorando} repetir={repetir} baixar={baixar} />
         )}
         {situacao.etapa === "FALHOU" && (
           <Falhou mensagem={situacao.mensagem} repetir={situacao.podeRepetir ? repetir : null} baixar={baixar} />
         )}
-      </div>
-      {/* Ocupa o lugar desde o começo: se aparecesse depois, a área encolheria, e a folha seria desenhada duas vezes. */}
-      <div
-        role="group"
-        aria-label="Zoom"
-        className={cn("flex shrink-0 items-center justify-center gap-2", zoomAoLado && "lg:flex-col", !leitor && "invisible")}
-      >
-        <Button
-          variant="outline"
-          size="icon"
-          aria-label="Diminuir"
-          disabled={zoom?.noMinimo}
-          focusableWhenDisabled
-          onClick={leitor?.afastar}
-          className="data-disabled:opacity-50 max-md:size-11"
-        >
-          <Minus />
-        </Button>
-        <span role="status" className="w-14 text-center font-semibold tabular-nums">
-          {zoom && PORCENTAGEM.format(zoom.escala)}
-        </span>
-        <Button
-          variant="outline"
-          size="icon"
-          aria-label="Aumentar"
-          disabled={zoom?.noMaximo}
-          focusableWhenDisabled
-          onClick={leitor?.aproximar}
-          className="data-disabled:opacity-50 max-md:size-11"
-        >
-          <Plus />
-        </Button>
-        <Button variant="ghost" onClick={leitor?.ajustar} className="text-primary max-md:h-11">
-          Ajustar
-        </Button>
       </div>
     </section>
   );

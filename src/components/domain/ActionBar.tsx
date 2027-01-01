@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import type { EstadoDaAcao } from "@/core/domain/policies";
 
@@ -11,6 +11,8 @@ export interface AcaoDaBarra {
   readonly estado: EstadoDaAcao;
   readonly aoAcionar: () => void;
   readonly tipo?: keyof typeof VARIANTES;
+  /** Verdadeiro quando a ação abre um formulário no painel lateral. */
+  readonly abreFormulario?: boolean;
 }
 
 /** Recebe o foco: o botão que a causou pode ter saído da tela. */
@@ -37,6 +39,8 @@ export function ActionBar({
   ocupada = false,
   falha,
   motivoSobOBotao = false,
+  compacto = false,
+  depois,
 }: {
   acoes: readonly AcaoDaBarra[];
   /** Uma ação sem formulário espera a resposta: nenhuma outra pode começar. */
@@ -45,11 +49,15 @@ export function ActionBar({
   falha?: string | null;
   /** Onde a barra tem largura: abaixo de todos os botões, o motivo começaria sob um que está ativo. */
   motivoSobOBotao?: boolean;
+  /** Altura de 36 px a partir de 768 px, na barra compacta da página do documento. */
+  compacto?: boolean;
+  /** Controles finais da barra (ex.: overflow e recolher painel), mantidos colados ao último botão mesmo com motivo abaixo. */
+  depois?: ReactNode;
 }) {
   const id = useId();
   const permitidas = acoes.filter(({ estado }) => estado.permitida);
   const motivos = [...new Set(permitidas.flatMap(({ estado }) => estado.motivoDoBloqueio ?? []))];
-  if (permitidas.length === 0 && !falha) return null;
+  if (permitidas.length === 0 && !falha) return depois ? <>{depois}</> : null;
 
   const doMotivo = (motivo: string) => permitidas.filter(({ estado }) => estado.motivoDoBloqueio === motivo);
   const desenhar = ({ rotulo, estado, aoAcionar, tipo = "COMUM" }: AcaoDaBarra) => (
@@ -60,13 +68,13 @@ export function ActionBar({
       focusableWhenDisabled
       aria-describedby={estado.motivoDoBloqueio === null ? undefined : `${id}-${motivos.indexOf(estado.motivoDoBloqueio)}`}
       onClick={aoAcionar}
-      className="h-11 data-disabled:opacity-50 md:h-10"
+      className={compacto ? "h-11 data-disabled:opacity-50 md:h-9 md:px-3" : "h-11 data-disabled:opacity-50 md:h-10"}
     >
       {rotulo}
     </Button>
   );
-  const explicar = (motivo: string, indice: number) => (
-    <p key={motivo} className="text-xs text-muted-foreground">
+  const explicar = (motivo: string, indice: number, compactoNoGrid = false) => (
+    <p key={motivo} className={compactoNoGrid ? "w-0 min-w-full text-xs text-muted-foreground" : "text-xs text-muted-foreground"}>
       {motivos.length > 1 && (
         <span className="font-semibold">{EM_UMA_FRASE.format(doMotivo(motivo).map(({ rotulo }) => rotulo))}: </span>
       )}
@@ -75,20 +83,25 @@ export function ActionBar({
     </p>
   );
 
+  const comMotivosNoGrid = motivoSobOBotao && motivos.length > 0;
   return (
     <div className="grid gap-2">
       {falha && <Falha mensagem={falha} />}
       <div className="flex flex-wrap items-start gap-2 empty:hidden">
         {(motivoSobOBotao ? permitidas.filter(({ estado }) => estado.motivoDoBloqueio === null) : permitidas).map(desenhar)}
-        {motivoSobOBotao &&
-          motivos.map((motivo, indice) => (
-            <div key={motivo} className="grid max-w-72 gap-1">
-              <div className="flex flex-wrap gap-2">{doMotivo(motivo).map(desenhar)}</div>
-              {explicar(motivo, indice)}
-            </div>
-          ))}
+        {comMotivosNoGrid
+          ? motivos.map((motivo, indice) => (
+              <div key={motivo} className="grid min-w-[min(100%,13rem)] max-w-72 gap-1">
+                <div className="flex flex-wrap items-start gap-2">
+                  {doMotivo(motivo).map(desenhar)}
+                  {indice === motivos.length - 1 && depois}
+                </div>
+                {explicar(motivo, indice, true)}
+              </div>
+            ))
+          : depois}
       </div>
-      {!motivoSobOBotao && motivos.map(explicar)}
+      {!motivoSobOBotao && motivos.map((motivo, indice) => explicar(motivo, indice))}
     </div>
   );
 }

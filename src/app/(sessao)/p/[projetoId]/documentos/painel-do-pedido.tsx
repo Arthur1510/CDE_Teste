@@ -105,9 +105,18 @@ export function useAcoesDoFluxo({ pedir, cancelar, enviar }: FluxoNaTela) {
   const [aberta, setAberta] = useState<AcaoAberta | null>(null);
   const LIVRE = { permitida: true, motivoDoBloqueio: null };
   const acoes: AcaoDaBarra[] = [
-    ...(pedir ? [{ rotulo: pedir.rotulo, estado: LIVRE, aoAcionar: () => setAberta({ tipo: "PEDIR", alvo: pedir }) }] : []),
+    ...(pedir
+      ? [{ rotulo: pedir.rotulo, estado: LIVRE, abreFormulario: true, aoAcionar: () => setAberta({ tipo: "PEDIR", alvo: pedir }) }]
+      : []),
     ...(cancelar
-      ? [{ rotulo: "Cancelar pedido", estado: LIVRE, aoAcionar: () => setAberta({ tipo: "CANCELAR", alvo: cancelar }) }]
+      ? [
+          {
+            rotulo: "Cancelar pedido",
+            estado: LIVRE,
+            abreFormulario: true,
+            aoAcionar: () => setAberta({ tipo: "CANCELAR", alvo: cancelar }),
+          },
+        ]
       : []),
     ...(enviar ? [{ rotulo: "Enviar arquivo", estado: enviar.estado, aoAcionar: () => router.push(enviar.endereco) }] : []),
   ];

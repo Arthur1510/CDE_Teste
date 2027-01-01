@@ -309,7 +309,7 @@ test("em 360 px, a obra encontra, abre e baixa uma prancha, com folga de toque (
   expect((await abrir.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await abrir.click();
   await expect(page.getByRole("heading", { level: 1, name: TITULO_DO_TERREO })).toBeVisible();
-  const baixar = page.getByRole("button", { name: "Baixar PDF", exact: true });
+  const baixar = page.getByRole("button", { name: "Baixar", exact: true });
   await expect(baixar).toBeInViewport({ ratio: 1 });
   await esperarDesenho(page);
   await expect(desenho(page).locator("canvas").first()).toBeInViewport();
@@ -324,6 +324,7 @@ test("em 360 px, a obra encontra, abre e baixa uma prancha, com folga de toque (
   await expect.poll(() => porcentagem(page)).toBeGreaterThan(inicial);
   const download = page.waitForEvent("download");
   await baixar.click();
+  await page.getByRole("menuitem", { name: "Baixar PDF", exact: true }).click();
   expect((await download).suggestedFilename()).toBe(`${TERREO}-R01.pdf`);
 
   await page.getByRole("link", { name: "Entender fases e estados" }).click();
@@ -362,14 +363,17 @@ test("obra e leitor não recebem sinal do que está oculto, na página, nas fase
 test("Fases e estados mostra as revisões visíveis de cada fase e o que Publicado quer dizer (C70)", async ({ page, browser }) => {
   await abrirComo(page, "Coordenador");
   await abrirPeloInspetor(page, TERREO, TITULO_DO_TERREO);
-  const atalhos = page.getByRole("navigation", { name: "Fases desta prancha" });
-  await expect(atalhos.locator("[aria-current=page]")).toHaveText("Executivo");
-  await expect(atalhos.getByRole("link")).toHaveText([
-    "Anteprojeto, R01 Publicado",
-    "Pré-executivo, R00 Compartilhado",
+  const gatilhoFases = page.getByRole("button", { name: /^Fase atual: Executivo/ });
+  await expect(gatilhoFases).toHaveText("Executivo");
+  await gatilhoFases.click();
+  await expect(page.getByRole("menuitem", { name: /^Executivo/ })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("menuitem")).toHaveText([
+    /Anteprojeto\s*R01 Publicado/,
+    /Pré-executivo\s*R00 Compartilhado/,
+    /Executivo\s*atual/,
     "Entender fases e estados",
   ]);
-  await atalhos.getByRole("link", { name: "Entender fases e estados" }).click();
+  await page.getByRole("menuitem", { name: "Entender fases e estados" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Fases e estados" })).toBeVisible();
 
   const tabela = page.getByRole("table", { name: "Revisões por fase e estado" });
@@ -401,7 +405,8 @@ test("Fases e estados mostra as revisões visíveis de cada fase e o que Publica
   await obra.setViewportSize(NO_COMPUTADOR);
   await abrirComo(obra, "Obra");
   await abrirPeloInspetor(obra, TERREO, TITULO_DO_TERREO);
-  await obra.getByRole("link", { name: "Entender fases e estados" }).click();
+  await obra.getByRole("button", { name: /^Fase atual: Executivo/ }).click();
+  await obra.getByRole("menuitem", { name: "Entender fases e estados" }).click();
   const dela = obra.getByRole("table", { name: "Revisões por fase e estado" });
   await expect(dela.getByRole("columnheader")).toHaveText(["Fase", "Publicado", "Publicado quer dizer", "A obra recebe?"]);
   await expect(dela.getByRole("link")).toHaveText(["R01"]);
@@ -420,7 +425,8 @@ test("título com caractere que inverte a direção não se disfarça na página
   await page.getByRole("link", { name: "Abrir", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Planta \uFFFDfdp.exe");
   expect(await conteudo(page)).not.toMatch(/[\u202A-\u202E\u2066-\u2069]/);
-  await page.getByRole("link", { name: "Entender fases e estados" }).click();
+  await page.getByRole("button", { name: /^Fase atual:/ }).click();
+  await page.getByRole("menuitem", { name: "Entender fases e estados" }).click();
   await expect(page.getByRole("main")).toContainText("Planta \uFFFDfdp.exe");
   expect(await conteudo(page)).not.toMatch(/[\u202A-\u202E\u2066-\u2069]/);
 });
@@ -441,13 +447,14 @@ test("a página funciona só com o teclado, com o foco à vista, e passar pelas 
   await page.keyboard.press("Escape");
   await expect(trocaDeRevisao(page)).toBeFocused();
 
-  // Do último atalho de fase até as abas, sem parada perdida no meio.
-  await page.getByRole("link", { name: "Entender fases e estados" }).focus();
+  // Do último botão do cabeçalho até as abas, sem parada perdida no meio.
+  await page.getByRole("button", { name: "Recolher painel" }).focus();
   const paradas = [
     desenho(page),
     zoom(page).getByRole("button", { name: "Diminuir" }),
     zoom(page).getByRole("button", { name: "Aumentar" }),
     zoom(page).getByRole("button", { name: "Ajustar" }),
+    zoom(page).getByRole("button", { name: "Tela cheia" }),
     page.getByRole("tab", { name: "Revisões" }),
   ];
   for (const parada of paradas) {
@@ -468,4 +475,68 @@ test("a página funciona só com o teclado, com o foco à vista, e passar pelas 
   const antes = await desenho(page).evaluate(({ scrollTop }) => scrollTop);
   await page.keyboard.press("ArrowDown");
   await expect.poll(() => desenho(page).evaluate(({ scrollTop }) => scrollTop)).toBeGreaterThan(antes);
+});
+
+test("recolher o painel lateral amplia a prancha e iniciar um formulário reabre o painel automaticamente", async ({ page, browser }) => {
+  const id = await abrirComo(page, "Coordenador");
+  await abrirPeloInspetor(page, TERREO, TITULO_DO_TERREO);
+  await esperarDesenho(page);
+
+  const larguraAntes = (await prancha(page).boundingBox())!.width;
+  await page.getByRole("button", { name: "Recolher painel" }).click();
+  await expect(lateral(page)).toBeHidden();
+  await expect(page.getByRole("button", { name: "Mostrar painel" })).toBeVisible();
+  expect((await prancha(page).boundingBox())!.width).toBeGreaterThan(larguraAntes + 250);
+
+  await page.getByRole("button", { name: "Mostrar painel" }).click();
+  await expect(lateral(page)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Recolher painel" })).toBeVisible();
+
+  // Ao acionar uma ação com formulário com o painel recolhido, o painel reabre sozinho.
+  await page.goto(`/p/${id}/documentos?estado=WIP`);
+  await abrirPeloInspetor(page, "RIA-EST-EX-PL-F001", "Formas do térreo");
+  await esperarDesenho(page);
+  await page.getByRole("button", { name: "Recolher painel" }).click();
+  await expect(lateral(page)).toBeHidden();
+  await page.getByRole("button", { name: "Devolver", exact: true }).click();
+  await expect(lateral(page)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Devolver a R01" })).toBeFocused();
+
+  // Inclusive quando o rótulo inclui outra revisão em WIP ("Pedir aprovação da R02").
+  const projetista = await outraPessoa(browser);
+  await projetista.setViewportSize(NO_COMPUTADOR);
+  await abrirComo(projetista, "Projetista · Arquitetura");
+  await abrirPeloInspetor(projetista, TERREO, TITULO_DO_TERREO);
+  await esperarDesenho(projetista);
+  await projetista.getByRole("button", { name: "Recolher painel" }).click();
+  await expect(lateral(projetista)).toBeHidden();
+  await projetista.getByRole("button", { name: "Pedir aprovação da R02", exact: true }).click();
+  await expect(lateral(projetista)).toBeVisible();
+  await expect(projetista.getByRole("heading", { name: /^Pedir aprovação da R02/ })).toBeFocused();
+});
+
+test("tela cheia expande a prancha com cabeçalho mínimo e fecha com Esc ou pelo botão", async ({ page }) => {
+  await abrirComo(page, "Obra");
+  await abrirPeloInspetor(page, "RIA-ARQ-EX-PL-F002", "Planta baixa do pavimento tipo");
+  await esperarDesenho(page);
+
+  const caixaAntes = (await prancha(page).boundingBox())!;
+  await zoom(page).getByRole("button", { name: "Tela cheia" }).click();
+  await expect(zoom(page).getByRole("button", { name: "Sair da tela cheia" })).toBeVisible();
+  const caixaTelaCheia = (await prancha(page).boundingBox())!;
+  expect(caixaTelaCheia.width).toBe(NO_COMPUTADOR.width);
+  expect(caixaTelaCheia.height).toBe(NO_COMPUTADOR.height);
+  expect(caixaTelaCheia.height).toBeGreaterThan(caixaAntes.height + 50);
+  await expect(prancha(page)).toContainText("RIA-ARQ-EX-PL-F002");
+  await expect(prancha(page)).toContainText("R00");
+  await expect(prancha(page)).toContainText("Com ressalvas");
+
+  await page.keyboard.press("Escape");
+  await expect(zoom(page).getByRole("button", { name: "Tela cheia" })).toBeFocused();
+  expect((await prancha(page).boundingBox())!.height).toBeCloseTo(caixaAntes.height, 0);
+
+  await zoom(page).getByRole("button", { name: "Tela cheia" }).click();
+  await expect(zoom(page).getByRole("button", { name: "Sair da tela cheia" })).toBeVisible();
+  await zoom(page).getByRole("button", { name: "Sair da tela cheia" }).click();
+  await expect(zoom(page).getByRole("button", { name: "Tela cheia" })).toBeVisible();
 });

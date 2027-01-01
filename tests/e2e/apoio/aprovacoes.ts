@@ -9,6 +9,7 @@ import {
   itensDoMenu,
   linha,
   outraPessoa,
+  projetoComCoordenador,
   projetoComProjetista,
 } from "./projeto";
 
@@ -53,24 +54,47 @@ export async function convidar(
   { coordenador, em, nome }: Pick<Projeto, "coordenador" | "em" | "nome">,
   { chamada, papel, equipe }: { chamada: string; papel: string; equipe?: string },
 ): Promise<Page> {
-  await coordenador.goto(em("configuracoes/membros"));
-  const link = await convidarPelaTela(coordenador, { email: emailNovo(), papel, equipe });
-  const page = await outraPessoa(browser);
-  await page.setViewportSize(NO_COMPUTADOR);
-  await criarContaPeloLink(page, link!, chamada);
-  await abrirDaLista(page, nome);
+  const [page] = await convidarVarios(browser, { coordenador, em, nome }, [{ chamada, papel, equipe }]);
   return page;
+}
+
+/** Gera todos os convites em uma única visita a Membros e cria as contas em paralelo. */
+export async function convidarVarios(
+  browser: Browser,
+  { coordenador, em, nome }: Pick<Projeto, "coordenador" | "em" | "nome">,
+  pessoas: readonly { chamada: string; papel: string; equipe?: string }[],
+): Promise<Page[]> {
+  await coordenador.goto(em("configuracoes/membros"));
+  const links: { link: string; chamada: string }[] = [];
+  for (const { chamada, papel, equipe } of pessoas) {
+    const link = await convidarPelaTela(coordenador, { email: emailNovo(), papel, equipe });
+    links.push({ link: link!, chamada });
+  }
+  return Promise.all(
+    links.map(async ({ link, chamada }) => {
+      const page = await outraPessoa(browser);
+      await page.setViewportSize(NO_COMPUTADOR);
+      await criarContaPeloLink(page, link, chamada);
+      await abrirDaLista(page, nome);
+      return page;
+    }),
+  );
 }
 
 /** `projetoComProjetista` e, em outra equipe, a do Hidrossanitário, a Estela. */
 export async function projetoComVizinha(browser: Browser) {
-  const projeto = await projetoComProjetista(browser);
-  for (const page of [projeto.projetista, projeto.coordenador]) await page.setViewportSize(NO_COMPUTADOR);
+  const projeto = await projetoComCoordenador(browser);
+  await projeto.coordenador.setViewportSize(NO_COMPUTADOR);
   await projeto.coordenador.goto(projeto.em("configuracoes/equipes"));
+  await criarEquipePelaTela(projeto.coordenador, "Projetos", ["Arquitetura", "Estrutura"]);
   await criarEquipePelaTela(projeto.coordenador, "Vizinhos", ["Hidrossanitário"]);
-  const vizinha = await convidar(browser, projeto, { chamada: "Estela Vizinha", papel: "Projetista", equipe: "Vizinhos" });
+  const [projetista, vizinha] = await convidarVarios(browser, projeto, [
+    { chamada: "Pedro Projetista", papel: "Projetista", equipe: "Projetos" },
+    { chamada: "Estela Vizinha", papel: "Projetista", equipe: "Vizinhos" },
+  ]);
   return {
     ...projeto,
+    projetista,
     vizinha,
     prancha: (folha: string) => `${projeto.codigo}-ARQ-EX-PL-${folha}`,
     daVizinha: (folha: string) => `${projeto.codigo}-HID-EX-PL-${folha}`,

@@ -5,15 +5,20 @@ const porta = process.env.E2E_PORT ?? "3100";
 const portaDosArquivos = process.env.E2E_FILES_PORT ?? String(Number(porta) + 1);
 const baseURL = `http://localhost:${porta}`;
 
+const pularBuild = process.env.E2E_PULAR_BUILD === "1";
+
 export default defineConfig({
   testDir: "./tests/e2e",
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
+  retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
   use: { baseURL, trace: "retain-on-failure" },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {
-    command: `npx tsx tests/e2e/apoio/preparar-dados.mts && npm run build && npm run start -- --port ${porta}`,
+    command: pularBuild
+      ? `npx tsx tests/e2e/apoio/preparar-dados.mts && npm run start -- --port ${porta}`
+      : `npx tsx tests/e2e/apoio/preparar-dados.mts && npm run build && npm run start -- --port ${porta}`,
     url: baseURL,
     timeout: 240_000,
     reuseExistingServer: false,

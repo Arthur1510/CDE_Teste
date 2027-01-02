@@ -452,6 +452,30 @@ test("avisos em páginas, e um grupo já aberto em outra aba", async ({ browser 
   await fotografarEmTodas(page, "avisos-grupo-lido", () => page.getByRole("button", { name: /^21 apontamentos/ }).scrollIntoViewIfNeeded());
 });
 
+test("convite com o e-mail enviado, sem ele e de quem já tinha conta", async ({ browser }) => {
+  const { coordenador: page, em } = await projetoComCoordenador(browser);
+  // O servidor do teste sempre entrega, e cada largura pediria outra conta: as demais situações são escritas na resposta.
+  let trocar = (corpo: string) => corpo;
+  await page.route(/configuracoes\/membros/, async (rota) => {
+    if (rota.request().method() !== "POST") return rota.continue();
+    const resposta = await rota.fetch();
+    await rota.fulfill({ response: resposta, body: trocar(await resposta.text()) });
+  });
+  const convidar = (resultado: RegExp) => async () => {
+    await page.goto(em("configuracoes/membros"));
+    await botao(page, "Convidar").click();
+    await page.getByLabel("E-mail").fill(emailNovo());
+    await page.getByLabel("Papel").selectOption({ label: "Obra" });
+    await botao(page, "Criar convite").click();
+    await expect(page.getByRole("group", { name: resultado })).toBeVisible();
+  };
+  await fotografarEmTodas(page, "convite-email-enviado", convidar(/^E-mail enviado a/));
+  trocar = (corpo) => corpo.replace('"emailEnviado":true', '"emailEnviado":false');
+  await fotografarEmTodas(page, "convite-email-nao-enviado", convidar(/^O e-mail não foi enviado/));
+  trocar = (corpo) => corpo.replace(/"link":"[^"]+"/, '"link":null');
+  await fotografarEmTodas(page, "convite-quem-ja-tem-conta", convidar(/já tem conta e entrou/));
+});
+
 test("espaço usado acima de 80%", async ({ browser }) => {
   const { id, codigo, coordenador, projetista, em } = await projetoComProjetista(browser);
   // Só reservas: nenhum arquivo é transferido.

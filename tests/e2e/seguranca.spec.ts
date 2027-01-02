@@ -15,7 +15,7 @@ import {
   projetoComProjetista,
   PROJETO_SEMEADO,
 } from "./apoio/projeto";
-import { CHAVES_FALSAS_DO_R2 } from "./apoio/sentinelas";
+import { CHAVES_FALSAS_DO_R2, SEGREDO_FALSO_DA_ROTINA } from "./apoio/sentinelas";
 
 const OUTRA_SENHA = "outra senha bem longa";
 const inicio = (page: Page) => page.goto("/projetos").then(() => new URL(page.url()).pathname);
@@ -131,15 +131,21 @@ test("o código enviado ao navegador não traz segredos nem usuários de teste",
 });
 
 /** Os nomes das variáveis, os valores que o servidor do teste recebeu e o endereço do R2. */
-const DO_R2 = [...Object.entries(CHAVES_FALSAS_DO_R2).flat(), "r2.cloudflarestorage.com"];
+const SEGREDOS = [
+  ...Object.entries(CHAVES_FALSAS_DO_R2).flat(),
+  "r2.cloudflarestorage.com",
+  "CRON_SECRET",
+  SEGREDO_FALSO_DA_ROTINA,
+  "EMAIL_SMTP_",
+];
 
-test("nenhuma chave do R2 chega ao navegador, no código, nas telas ou nas respostas das actions (C77)", async ({ browser }) => {
+test("nenhuma chave do R2 nem o segredo da rotina chega ao navegador, no código, nas telas ou nas respostas das actions (C77)", async ({ browser }) => {
   const pasta = ".next/static";
   const estaticos = readdirSync(pasta, { recursive: true, withFileTypes: true }).filter((item) => item.isFile());
   expect(estaticos.length).toBeGreaterThan(0);
   for (const { parentPath, name } of estaticos) {
     const conteudo = readFileSync(join(parentPath, name), "latin1");
-    for (const segredo of DO_R2) expect(conteudo.includes(segredo), `${segredo} em ${name}`).toBe(false);
+    for (const segredo of SEGREDOS) expect(conteudo.includes(segredo), `${segredo} em ${name}`).toBe(false);
   }
 
   const { projetista: page, codigo, em } = await projetoComProjetista(browser);
@@ -182,6 +188,6 @@ test("nenhuma chave do R2 chega ao navegador, no código, nas telas ou nas respo
     expect(recebidas.some((recebida) => recebida.tipo === tipo && recebida.texto.includes('"url":')), tipo).toBe(true);
   }
   for (const { tipo, texto } of recebidas) {
-    for (const segredo of DO_R2) expect(texto.includes(segredo), `${segredo} em ${tipo}`).toBe(false);
+    for (const segredo of SEGREDOS) expect(texto.includes(segredo), `${segredo} em ${tipo}`).toBe(false);
   }
 });

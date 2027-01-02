@@ -108,7 +108,7 @@ Quem muda o estado de uma revisão trava antes de lê-lo: a linha do `Projeto` e
 | `IDocumentoRepository` | `bloquear`, `salvar`, `listar(escopo, filtros)`, `arvorePastas(escopo)`, subpastas, envios e submissões | Drizzle | O mesmo |
 | `IApontamentoRepository` (F04) | `salvar`, `listar(escopo, filtros)`, `contarAbertos`, `seguirParaFase`; `proximoNumeroRfi` (F08) | Drizzle | O mesmo |
 | `IEventoRepository` | `registrar(eventos)`, `consultarAuditoria`, `ultimasRevisoesBaixadas(documentoId)`, uma por pessoa (F05) | Drizzle | O mesmo |
-| `INotificacaoRepository` (F05) | `gruposRecentes`, `criar`, `temNaoLidos`, `contarNaoLidos(escopo)`, `listar(escopo, filtro)`, `marcarGrupoLido` e `marcarTodosLidos` (os dois só até o último aviso da página carregada); o resumo por e-mail acrescenta os seus na Entrega B | Drizzle | O mesmo |
+| `INotificacaoRepository` (F05) | `gruposRecentes`, `criar`, `temNaoLidos`, `contarNaoLidos(escopo)`, `listar(escopo, filtro)`, `marcarGrupoLido` e `marcarTodosLidos` (os dois só até o último aviso da página carregada); para o resumo por e-mail, `pessoasAResumir`, `projetosAResumir`, `listarParaResumo(escopo)`, `reservarResumo`, `concluirResumo` e `marcarResumidos` | Drizzle | O mesmo |
 | `IPainelRepository` (F07) | `consultar(projetoId, filtros)`: somente leitura (ADR-008) | Drizzle | O mesmo |
 | `IStorageGateway` | `createUploadTicket`, `getObjectMetadata`, `promoteObject`, `createDownloadUrl`, `discardObject` | R2 | Servidor de arquivos local |
 | `IAuthProvider` | `getCurrentUser`, `cadastrar`, `criarConta`, `entrar`, `sair`, `criarSenhaPorCodigo`, `pedirRecuperacao`, `alterarSenha` | Supabase Auth | Contas em arquivo e atalho para os usuários de teste |
@@ -296,7 +296,7 @@ Partir de `eslint.boundaries.snippet.mjs` e acrescentar na F00:
 | `src/components/**` | Proibir `@/core/use-cases/*` e `@/core/ports/*`; de `@/core/domain/*`, só `import type` (`@typescript-eslint/no-restricted-imports` com `allowTypeImports`) |
 | `src/app/**` | Proibir `@/infra/*`, exceto `@/infra/container` |
 | `src/infra/**` | Proibir `@/app/*` e `@/components/*` |
-| Todo `src/` (F02) | Proibir `pdfjs-dist` fora de `components/lib/leitor-de-pdf.ts` e `hash-wasm` fora de `enviar/worker-de-hash.ts` |
+| Todo `src/` (F02, F05) | Proibir `pdfjs-dist` fora de `components/lib/leitor-de-pdf.ts`, `hash-wasm` fora de `enviar/worker-de-hash.ts` e `nodemailer` fora de `infra/cloud/email-smtp.ts` |
 | `src/components/**`, `src/app/**` | Proibir comparação com `papel` ou `role` e classes de cor da paleta padrão do Tailwind (`no-restricted-syntax`) |
 
 ### Testes permanentes

@@ -45,6 +45,7 @@ const SEM_PROJETO = [
   "app/(conta)/actions.ts#aceitarConviteAberto",
   "app/(conta)/actions.ts#sair",
   "app/(sessao)/perfil/actions.ts#alterarPerfil",
+  "app/(sessao)/perfil/actions.ts#alterarResumoPorEmail",
   "app/(sessao)/perfil/actions.ts#alterarSenha",
   "app/(sessao)/projetos/actions.ts#criarProjeto",
 ];
@@ -594,17 +595,18 @@ describe("actions de projeto por papel (C40)", () => {
       expect(resultado.ok, nome).toBe(true);
       if (resultado.ok && resultado.dados !== undefined) links.push(resultado.dados);
     }
-    const link = {
+    const convite = {
       email: expect.any(String),
       link: expect.stringMatching(/^http:\/\/localhost:3000\/convite\/[\w-]{43}$/),
       validadeEmDias: 7,
+      emailEnviado: true,
     };
     const nomeTestado = { camposEsperados: 6, camposEncontrados: 1, campos: [], documento: null, avisos: [] };
     const padraoSalvo = { versao: 2, definicao: { ...PADRAO_INICIAL, separador: "_" } };
     const versaoDasPastas = 2;
     expect(links).toEqual([
-      { email: "convite-por-action@exemplo.com", link },
-      link,
+      { ...convite, email: "convite-por-action@exemplo.com" },
+      convite,
       padraoSalvo,
       versaoDasPastas,
       nomeTestado,
@@ -1059,6 +1061,7 @@ describe("caracteres que o banco não aceita", () => {
       ...Object.fromEntries(Object.entries(conta).map(([nome, entrada]) => [`app/(conta)/actions.ts#${nome}`, entrada])),
       ...Object.fromEntries(Object.entries(COM_PROJETO).map(([nome, entrada]) => [nome, entrada(alvo)])),
       "app/(sessao)/perfil/actions.ts#alterarPerfil": { nome: "Ana" },
+      "app/(sessao)/perfil/actions.ts#alterarResumoPorEmail": { resumoPorEmail: true },
       "app/(sessao)/perfil/actions.ts#alterarSenha": { senhaAtual: SENHA, novaSenha: "curta" },
       "app/(sessao)/projetos/actions.ts#criarProjeto": { codigo: "NUL3", nome: "Obra", emailDoCoordenador: email },
       "app/(conta)/actions.ts#sair": {},

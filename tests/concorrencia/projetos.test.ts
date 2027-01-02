@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ErroDeDominio } from "@/core/domain/erros";
 import { aceitarConvite } from "@/core/use-cases/aceitar-convite";
 import { alterarMembro, removerMembro } from "@/core/use-cases/alterar-membro";
-import { alterarPerfil } from "@/core/use-cases/alterar-perfil";
+import { alterarPerfil, alterarResumoPorEmail } from "@/core/use-cases/alterar-perfil";
 import { concederAdministrador } from "@/core/use-cases/conceder-administrador";
 import { cancelarConvite, renovarConvite } from "@/core/use-cases/convidar-membro";
 import { criarProjeto } from "@/core/use-cases/criar-projeto";
@@ -211,6 +211,18 @@ describe("contas", () => {
       ]);
       const [linha] = await banco`SELECT nome, admin_geral FROM cde.usuario WHERE id = ${pessoa.usuario.id}`;
       expect(linha).toEqual({ nome: "Novo nome", admin_geral: true });
+    }
+  });
+
+  it("o nome e a preferência do resumo, salvos ao mesmo tempo, ficam os dois", async () => {
+    for (let i = 0; i < 10; i++) {
+      const pessoa = await cenario.conta(`preferencia-${i}`);
+      await Promise.all([
+        alterarPerfil(pessoa.em(), { nome: "Novo nome" }),
+        alterarResumoPorEmail(pessoa.em(), { resumoPorEmail: false }),
+      ]);
+      const [linha] = await banco`SELECT nome, resumo_por_email FROM cde.usuario WHERE id = ${pessoa.usuario.id}`;
+      expect(linha).toEqual({ nome: "Novo nome", resumo_por_email: false });
     }
   });
 });

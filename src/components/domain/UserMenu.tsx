@@ -13,6 +13,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { confirmarSaida } from "../hooks/use-aviso-ao-sair";
+import { CARTAO_DOS_AVISOS_POR_EMAIL } from "../lib/avisos-por-email";
 
 const ITEM = "min-h-11 md:min-h-9";
 
@@ -64,6 +65,9 @@ export function UserMenu({ nome, papel, sair }: { nome: string; papel?: string; 
         </DropdownMenuItem>
         <DropdownMenuItem className={ITEM} render={<Link href="/perfil" />}>
           Meu perfil e senha
+        </DropdownMenuItem>
+        <DropdownMenuItem className={ITEM} render={<Link href={`/perfil#${CARTAO_DOS_AVISOS_POR_EMAIL}`} />}>
+          Avisos por e-mail
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem className={ITEM} onClick={encerrar}>

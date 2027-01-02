@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
+import { enderecoDoDestino, enderecoDosAvisos } from "@/app/(sessao)/p/[projetoId]/avisos/endereco";
 import type { VisibilidadeDoApontamento } from "@/core/domain/apontamento";
 import { TIPOS_DE_AVISO, type AlvosDoAviso, type AvisoAgrupado, type TipoDeAviso } from "@/core/domain/aviso";
 import { ErroDeDominio, naoEncontrado } from "@/core/domain/erros";
@@ -8,11 +9,13 @@ import { codigoDaRevisao } from "@/core/domain/padrao-nomenclatura";
 import { podeVerVersoesInternas } from "@/core/domain/policies";
 import type { Submissao } from "@/core/domain/submissao";
 import { escopoDeApontamentos, podeVer, podeVerApontamento } from "@/core/domain/visibilidade";
+import type { MensagemDeEmail } from "@/core/ports/email-gateway";
 import { liberarAcesso, removerAcesso } from "@/core/use-cases/acesso-a-pasta";
 import { removerMembro } from "@/core/use-cases/alterar-membro";
 import { alterarVisibilidadeApontamento } from "@/core/use-cases/alterar-visibilidade-apontamento";
 import { comentarApontamento } from "@/core/use-cases/comentar-apontamento";
 import { criarApontamento } from "@/core/use-cases/criar-apontamento";
+import { enviarResumoDiario } from "@/core/use-cases/enviar-resumo-diario";
 import { alterarDisciplina } from "@/core/use-cases/gerenciar-disciplinas";
 import { listarAvisos, type AvisoListado } from "@/core/use-cases/listar-avisos";
 import { marcarAvisoLido, marcarTodosOsAvisosLidos } from "@/core/use-cases/marcar-avisos-lidos";
@@ -437,6 +440,28 @@ describe("varredura por papel (C23)", () => {
     }
   };
 
+  /** Nada do que ela não vê aparece em nenhum ponto da resposta, nem por dentro de um grupo que ela vê. */
+  const semOQueNaoVe = (papel: string, resposta: string) => {
+    const { revisoes, internas, pedidos, apontamentos: dela, liberacoes: dasLiberacoes } = ALCANCES[papel];
+    for (const alvo of REVISOES) {
+      const { id, codigo } = revisaoDe(alvo);
+      if (!revisoes.includes(alvo)) {
+        for (const sinal of [id, `${codigo}-${codigoDaRevisao(Number(alvo[1]))}`, titulo(alvo)]) expect(resposta).not.toContain(sinal);
+      }
+      if (!internas.includes(alvo)) expect(resposta).not.toContain(motivo(alvo));
+      // O destino da fila de Aprovações só existe nos pedidos que esperam decisão.
+      if (!pedidos.includes(alvo)) {
+        for (const fila of [`"tipo":"PEDIDO","revisaoId":"${id}"`, `aprovacoes?item=${id}`]) expect(resposta).not.toContain(fila);
+      }
+    }
+    for (const nome of DE_APONTAMENTO.filter((nome) => !dela.includes(nome))) {
+      for (const sinal of [apontamentos[nome], titulo(nome)]) expect(resposta).not.toContain(sinal);
+    }
+    for (const [nome, id] of Object.entries(liberacoes)) {
+      if (!dasLiberacoes.includes(nome)) expect(resposta).not.toContain(id);
+    }
+  };
+
   it.each(PAPEIS)("%s só recebe o que ainda pode ver: lista, itens, texto e contador", async (papel) => {
     const pessoa = membros[papel];
     for (const filtro of ["todos", "nao-lidos"] as const) {
@@ -453,24 +478,31 @@ describe("varredura por papel (C23)", () => {
         else expect(texto).toMatch(new RegExp(`\\b${itens.length}\\b`));
       }
 
-      // Nada do que ela não vê aparece em nenhum ponto da resposta, nem por dentro de um grupo que ela vê.
-      const resposta = JSON.stringify(avisos);
-      const { revisoes, internas, pedidos, apontamentos: dela, liberacoes: dasLiberacoes } = ALCANCES[papel];
-      for (const alvo of REVISOES) {
-        const { id, codigo } = revisaoDe(alvo);
-        if (!revisoes.includes(alvo)) {
-          for (const sinal of [id, `${codigo}-${codigoDaRevisao(Number(alvo[1]))}`, titulo(alvo)]) expect(resposta).not.toContain(sinal);
-        }
-        if (!internas.includes(alvo)) expect(resposta).not.toContain(motivo(alvo));
-        // O destino da fila de Aprovações só existe nos pedidos que esperam decisão.
-        if (!pedidos.includes(alvo)) expect(resposta).not.toContain(`"tipo":"PEDIDO","revisaoId":"${id}"`);
-      }
-      for (const nome of DE_APONTAMENTO.filter((nome) => !dela.includes(nome))) {
-        for (const sinal of [apontamentos[nome], titulo(nome)]) expect(resposta).not.toContain(sinal);
-      }
-      for (const [nome, id] of Object.entries(liberacoes)) {
-        if (!dasLiberacoes.includes(nome)) expect(resposta).not.toContain(id);
-      }
+      semOQueNaoVe(papel, JSON.stringify(avisos));
+    }
+  });
+
+  it.each(PAPEIS)("%s: o resumo por e-mail traz só o que ainda pode ver, e nenhum motivo", async (papel) => {
+    const pessoa = membros[papel];
+    const { total } = await listar(pessoa);
+    const mensagens: MensagemDeEmail[] = [];
+    await enviarResumoDiario({
+      unitOfWork,
+      correio: { enderecoDoSite: "https://cde.exemplo.com", email: { enviar: async (mensagem) => void mensagens.push(mensagem) } },
+      relogio: () => AGORA,
+      maximoDeMensagens: 200,
+      caminhos: { destino: enderecoDoDestino, avisos: enderecoDosAvisos, perfil: "/perfil" },
+      relatar: (falha) => expect.fail(String(falha)),
+    });
+    const [dela, ...outras] = mensagens.filter(({ para }) => para === pessoa.email);
+    expect(outras).toEqual([]);
+    expect(dela.assunto).toBe(`CDE: ${total} avisos não lidos`);
+    for (const conteudo of [dela.texto, dela.html]) {
+      semOQueNaoVe(papel, conteudo);
+      expect(conteudo).not.toMatch(/Motivo .* reservado/);
+      const { revisoes, apontamentos: visiveis } = ALCANCES[papel];
+      // O da coordenação passa dos 20 avisos, e só ele não traz todos os itens.
+      if (total <= 20) for (const alvo of [...revisoes, ...visiveis]) expect(conteudo).toContain(titulo(alvo));
     }
   });
 

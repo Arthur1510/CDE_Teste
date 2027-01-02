@@ -2,9 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   ConfiguracaoInvalida,
   lerConfig,
+  lerConfigDaRotina,
   lerConfigDeArquivos,
   lerConfigDeImagens,
+  lerConfigDoCorreio,
   lerConfigDoR2,
+  lerEnderecoDoSiteLocal,
   lerUrlDeMigracao,
 } from "./config";
 
@@ -186,6 +189,110 @@ describe("lerConfigDoR2", () => {
     expect(() => lerConfigDoR2({ ...R2, [variavel]: valor })).toThrow(
       new RegExp(`^(?!.*valor-recusado).*${variavel}`),
     );
+  });
+});
+
+describe("lerConfigDoCorreio (C37)", () => {
+  const CORREIO = {
+    EMAIL_SMTP_USUARIO: "sistema-recusado@exemplo.com",
+    EMAIL_SMTP_SENHA: "senha-recusada",
+    APP_URL: "https://cde-recusado.exemplo.com",
+  };
+  const mensagemDoErro = (ambiente: Record<string, string>) => {
+    try {
+      lerConfigDoCorreio(ambiente);
+    } catch (erro) {
+      if (erro instanceof ConfiguracaoInvalida) return `${erro.message} ${JSON.stringify(erro)} ${String(erro.cause)}`;
+      throw erro;
+    }
+    throw new Error("A configuração deveria ter sido recusada.");
+  };
+
+  it("é nula sem nenhuma variável, também quando vieram vazias do .env.example", () => {
+    expect(lerConfigDoCorreio(NUVEM)).toBeNull();
+    expect(lerConfigDoCorreio({ EMAIL_SMTP_USUARIO: "", EMAIL_SMTP_SENHA: " ", APP_URL: "" })).toBeNull();
+  });
+
+  it("lê as três", () => {
+    expect(lerConfigDoCorreio(CORREIO)).toEqual({
+      smtp: { usuario: "sistema-recusado@exemplo.com", senha: "senha-recusada" },
+      enderecoDoSite: "https://cde-recusado.exemplo.com",
+    });
+  });
+
+  it.each([
+    [["EMAIL_SMTP_USUARIO"]],
+    [["EMAIL_SMTP_SENHA"]],
+    [["APP_URL"]],
+    [["EMAIL_SMTP_USUARIO", "EMAIL_SMTP_SENHA"]],
+    [["EMAIL_SMTP_USUARIO", "APP_URL"]],
+    [["EMAIL_SMTP_SENHA", "APP_URL"]],
+  ])("com só parte das variáveis, cita as que faltam, e nenhum valor: %s", (faltam) => {
+    const mensagem = mensagemDoErro({ ...CORREIO, ...Object.fromEntries(faltam.map((nome) => [nome, ""])) });
+    for (const nome of Object.keys(CORREIO)) expect(mensagem.includes(nome), nome).toBe(faltam.includes(nome));
+    expect(mensagem).not.toMatch(/recusad[ao]/);
+  });
+
+  it.each([
+    ["EMAIL_SMTP_USUARIO", "recusado"],
+    ["APP_URL", "http://recusado.exemplo.com"],
+    ["APP_URL", "recusado.exemplo.com"],
+    ["APP_URL", "https://recusado.exemplo.com/cde"],
+    ["APP_URL", "https://recusado.exemplo.com/?origem=1"],
+    ["APP_URL", "https://recusado.exemplo.com/#inicio"],
+    ["APP_URL", "https://usuario:recusado@exemplo.com"],
+    ["APP_URL", "javascript:recusado"],
+  ])("recusa %s=%s, sem citar o valor", (variavel, valor) => {
+    const mensagem = mensagemDoErro({ ...CORREIO, [variavel]: valor });
+    expect(mensagem).toContain(variavel);
+    expect(mensagem).not.toMatch(/recusad[ao]/);
+  });
+
+  it("tira a barra final do endereço do site", () => {
+    expect(lerConfigDoCorreio({ ...CORREIO, APP_URL: "https://cde.exemplo.com/" })?.enderecoDoSite).toBe(
+      "https://cde.exemplo.com",
+    );
+  });
+});
+
+describe("lerEnderecoDoSiteLocal", () => {
+  it("usa o endereço do `npm run dev` ou o informado, sem exigir https nem as outras variáveis de e-mail", () => {
+    expect(lerEnderecoDoSiteLocal({ APP_URL: "" })).toBe("http://localhost:3000");
+    expect(lerEnderecoDoSiteLocal({ APP_URL: "http://localhost:3100/" })).toBe("http://localhost:3100");
+  });
+
+  it("recusa endereço com caminho, sem citar o valor", () => {
+    expect(() => lerEnderecoDoSiteLocal({ APP_URL: "http://localhost:3100/recusado" })).toThrow(
+      /^(?!.*recusado).*APP_URL/,
+    );
+  });
+});
+
+describe("lerConfigDaRotina (C37)", () => {
+  it("sem variáveis, não há segredo, e o limite é 200", () => {
+    expect(lerConfigDaRotina({ CRON_SECRET: "", RESUMO_MAXIMO_POR_EXECUCAO: "" })).toEqual({
+      segredo: null,
+      maximoDeMensagens: 200,
+    });
+  });
+
+  it("lê o segredo e o limite informados", () => {
+    expect(lerConfigDaRotina({ CRON_SECRET: "0123456789abcdef", RESUMO_MAXIMO_POR_EXECUCAO: "50" })).toEqual({
+      segredo: "0123456789abcdef",
+      maximoDeMensagens: 50,
+    });
+  });
+
+  it.each([
+    ["CRON_SECRET", "recusado-1234"],
+    ["CRON_SECRET", "recusado com espaços"],
+    ["CRON_SECRET", "recusado-com-quebra-no-fim\n"],
+    ["CRON_SECRET", "recusado-com-acentuação"],
+    ["RESUMO_MAXIMO_POR_EXECUCAO", "0"],
+    ["RESUMO_MAXIMO_POR_EXECUCAO", "1.5"],
+    ["RESUMO_MAXIMO_POR_EXECUCAO", "recusado"],
+  ])("recusa %s=%j, sem citar o valor", (variavel, valor) => {
+    expect(() => lerConfigDaRotina({ [variavel]: valor })).toThrow(new RegExp(`^(?!.*recusado).*${variavel}`));
   });
 });
 

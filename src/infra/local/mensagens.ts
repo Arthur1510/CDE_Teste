@@ -12,7 +12,9 @@ export async function gravarMensagem(
   await mkdir(pasta, { recursive: true });
   // O relógio do processo desempata mensagens do mesmo milissegundo, para a ordem dos nomes ser a de envio.
   const nome = `${Date.now()}-${String(process.hrtime.bigint()).padStart(20, "0")}.txt`;
-  await writeFile(join(pasta, nome), `Para: ${para}\nAssunto: ${assunto}\n\n${texto}\n`, { mode: 0o600 });
+  // Uma quebra de linha no assunto criaria outro cabeçalho; no SMTP, o nodemailer já a troca por espaço.
+  const assuntoEmUmaLinha = assunto.replace(/\s+/g, " ");
+  await writeFile(join(pasta, nome), `Para: ${para}\nAssunto: ${assuntoEmUmaLinha}\n\n${texto}\n`, { mode: 0o600 });
 }
 
 /** O texto é o mesmo para conta nova e existente. */

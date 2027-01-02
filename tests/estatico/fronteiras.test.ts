@@ -23,6 +23,7 @@ const PAPEL = "Permissão não se decide na interface";
 const PALETA = "Cor da paleta padrão do Tailwind";
 const SO_NO_LEITOR = "`pdfjs-dist` só entra em src/components/lib/leitor-de-pdf.ts";
 const SO_NO_WORKER = "`hash-wasm` só entra em src/app/(sessao)/p/[projetoId]/enviar/worker-de-hash.ts";
+const SO_NO_SMTP = "`nodemailer` só entra em src/infra/cloud/email-smtp.ts";
 
 const NUCLEO = "src/core/use-cases/exemplo.ts";
 const INFRA = "src/infra/db/exemplo.ts";
@@ -30,6 +31,7 @@ const COMPONENTE = "src/components/domain/Exemplo.tsx";
 const APP = "src/app/exemplo/page.tsx";
 const LEITOR_DE_PDF = "src/components/lib/leitor-de-pdf.ts";
 const WORKER_DE_HASH = "src/app/(sessao)/p/[projetoId]/enviar/worker-de-hash.ts";
+const EMAIL_SMTP = "src/infra/cloud/email-smtp.ts";
 
 async function errosDe(arquivo: string, codigo: string) {
   const [resultado] = await eslint.lintText(codigo, { filePath: arquivo });
@@ -170,6 +172,7 @@ const bibliotecasIsoladas: Violacao[] = [
     [
       ...EM_TODAS_AS_CAMADAS,
       WORKER_DE_HASH,
+      EMAIL_SMTP,
       "src/components/domain/PranchaViewer.tsx",
       "src/components/domain/leitor-de-pdf.ts",
       "src/components/lib/leitor-de-pdf.test.ts",
@@ -181,6 +184,7 @@ const bibliotecasIsoladas: Violacao[] = [
     [
       ...EM_TODAS_AS_CAMADAS,
       LEITOR_DE_PDF,
+      EMAIL_SMTP,
       "src/app/(sessao)/p/[projetoId]/enviar/lote.ts",
       "src/app/(sessao)/p/[projetoId]/enviar/partes/worker-de-hash.ts",
       "src/app/(sessao)/p/[projetoId]/documentos/worker-de-hash.ts",
@@ -189,6 +193,19 @@ const bibliotecasIsoladas: Violacao[] = [
     ],
     ["hash-wasm"],
     SO_NO_WORKER,
+  ),
+  ...recusarPacote(
+    [
+      ...EM_TODAS_AS_CAMADAS,
+      LEITOR_DE_PDF,
+      WORKER_DE_HASH,
+      "src/infra/container.ts",
+      "src/infra/local/email-local.ts",
+      "src/infra/local/email-smtp.ts",
+      "src/app/api/rotina-diaria/route.ts",
+    ],
+    ["nodemailer", "nodemailer/lib/smtp-transport"],
+    SO_NO_SMTP,
   ),
   [NUCLEO, importar("../../../node_modules/pdfjs-dist/build/pdf.mjs"), IMPORTACAO, SO_NO_LEITOR],
 ];
@@ -202,6 +219,8 @@ const demaisRestricoesDosModulos: Violacao[] = [
   [LEITOR_DE_PDF, `export const x = () => import("@/infra/config");\n`, SINTAXE, COMPONENTE_SEM_INFRA],
   [WORKER_DE_HASH, importar("@/infra/config"), IMPORTACAO, APP_SO_CONTAINER],
   [WORKER_DE_HASH, `export const x = () => import("@/infra/config");\n`, SINTAXE, APP_SO_CONTAINER],
+  [EMAIL_SMTP, importar("@/app/page"), IMPORTACAO, INFRA_SEM_INTERFACE],
+  [EMAIL_SMTP, `export const x = () => import("@/app/page");\n`, SINTAXE, INFRA_SEM_INTERFACE],
   ...[LEITOR_DE_PDF, WORKER_DE_HASH].flatMap((arquivo): Violacao[] => [
     [arquivo, `export const x = membro.papel === "OBRA";\n`, SINTAXE, PAPEL],
     [arquivo, `export const x = "bg-green-500";\n`, SINTAXE, PALETA],
@@ -245,6 +264,8 @@ const permitidosNosModulos: Permissao[] = [
   ...formasDeImportar("pdfjs-dist").map(([codigo]): Permissao => [LEITOR_DE_PDF, codigo]),
   [LEITOR_DE_PDF, importar("pdfjs-dist/legacy/build/pdf.mjs")],
   ...formasDeImportar("hash-wasm").map(([codigo]): Permissao => [WORKER_DE_HASH, codigo]),
+  ...formasDeImportar("nodemailer").map(([codigo]): Permissao => [EMAIL_SMTP, codigo]),
+  [INFRA, importar("./cloud/email-smtp")],
   [COMPONENTE, `export const x = () => import("@/components/lib/leitor-de-pdf");\n`],
 ];
 
@@ -289,7 +310,7 @@ describe("fronteiras do ESLint (C02)", () => {
   );
 });
 
-describe("bibliotecas isoladas (C80 da F02)", () => {
+describe("bibliotecas isoladas (C80 da F02; nodemailer na F05)", () => {
   const nomeado = (casos: Violacao[]) => casos.map((violacao) => [caso(violacao[0], violacao[1]), violacao] as const);
 
   it.each(nomeado(bibliotecasIsoladas))("fora do seu módulo, recusa %s", async (_, [arquivo, codigo, regra, mensagem]) => {

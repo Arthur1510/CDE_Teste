@@ -121,15 +121,18 @@ export function lerConfigDoR2(ambiente: Ambiente): AcessoAoR2 | null {
 }
 
 /** Só a origem, sem caminho: os links dos e-mails acrescentam o deles. */
-const enderecoDoSite = z
-  .url({ protocol: /^https?$/ })
-  .refine((endereco) => new URL(endereco).pathname === "/" && !/[?#]/.test(endereco))
-  .transform((endereco) => new URL(endereco).origin);
+const enderecoDoSite = (protocolo: RegExp) =>
+  z
+    // Sem `abort`, a conferência seguinte roda também com um endereço inválido, e o erro do `URL` cita o valor.
+    .url({ protocol: protocolo, abort: true })
+    .refine((endereco) => new URL(endereco).pathname === "/" && !/[?#@]/.test(endereco))
+    .transform((endereco) => new URL(endereco).origin);
 
 const correioSchema = z.object({
   EMAIL_SMTP_USUARIO: z.email(),
   EMAIL_SMTP_SENHA: z.string(),
-  APP_URL: enderecoDoSite,
+  // Os links levam o token do convite, que não pode viajar sem criptografia.
+  APP_URL: enderecoDoSite(/^https$/),
 });
 
 export interface ConfigDoCorreio {
@@ -148,12 +151,17 @@ export function lerConfigDoCorreio(ambiente: Ambiente): ConfigDoCorreio | null {
   };
 }
 
+const enderecoLocalSchema = z.object({
+  APP_URL: enderecoDoSite(/^https?$/).default("http://localhost:3000"),
+});
+
 /** No modo local só existe o endereço: as mensagens vão para arquivos. */
 export const lerEnderecoDoSiteLocal = (ambiente: Ambiente): string =>
-  conferir(z.object({ APP_URL: enderecoDoSite.default("http://localhost:3000") }), somentePreenchidas(ambiente)).APP_URL;
+  conferir(enderecoLocalSchema, somentePreenchidas(ambiente)).APP_URL;
 
 const rotinaSchema = z.object({
-  CRON_SECRET: z.string().min(16).optional(),
+  // Chega em um cabeçalho HTTP: com espaço, acento ou quebra de linha, toda chamada seria recusada sem explicação.
+  CRON_SECRET: z.string().regex(/^[!-~]{16,}$/).optional(),
   RESUMO_MAXIMO_POR_EXECUCAO: z.coerce.number().int().min(1).max(10_000).default(200),
 });
 

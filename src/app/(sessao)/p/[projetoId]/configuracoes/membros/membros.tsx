@@ -12,7 +12,7 @@ import { ACIONA_A_LINHA, DataTable, type Coluna } from "@/components/domain/Data
 import { EstadoVazio } from "@/components/domain/EstadoVazio";
 import { CampoDeSelecao, Formulario } from "@/components/domain/Formulario";
 import { InspectorPanel, RodapeDoPainel } from "@/components/domain/InspectorPanel";
-import { LinkDoConvite, type LinkCriado } from "@/components/domain/LinkDoConvite";
+import { ResultadoDoConvite, type ConviteEntregue } from "@/components/domain/LinkDoConvite";
 import { ListaComPainel } from "@/components/domain/ListaComPainel";
 import type { AcaoDoConvite, AcaoDoMembro, AllowedActions, EstadoDaAcao } from "@/core/domain/policies";
 import { alterarMembro, cancelarConvite, convidarMembro, removerMembro, renovarConvite } from "../actions";
@@ -211,7 +211,7 @@ function PainelDoConvite({
 }) {
   const router = useRouter();
   const [confirmando, setConfirmando] = useState<"RENOVAR" | "CANCELAR" | null>(null);
-  const [link, setLink] = useState<LinkCriado | null>(null);
+  const [entregue, setEntregue] = useState<ConviteEntregue | null>(null);
   const desistir = () => setConfirmando(null);
 
   return (
@@ -222,7 +222,7 @@ function PainelDoConvite({
           <Situacao vencido={vencido} /> {vencido ? "Venceu em" : "Vale até"} {validoAte}
         </p>
       </div>
-      {link && <LinkDoConvite {...link} />}
+      {entregue && <ResultadoDoConvite {...entregue} />}
       <ActionBar
         acoes={[
           { rotulo: "Gerar novo link", estado: acoes.renovar, aoAcionar: () => setConfirmando("RENOVAR") },
@@ -241,13 +241,13 @@ function PainelDoConvite({
           rotulo="Gerar link"
           confirmar={() => renovarConvite({ projetoId, conviteId })}
           aoConcluir={(novo) => {
-            setLink(novo);
+            setEntregue(novo);
             desistir();
             router.refresh();
           }}
           aoDesistir={desistir}
         >
-          O link anterior deixa de valer. Se a pessoa já o recebeu, envie o novo.
+          O link anterior deixa de valer. Quem já o recebeu vai precisar do novo.
         </Confirmacao>
       )}
       {confirmando === "CANCELAR" && (

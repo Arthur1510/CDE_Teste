@@ -11,7 +11,7 @@ import { ACIONA_A_LINHA, DataTable, type Coluna } from "@/components/domain/Data
 import { EstadoVazio } from "@/components/domain/EstadoVazio";
 import { Campo, Formulario } from "@/components/domain/Formulario";
 import { InspectorPanel } from "@/components/domain/InspectorPanel";
-import { LinkDoConvite, type LinkCriado } from "@/components/domain/LinkDoConvite";
+import { ResultadoDoConvite, type ConviteEntregue } from "@/components/domain/LinkDoConvite";
 import { ListaComPainel } from "@/components/domain/ListaComPainel";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { EstadoDaAcao } from "@/core/domain/policies";
@@ -164,12 +164,12 @@ export function MeusProjetos({
 
 function PainelDeNovoProjeto({ email, aoFechar }: { email: string; aoFechar: () => void }) {
   const router = useRouter();
-  const [convite, setConvite] = useState<LinkCriado | null>(null);
+  const [entregue, setEntregue] = useState<ConviteEntregue | null>(null);
 
-  if (convite) {
+  if (entregue) {
     return (
       <InspectorPanel titulo="Projeto criado" aoFechar={aoFechar}>
-        <LinkDoConvite {...convite} />
+        <ResultadoDoConvite {...entregue} />
       </InspectorPanel>
     );
   }
@@ -180,7 +180,7 @@ function PainelDeNovoProjeto({ email, aoFechar }: { email: string; aoFechar: () 
         enviar={({ nome, codigo, email: emailDoCoordenador }) => criarProjeto({ nome, codigo, emailDoCoordenador })}
         aoConcluir={(criado) => {
           router.refresh();
-          if (criado) return setConvite(criado);
+          if (criado.link || criado.emailEnviado !== null) return setEntregue(criado);
           toast.success("Projeto criado");
           aoFechar();
         }}

@@ -34,6 +34,7 @@
     "hash-wasm": "^4.13.0",
     "lucide-react": "^1.96.0",
     "next": "16.5.3",
+    "nodemailer": "^11.4.1",
     "pdfjs-dist": "6.5.438",
     "postgres": "^3.4.12",
     "react": "19.3.1",

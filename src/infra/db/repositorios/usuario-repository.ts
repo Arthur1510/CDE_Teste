@@ -4,7 +4,6 @@ import type { IUsuarioRepository } from "@/core/ports/usuario-repository";
 import type { Banco } from "../banco";
 import { usuario as tabela } from "../schema/f00-fundacao";
 
-/** Sem `resumo_por_email`, que o domínio ainda não usa. */
 const COLUNAS = {
   id: tabela.id,
   identidade: tabela.identidadeExterna,
@@ -12,6 +11,7 @@ const COLUNAS = {
   nome: tabela.nome,
   emailConfirmadoEm: tabela.emailConfirmadoEm,
   adminGeral: tabela.adminGeral,
+  resumoPorEmail: tabela.resumoPorEmail,
 };
 
 const lerUsuario = ({ email, ...linha }: Omit<Usuario, "email"> & { readonly email: string }): Usuario => ({
@@ -58,11 +58,11 @@ export class UsuarioRepository implements IUsuarioRepository {
   }
 
   async salvar({ identidade, ...usuario }: Usuario): Promise<void> {
-    const { nome, emailConfirmadoEm, adminGeral } = usuario;
+    const { nome, emailConfirmadoEm, adminGeral, resumoPorEmail } = usuario;
     await this.banco
       .insert(tabela)
       .values({ ...usuario, identidadeExterna: identidade })
       // Incluir identidade ou e-mail, que são chaves, trocaria a trava por uma que causa o deadlock acima.
-      .onConflictDoUpdate({ target: tabela.id, set: { nome, emailConfirmadoEm, adminGeral } });
+      .onConflictDoUpdate({ target: tabela.id, set: { nome, emailConfirmadoEm, adminGeral, resumoPorEmail } });
   }
 }

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { LIMITE_DE_IMAGENS_POR_APONTAMENTO } from "@/core/domain/apontamento";
 import type { LimitesDeArquivos } from "@/core/domain/envio";
+import type { AcessoAoSmtp } from "./cloud/email-smtp";
 import type { AcessoAoR2 } from "./cloud/storage-r2";
 
 const comum = {
@@ -117,6 +118,54 @@ export function lerConfigDoR2(ambiente: Ambiente): AcessoAoR2 | null {
     idDaChave: valores.R2_ACCESS_KEY_ID,
     chaveSecreta: valores.R2_SECRET_ACCESS_KEY,
   };
+}
+
+/** Só a origem, sem caminho: os links dos e-mails acrescentam o deles. */
+const enderecoDoSite = z
+  .url({ protocol: /^https?$/ })
+  .refine((endereco) => new URL(endereco).pathname === "/" && !/[?#]/.test(endereco))
+  .transform((endereco) => new URL(endereco).origin);
+
+const correioSchema = z.object({
+  EMAIL_SMTP_USUARIO: z.email(),
+  EMAIL_SMTP_SENHA: z.string(),
+  APP_URL: enderecoDoSite,
+});
+
+export interface ConfigDoCorreio {
+  readonly smtp: AcessoAoSmtp;
+  readonly enderecoDoSite: string;
+}
+
+/** Nulo sem nenhuma das variáveis: a aplicação funciona sem enviar e-mails. Só com parte delas, é erro. */
+export function lerConfigDoCorreio(ambiente: Ambiente): ConfigDoCorreio | null {
+  const preenchidas = somentePreenchidas(ambiente);
+  if (!Object.keys(correioSchema.shape).some((nome) => nome in preenchidas)) return null;
+  const valores = conferir(correioSchema, preenchidas);
+  return {
+    smtp: { usuario: valores.EMAIL_SMTP_USUARIO, senha: valores.EMAIL_SMTP_SENHA },
+    enderecoDoSite: valores.APP_URL,
+  };
+}
+
+/** No modo local só existe o endereço: as mensagens vão para arquivos. */
+export const lerEnderecoDoSiteLocal = (ambiente: Ambiente): string =>
+  conferir(z.object({ APP_URL: enderecoDoSite.default("http://localhost:3000") }), somentePreenchidas(ambiente)).APP_URL;
+
+const rotinaSchema = z.object({
+  CRON_SECRET: z.string().min(16).optional(),
+  RESUMO_MAXIMO_POR_EXECUCAO: z.coerce.number().int().min(1).max(10_000).default(200),
+});
+
+export interface ConfigDaRotina {
+  /** Nulo: a rotina recusa toda chamada. */
+  readonly segredo: string | null;
+  readonly maximoDeMensagens: number;
+}
+
+export function lerConfigDaRotina(ambiente: Ambiente): ConfigDaRotina {
+  const valores = conferir(rotinaSchema, somentePreenchidas(ambiente));
+  return { segredo: valores.CRON_SECRET ?? null, maximoDeMensagens: valores.RESUMO_MAXIMO_POR_EXECUCAO };
 }
 
 /** À parte de `lerConfig`: a aplicação não migra o banco da nuvem e não deve receber esta conexão. */

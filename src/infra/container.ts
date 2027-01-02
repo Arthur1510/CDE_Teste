@@ -76,9 +76,10 @@ function abrirStorageDaNuvem(): StorageR2 | null {
 /** Um por processo, para reaproveitar o transporte. */
 let correioDaNuvem: Correio | undefined;
 
-function abrirCorreio(config: Config): Correio | null {
+/** A rotina diária não tem `origem`. */
+function abrirCorreio(config: Config, origem?: string): Correio | null {
   if (config.runtime === "local") {
-    return { email: new EmailLocal(config.pastaLocal), enderecoDoSite: lerEnderecoDoSiteLocal(process.env) };
+    return { email: new EmailLocal(config.pastaLocal), enderecoDoSite: lerEnderecoDoSiteLocal(process.env, origem) };
   }
   const lido = lerConfigDoCorreio(process.env);
   return lido && (correioDaNuvem ??= { email: new EmailSmtp(lido.smtp), enderecoDoSite: lido.enderecoDoSite });
@@ -103,7 +104,7 @@ export async function criarContainer(requisicao: Requisicao): Promise<Container>
         : abrirStorageDaNuvem(),
     limitesDeArquivos: limites,
     limitesDeImagens,
-    correio: abrirCorreio(config),
+    correio: abrirCorreio(config, requisicao.origem),
   };
 }
 

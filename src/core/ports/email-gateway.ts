@@ -17,6 +17,6 @@ export interface IEmailGateway {
 /** O que é preciso para escrever a alguém: por onde a mensagem sai e para onde os links dela levam. */
 export interface Correio {
   readonly email: IEmailGateway;
-  /** Da configuração, sem barra no final. Nunca do cabeçalho da requisição, que pode ser forjado. */
+  /** Sem barra no final. Na nuvem, só da configuração: o cabeçalho da requisição pode ser forjado. */
   readonly enderecoDoSite: string;
 }

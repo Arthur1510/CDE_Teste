@@ -46,6 +46,20 @@ async function escolherPeloMenu(page: Page, ligar: boolean) {
   await expect(confirmacao(page, ligar ? "Resumo diário ligado" : "Resumo diário desligado")).toBeVisible();
 }
 
+async function escolherPeloTecladoNoMenu(page: Page) {
+  await irComTab(page, conta(page));
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menuitem", { name: "Meus projetos" })).toBeFocused();
+  for (const nome of ["Meu perfil e senha", "Avisos por e-mail"]) {
+    await page.keyboard.press("ArrowDown");
+    await expect(page.getByRole("menuitem", { name: nome })).toBeFocused();
+  }
+  await page.keyboard.press("Enter");
+  // O foco só se decide quando o menu termina de sair da tela.
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await conferirChegada(page);
+}
+
 test("o menu da conta leva à opção, e desligar vale ao recarregar e ao voltar para a tela", async ({ page }) => {
   await entrarComContaNova(page);
   await conta(page).click();
@@ -65,16 +79,7 @@ test("o menu da conta leva à opção, e desligar vale ao recarregar e ao voltar
 
 test("só com o teclado, a pessoa chega à opção, desliga e continua nela", async ({ page }) => {
   await entrarComContaNova(page);
-  await irComTab(page, conta(page));
-  await page.keyboard.press("Enter");
-  await expect(page.getByRole("menuitem", { name: "Meus projetos" })).toBeFocused();
-  for (const nome of ["Meu perfil e senha", "Avisos por e-mail"]) {
-    await page.keyboard.press("ArrowDown");
-    await expect(page.getByRole("menuitem", { name: nome })).toBeFocused();
-  }
-  await page.keyboard.press("Enter");
-  await conferirChegada(page);
-
+  await escolherPeloTecladoNoMenu(page);
   await expect(opcao(page)).toBeFocused();
   await expect(opcao(page)).not.toHaveCSS("box-shadow", "none");
   await page.keyboard.press("Space");
@@ -82,6 +87,26 @@ test("só com o teclado, a pessoa chega à opção, desliga e continua nela", as
   await expect(opcao(page)).toBeFocused();
   await page.reload();
   await expect(opcao(page)).not.toBeChecked();
+});
+
+test("de dentro de Meu perfil, o item também leva o foco à opção, quantas vezes for escolhido", async ({ page }) => {
+  await entrarComContaNova(page);
+  await page.goto("/perfil");
+  for (let vez = 0; vez < 2; vez += 1) {
+    await escolherPeloTecladoNoMenu(page);
+    await expect(opcao(page)).toBeFocused();
+  }
+  await page.keyboard.press("Space");
+  await expect(confirmacao(page, "Resumo diário desligado")).toBeVisible();
+  await expect(opcao(page)).toBeFocused();
+
+  // Fechar o menu sem escolher continua a devolver o foco a quem o abriu.
+  await irComTab(page, conta(page));
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menu")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(conta(page)).toBeFocused();
 });
 
 test("enquanto salva, a opção não muda de novo; na falha, volta ao que estava gravado e diz o motivo", async ({ page }) => {

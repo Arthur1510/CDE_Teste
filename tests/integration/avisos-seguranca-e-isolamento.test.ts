@@ -496,7 +496,7 @@ describe("varredura por papel (C23)", () => {
     });
     const [dela, ...outras] = mensagens.filter(({ para }) => para === pessoa.email);
     expect(outras).toEqual([]);
-    expect(dela.assunto).toBe(`CDE: ${total} avisos não lidos`);
+    expect(dela.assunto).toBe(`CDE: ${total} avisos novos`);
     for (const conteudo of [dela.texto, dela.html]) {
       semOQueNaoVe(papel, conteudo);
       expect(conteudo).not.toMatch(/Motivo .* reservado/);

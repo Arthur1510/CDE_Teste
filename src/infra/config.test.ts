@@ -261,6 +261,13 @@ describe("lerEnderecoDoSiteLocal", () => {
     expect(lerEnderecoDoSiteLocal({ APP_URL: "http://localhost:3100/" })).toBe("http://localhost:3100");
   });
 
+  it("sem APP_URL, usa a origem da requisição; com ela, a ignora", () => {
+    expect(lerEnderecoDoSiteLocal({ APP_URL: "" }, "http://192.168.0.5:3200")).toBe("http://192.168.0.5:3200");
+    expect(lerEnderecoDoSiteLocal({ APP_URL: "http://localhost:3100" }, "http://192.168.0.5:3200")).toBe(
+      "http://localhost:3100",
+    );
+  });
+
   it("recusa endereço com caminho, sem citar o valor", () => {
     expect(() => lerEnderecoDoSiteLocal({ APP_URL: "http://localhost:3100/recusado" })).toThrow(
       /^(?!.*recusado).*APP_URL/,

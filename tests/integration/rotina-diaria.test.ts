@@ -106,7 +106,7 @@ describe("a rotina diária (C45)", () => {
     const enviadas = await mensagens();
     expect(enviadas).toHaveLength(antes + 1);
     const daAna = enviadas.find((mensagem) => mensagem.includes("Conferir cota"))!;
-    expect(daAna).toContain(`Para: ${ana.email}\nAssunto: CDE: 1 aviso não lido\n`);
+    expect(daAna).toContain(`Para: ${ana.email}\nAssunto: CDE: 1 aviso novo\n`);
     expect(daAna).toContain("http://localhost:3000/p/");
     expect(daAna).toContain("http://localhost:3000/perfil#avisos-por-email");
 

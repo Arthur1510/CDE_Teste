@@ -8,13 +8,15 @@ import { criarContaDoConvite, entrar } from "@/app/(conta)/actions";
 import { convidarMembro, renovarConvite } from "@/app/(sessao)/p/[projetoId]/configuracoes/actions";
 import { criarProjeto } from "@/app/(sessao)/projetos/actions";
 import { entregarConvite } from "@/app/_servidor/link-do-convite";
+import { lerRequisicao } from "@/app/_servidor/requisicao";
 import type { Sessao } from "@/app/_servidor/sessao";
 import type { ConviteEntregue } from "@/components/domain/LinkDoConvite";
 import { formatarDataHora } from "@/components/lib/data-hora";
 import type { ResultadoDaAction } from "@/core/domain/erros";
 import { lerEmail } from "@/core/domain/usuario";
 import { PRAZO_DO_ENVIO_EM_MS } from "@/core/use-cases/enviar-convite";
-import { encerrarContainer } from "@/infra/container";
+import { EmailSmtp } from "@/infra/cloud/email-smtp";
+import { criarContainer, encerrarContainer } from "@/infra/container";
 import { abrirBancoLocal } from "@/infra/db/conexao-local";
 import { criarUnitOfWork } from "@/infra/db/unit-of-work";
 import { EmailLocal } from "@/infra/local/email-local";
@@ -31,10 +33,19 @@ vi.mock("next/headers", async () => ({
 vi.mock("next/server", async () => (await import("./apoio/next-de-teste")).nextServer);
 
 const SITE = "https://cde.exemplo.com.br";
+const NUVEM = {
+  APP_RUNTIME: "cloud",
+  DATABASE_URL: "postgresql://usuario:senha@127.0.0.1:1/postgres",
+  SUPABASE_URL: "https://projeto.invalid",
+  SUPABASE_SECRET_KEY: "sb_secret_de-teste",
+  EMAIL_SMTP_USUARIO: "sistema@exemplo.com",
+  EMAIL_SMTP_SENHA: "senha-de-aplicativo",
+};
 const SENHA = "senha de quem entrou";
 const NOME_COM_HTML = `<img src=x onerror="alert(1)"> & 'Ipê'`;
 
 let provedor: Awaited<ReturnType<typeof provedorLocal>>;
+let ambiente: Record<string, string>;
 let banco: Awaited<ReturnType<typeof abrirBancoLocal>>;
 let cenario: Cenario;
 let projeto: MontagemDeProjeto;
@@ -43,8 +54,8 @@ let coordenador: Navegador;
 
 beforeAll(async () => {
   provedor = await provedorLocal();
-  const ambiente = { APP_RUNTIME: "local", APP_LOCAL_DIR: provedor.pasta, APP_URL: SITE, VERCEL: "", VERCEL_ENV: "" };
-  for (const [nome, valor] of Object.entries(ambiente)) vi.stubEnv(nome, valor);
+  ambiente = { APP_RUNTIME: "local", APP_LOCAL_DIR: provedor.pasta, APP_URL: SITE, VERCEL: "", VERCEL_ENV: "" };
+  definirAmbiente(ambiente);
   banco = await abrirBancoLocal(provedor.pasta);
   cenario = criarCenario(criarUnitOfWork(drizzle(banco)));
   projeto = await cenario.projeto("RIA");
@@ -100,6 +111,10 @@ const conviteDe = async (email: string) => {
 const renovar = async (email: string) =>
   exigir(await renovarConvite({ projetoId: projeto.id, conviteId: (await conviteDe(email)).id }));
 
+const definirAmbiente = (variaveis: Record<string, string>) => {
+  for (const [nome, valor] of Object.entries(variaveis)) vi.stubEnv(nome, valor);
+};
+
 let projetosCriados = 0;
 async function criarComCoordenador(emailDoCoordenador: string, nome = "Edifício Aroeira") {
   usarNavegador(administrador.navegador);
@@ -153,6 +168,8 @@ describe("o e-mail do convite (C34)", () => {
 
   it("gerar novo link envia o novo, que é o único a valer", async () => {
     const primeiro = await convidar(provedor.emailNovo(), "LEITOR");
+    // Sem isto, as duas validades cairiam no mesmo minuto, e a do link antigo no e-mail passaria despercebida.
+    await banco.query("UPDATE cde.convite SET valido_ate = valido_ate - interval '3 days' WHERE email = $1", [primeiro.email]);
     const segundo = await renovar(primeiro.email);
     expect(segundo.link).not.toBe(primeiro.link);
     await conferirConvite(segundo, { projeto: "Projeto RIA (RIA)", papel: "Leitor" }, 2);
@@ -284,16 +301,50 @@ describe("links, textos e registros (C36)", () => {
     }
   });
 
+  const entrada = () => ({
+    para: lerEmail("ana@exemplo.com"),
+    projeto: { id: projeto.id, codigo: "RIA", nome: "Projeto RIA" },
+    papel: "OBRA" as const,
+    convite: { token: "x".repeat(43), validoAte: new Date() },
+    porSiMesmo: false,
+  });
+
+  it.each(FORJADOS)("na configuração de nuvem, os links também levam ao APP_URL, com %j", async (forjado) => {
+    const enviar = vi.spyOn(EmailSmtp.prototype, "enviar").mockResolvedValue();
+    cabecalhos.daRequisicao = forjado;
+    definirAmbiente(NUVEM);
+    try {
+      const requisicao = await lerRequisicao();
+      expect(requisicao.origem).toContain("golpe.exemplo");
+      const { correio, validadeDoConviteEmDias } = await criarContainer(requisicao);
+      const { link } = await entregarConvite({ correio, validadeDoConviteEmDias } as Sessao, entrada());
+      const esperado = `${SITE}/convite/${"x".repeat(43)}`;
+      expect(link).toBe(esperado);
+      const { texto, html } = enviar.mock.lastCall![0];
+      expect(texto.match(ENDERECOS)).toEqual([esperado]);
+      expect(new Set(html.match(ENDERECOS))).toEqual(new Set([esperado]));
+    } finally {
+      await encerrarContainer();
+      definirAmbiente(ambiente);
+    }
+  });
+
+  it("no modo local sem APP_URL, os links levam ao endereço aberto no navegador, no e-mail e na tela", async () => {
+    cabecalhos.daRequisicao = { host: "192.168.0.5:3200" };
+    vi.stubEnv("APP_URL", "");
+    try {
+      const entregue = await convidar(provedor.emailNovo());
+      expect(entregue.link).toMatch(/^http:\/\/192\.168\.0\.5:3200\/convite\/[\w-]{43}$/);
+      expect((await mensagensPara(entregue.email))[0].match(ENDERECOS)).toEqual([entregue.link]);
+    } finally {
+      vi.stubEnv("APP_URL", SITE);
+    }
+  });
+
   it("sem e-mail configurado, nada é enviado, e o link da tela vem da requisição", async () => {
     cabecalhos.daRequisicao = { host: "cde.local:3000" };
     const enviar = vi.spyOn(EmailLocal.prototype, "enviar");
-    const entregue = await entregarConvite({ correio: null, validadeDoConviteEmDias: 7 } as Sessao, {
-      para: lerEmail("ana@exemplo.com"),
-      projeto: { id: projeto.id, codigo: "RIA", nome: "Projeto RIA" },
-      papel: "OBRA",
-      convite: { token: "x".repeat(43), validoAte: new Date() },
-      porSiMesmo: false,
-    });
+    const entregue = await entregarConvite({ correio: null, validadeDoConviteEmDias: 7 } as Sessao, entrada());
     expect(entregue).toEqual({
       email: "ana@exemplo.com",
       link: `http://cde.local:3000/convite/${"x".repeat(43)}`,

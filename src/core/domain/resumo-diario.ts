@@ -96,7 +96,7 @@ const emHtml = ({ texto, titulo, endereco, itens }: Linha): string =>
     "</li>",
   ].join("");
 
-/** O e-mail com os avisos não lidos de uma pessoa, em todos os projetos dela. */
+/** O e-mail com os avisos novos de uma pessoa, em todos os projetos dela. */
 export function escreverResumo({
   projetos,
   enderecoDoPerfil,
@@ -106,11 +106,13 @@ export function escreverResumo({
   readonly enderecoDoPerfil: string;
 }): { readonly assunto: string; readonly texto: string; readonly html: string } {
   const total = projetos.reduce((soma, { avisos, avisosAMais }) => soma + avisos.length + avisosAMais, 0);
-  const abertura = `Você tem ${contar(total, "aviso não lido", "avisos não lidos")} no CDE.`;
+  // "Novos", e não "não lidos": os que já foram em outro resumo ficam de fora, e a conta não é a do sino.
+  const novos = contar(total, "aviso novo", "avisos novos");
+  const abertura = `Você tem ${novos} no CDE.`;
   const saida = "Você recebe este resumo uma vez por dia, quando há avisos novos. Para deixar de receber, abra Meu perfil:";
   const lidos = projetos.map(lerProjeto);
   return {
-    assunto: `CDE: ${contar(total, "aviso não lido", "avisos não lidos")}`,
+    assunto: `CDE: ${novos}`,
     texto: [
       abertura,
       ...lidos.map(({ nome, linhas }) => [nome, ...linhas.flatMap(emTexto)].join("\n")),

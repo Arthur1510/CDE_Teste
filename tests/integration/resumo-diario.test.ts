@@ -3,6 +3,7 @@ import { enderecoDoDestino, enderecoDosAvisos } from "@/app/(sessao)/p/[projetoI
 import type { MensagemDeEmail } from "@/core/ports/email-gateway";
 import type { IUnitOfWork, Repositorios } from "@/core/ports/unit-of-work";
 import { liberarAcesso, removerAcesso } from "@/core/use-cases/acesso-a-pasta";
+import { aceitarConvite } from "@/core/use-cases/aceitar-convite";
 import { removerMembro } from "@/core/use-cases/alterar-membro";
 import { alterarResumoPorEmail } from "@/core/use-cases/alterar-perfil";
 import { alterarVisibilidadeApontamento } from "@/core/use-cases/alterar-visibilidade-apontamento";
@@ -129,7 +130,7 @@ describe("o que vai no resumo (C39)", () => {
     expect(falhas).toEqual([]);
 
     const { assunto, texto, html } = para(edu);
-    expect(assunto).toBe("CDE: 2 avisos não lidos");
+    expect(assunto).toBe("CDE: 2 avisos novos");
     const [deIpe, deRia] = [texto.indexOf("IPE · Projeto IPE"), texto.indexOf("RIA · Projeto RIA")];
     expect(deIpe).toBeGreaterThan(0);
     expect(deRia).toBeGreaterThan(deIpe);
@@ -154,7 +155,7 @@ describe("o que vai no resumo (C39)", () => {
     }
     expect(await doDia()).toEqual(["edu"]);
     const { assunto, texto } = para(edu);
-    expect(assunto).toBe("CDE: 23 avisos não lidos");
+    expect(assunto).toBe("CDE: 23 avisos novos");
     expect([...texto.matchAll(/“Item (\d+)\.”/g)].map(([, numero]) => Number(numero))).toEqual(
       Array.from({ length: 20 }, (_, indice) => 23 - indice),
     );
@@ -162,6 +163,19 @@ describe("o que vai no resumo (C39)", () => {
     expect(await porResumir(edu)).toBe(0);
     expect(await doDia(manha(2))).toEqual([]);
     expect(await contar(edu, manha(2))).toBe(23);
+  });
+
+  it("vai também para a conta criada pelo link do convite, sem e-mail confirmado", async () => {
+    const { ria, equipes } = fluxo.projeto();
+    const caio = await cenario.conta("caio", false);
+    const { token } = await cenario.convidar(ria, caio.email, "PROJETISTA", equipes.estrutura);
+    await aceitarConvite(caio.em(), token!);
+    await compartilhar("R00");
+    const gravado = await unitOfWork.run(({ usuarios }) => usuarios.porId(caio.usuario.id));
+    expect(gravado!.emailConfirmadoEm).toBeNull();
+
+    expect(await rodar()).toEqual({ enviados: 5, falhas: 0, paraDepois: 0 });
+    expect(para(caio).texto).toContain("RIA-ARQ-EX-PL-F001-R00 compartilhada por coord-ria");
   });
 
   it("só monta o escopo nos projetos em que há o que resumir", async () => {
@@ -210,7 +224,7 @@ describe("o que não entra (C40)", () => {
     // No dia seguinte, só o que chegou depois.
     await apontar(ana, edu, "Do outro dia", new Date(manha(10).getTime() + HORA));
     expect(await doDia(manha(11))).toEqual(["edu"]);
-    expect(para(edu).assunto).toBe("CDE: 1 aviso não lido");
+    expect(para(edu).assunto).toBe("CDE: 1 aviso novo");
     expect(para(edu).texto).toContain("“Do outro dia”");
     expect(await doDia(manha(12))).toEqual([]);
   });
@@ -299,7 +313,25 @@ describe("o que não entra (C40)", () => {
     const { rafael, edu } = pessoas();
     await compartilhar("R00");
     await removerMembro(rafael.em(), { projetoId: projetoId(), membroId: edu.membroId });
+    // Nem entra na fila, onde contaria em `paraDepois`.
+    const fila = await unitOfWork.run(({ avisos }) => avisos.pessoasAResumir({ dia: "2027-01-11", desde: diasDepois(-1) }));
+    expect(fila).not.toContain(edu.usuario.id);
     expect((await doDia()).sort()).toEqual(["ana", "bia", "liberado"]);
+  });
+
+  it("quem saiu de um de dois projetos recebe só o do outro, sem falha", async () => {
+    const { rafael, edu } = pessoas();
+    const ipe = await cenario.projeto("IPE");
+    const equipe = await cenario.equipe(ipe, "Estrutura", ["EST"]);
+    await cenario.convidar(ipe, edu.email, "PROJETISTA", equipe.id);
+    await apontar(ipe.coordenador, edu, "Conferir cota", AGORA, ipe);
+    await compartilhar("R00");
+    await removerMembro(rafael.em(), { projetoId: projetoId(), membroId: edu.membroId });
+
+    expect(await rodar()).toEqual({ enviados: 4, falhas: 0, paraDepois: 0 });
+    expect(para(edu).assunto).toBe("CDE: 1 aviso novo");
+    expect(para(edu).texto).toContain("“Conferir cota”");
+    expect(para(edu).texto).not.toContain("RIA");
   });
 });
 
@@ -375,6 +407,20 @@ describe("um por dia, e as falhas (C42)", () => {
     expect(await doDia()).toEqual([]);
     expect(await doDia(manha(2))).toEqual(["edu"]);
     expect(para(edu).texto).toContain("RIA-ARQ-EX-PL-F001-R00");
+  });
+
+  it("o aviso criado durante o envio não conta como resumido, nem no mesmo grupo, e vai no dia seguinte", async () => {
+    const { ana, edu } = pessoas();
+    await apontar(ana, edu, "Antes", new Date(manha().getTime() - HORA / 6));
+    const avisarDurante = async () => void (await apontar(ana, edu, "Durante", manha()));
+    expect(await rodar(manha(), { enviar: avisarDurante })).toEqual({ enviados: 1, falhas: 0, paraDepois: 0 });
+    expect(para(edu).texto).not.toContain("Durante");
+    expect((await listar(edu, { agora: manha() })).avisos.map(({ itens }) => itens.length)).toEqual([2]);
+    expect(await porResumir(edu)).toBe(1);
+
+    expect(await doDia(manha(2))).toEqual(["edu"]);
+    expect(para(edu).texto).toContain("“Durante”");
+    expect(para(edu).texto).not.toContain("“Antes”");
   });
 
   it("um envio que não responde perde a vez no prazo", async () => {

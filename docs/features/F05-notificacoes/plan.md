@@ -32,16 +32,16 @@
 ## Entrega B — E-mails
 
 ### Estágio 4 — Envio e convite
-- [ ] **4a.** `IEmailGateway`, adapters SMTP e local, configuração e fronteira do `nodemailer` no ESLint.
-- [ ] **4b.** Convite por e-mail nos três casos, com a falha tratada na tela.
-- [ ] **Checkpoint:** C34 a C38.
+- [x] **4a.** `IEmailGateway`, adapters SMTP e local, configuração e fronteira do `nodemailer` no ESLint.
+- [x] **4b.** Convite por e-mail nos três casos, com a falha tratada na tela.
+- [x] **Checkpoint:** C34 a C38.
 
 ### Estágio 5 — Resumo diário
-- [ ] **5a.** `enviarResumoDiario`: reserva, seleção, envio, marcação e limite por execução.
-- [ ] **5b.** `/api/rotina-diaria`, com o segredo, e o cron em `vercel.json`.
-- [ ] **5c.** Preferência em Meu perfil e item no menu da conta.
-- [ ] **5d.** E2E, concorrência, `/revisar-frontend` no perfil e nos convites, e avaliador isolado sobre a Entrega B.
-- [ ] **Checkpoint:** C39 a C48.
+- [x] **5a.** `enviarResumoDiario`: reserva, seleção, envio, marcação e limite por execução.
+- [x] **5b.** `/api/rotina-diaria`, com o segredo, e o cron em `vercel.json`.
+- [x] **5c.** Preferência em Meu perfil e item no menu da conta.
+- [x] **5d.** E2E, concorrência, `/revisar-frontend` no perfil e nos convites, e avaliador isolado sobre a Entrega B.
+- [x] **Checkpoint:** C39 a C48.
 
 ### Publicação da Entrega B
 - [ ] Atualizar `docs/nuvem.md`. O Arthur cadastra na Vercel `EMAIL_SMTP_USUARIO`, `EMAIL_SMTP_SENHA`, `APP_URL` e `CRON_SECRET`, antes do merge.

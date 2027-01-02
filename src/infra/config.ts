@@ -151,13 +151,14 @@ export function lerConfigDoCorreio(ambiente: Ambiente): ConfigDoCorreio | null {
   };
 }
 
-const enderecoLocalSchema = z.object({
-  APP_URL: enderecoDoSite(/^https?$/).default("http://localhost:3000"),
-});
+const enderecoLocalSchema = z.object({ APP_URL: enderecoDoSite(/^https?$/).optional() });
 
-/** No modo local só existe o endereço: as mensagens vão para arquivos. */
-export const lerEnderecoDoSiteLocal = (ambiente: Ambiente): string =>
-  conferir(enderecoLocalSchema, somentePreenchidas(ambiente)).APP_URL;
+/**
+ * No modo local só existe o endereço: as mensagens vão para arquivos. Sem APP_URL, vale a origem da requisição, para o
+ * link abrir em qualquer porta ou aparelho; ali ela não precisa ser confiável, porque nada sai deste computador.
+ */
+export const lerEnderecoDoSiteLocal = (ambiente: Ambiente, daRequisicao = "http://localhost:3000"): string =>
+  conferir(enderecoLocalSchema, somentePreenchidas(ambiente)).APP_URL ?? daRequisicao;
 
 const rotinaSchema = z.object({
   // Chega em um cabeçalho HTTP: com espaço, acento ou quebra de linha, toda chamada seria recusada sem explicação.

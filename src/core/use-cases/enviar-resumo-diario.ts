@@ -37,7 +37,10 @@ export interface RotinaDoResumo {
 export interface TotaisDoResumo {
   readonly enviados: number;
   readonly falhas: number;
-  /** As pessoas a que o limite de mensagens ou de tempo não deixou chegar. Vêm primeiro no dia seguinte. */
+  /**
+   * As pessoas a que o limite de mensagens ou de tempo não deixou chegar. Vêm primeiro no dia seguinte. É um teto: os
+   * avisos delas não foram lidos com o escopo, e algumas podem não ter nada a receber.
+   */
   readonly paraDepois: number;
 }
 

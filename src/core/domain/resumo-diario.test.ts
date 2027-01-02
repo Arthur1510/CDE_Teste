@@ -32,10 +32,10 @@ const ocorrencias = (texto: string, trecho: string) => texto.split(trecho).lengt
 describe("resumo diário", () => {
   it("diz em texto o projeto, o aviso, o título e para onde ir", () => {
     const { assunto, texto } = escrever(projeto());
-    expect(assunto).toBe("CDE: 1 aviso não lido");
+    expect(assunto).toBe("CDE: 1 aviso novo");
     expect(texto).toBe(
       [
-        "Você tem 1 aviso não lido no CDE.",
+        "Você tem 1 aviso novo no CDE.",
         "",
         "RIA · Residencial Ipê Amarelo",
         "- RIA-F1-R00 compartilhada por Rafael",
@@ -51,7 +51,7 @@ describe("resumo diário", () => {
   it("o HTML traz os mesmos textos e links", () => {
     const { html } = escrever(projeto());
     for (const trecho of [
-      "Você tem 1 aviso não lido no CDE.",
+      "Você tem 1 aviso novo no CDE.",
       "RIA · Residencial Ipê Amarelo",
       `<a href="${SITE}/p/1/documentos/1?rev=R00">RIA-F1-R00 compartilhada por Rafael</a><br>Planta 1`,
       `<a href="${PERFIL}">`,
@@ -65,7 +65,7 @@ describe("resumo diário", () => {
       projeto({ avisosAMais: 1 }),
       projeto({ codigo: "IPE", nome: "Outro", avisos: [sozinho(revisao(2)), sozinho(revisao(3))], avisosAMais: 2, endereco: `${SITE}/p/2/avisos` }),
     );
-    expect(assunto).toBe("CDE: 6 avisos não lidos");
+    expect(assunto).toBe("CDE: 6 avisos novos");
     expect(texto.indexOf("RIA · ")).toBeLessThan(texto.indexOf("IPE · Outro"));
     expect(texto).toContain(`- e mais 1 aviso\n  ${SITE}/p/1/avisos`);
     expect(texto).toContain(`- e mais 2 avisos\n  ${SITE}/p/2/avisos`);
@@ -75,7 +75,7 @@ describe("resumo diário", () => {
   it("em um grupo, leva a cada item, até o limite, e o resto à página Avisos", () => {
     const itens = Array.from({ length: MAXIMO_DE_ITENS_POR_AVISO + 7 }, (_, indice) => revisao(indice + 1));
     const { assunto, texto, html } = escrever(projeto({ avisos: [{ texto: "12 revisões compartilhadas por Rafael", itens }] }));
-    expect(assunto).toBe("CDE: 1 aviso não lido");
+    expect(assunto).toBe("CDE: 1 aviso novo");
     expect(texto).toContain(`- 12 revisões compartilhadas por Rafael\n  ${SITE}/p/1/avisos\n  - RIA-F1-R00\n    Planta 1\n`);
     expect(texto).toContain(`  - RIA-F5-R00`);
     expect(texto).not.toContain("RIA-F6-R00");

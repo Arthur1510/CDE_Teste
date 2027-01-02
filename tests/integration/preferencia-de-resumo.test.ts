@@ -1,8 +1,11 @@
+import { readdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { drizzle } from "drizzle-orm/pglite";
 import type { ReactNode } from "react";
 import { prerender } from "react-dom/static";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { criarContaDoConvite } from "@/app/(conta)/actions";
+import { convidarMembro } from "@/app/(sessao)/p/[projetoId]/configuracoes/actions";
 import { alterarPerfil, alterarResumoPorEmail } from "@/app/(sessao)/perfil/actions";
 import PaginaDePerfil from "@/app/(sessao)/perfil/page";
 import { abrirProjeto } from "@/core/use-cases/abrir-projeto";
@@ -57,9 +60,10 @@ interface QuemEntrou extends Pessoa {
   readonly navegador: Navegador;
 }
 
-async function entrar(nome: string): Promise<QuemEntrou> {
+/** Cria a conta pelo link, sem confirmar o e-mail. */
+async function entrar(nome: string, em = projeto): Promise<QuemEntrou> {
   const email = provedor.emailNovo();
-  const { token } = await cenario.convidar(projeto, email, "COORDENADOR");
+  const { token } = await cenario.convidar(em, email, "COORDENADOR");
   const navegador = usarNavegador();
   expect((await criarContaDoConvite({ token: token!, nome, senha: "senha de quem entrou" })).ok).toBe(true);
   await terminarOQueFicouParaDepois();
@@ -76,6 +80,13 @@ const gravadoDe = async ({ usuario }: Pessoa) =>
   ).rows[0];
 
 const todosOsUsuarios = async () => (await banco.query("SELECT * FROM cde.usuario ORDER BY id")).rows;
+
+async function mensagensPara({ email }: Pessoa): Promise<string[]> {
+  const pasta = join(provedor.pasta, "emails");
+  const nomes = await readdir(pasta).catch(() => []);
+  const textos = await Promise.all(nomes.sort().map((nome) => readFile(join(pasta, nome), "utf8")));
+  return textos.filter((texto) => texto.startsWith(`Para: ${email}\n`));
+}
 
 async function opcaoNaPagina({ navegador }: QuemEntrou) {
   usarNavegador(navegador);
@@ -161,5 +172,30 @@ describe("a preferência do resumo (C46)", () => {
     const visto = await vistoPor(desligou);
     expect(visto).toEqual({ naoLidos: 1, textos: [expect.any(String)] });
     expect(visto).toEqual(await vistoPor(recebe));
+  });
+
+  it("o convite chega mesmo com o resumo desligado: o aviso de inclusão a quem confirmou o e-mail, e o link a quem não", async () => {
+    const outro = await cenario.projeto("OUT");
+    const coordenadora = await entrar("Carla", outro);
+    const [confirmada, semConfirmar] = [await entrar("Ana"), await entrar("Bia")];
+    await banco.query("UPDATE cde.usuario SET email_confirmado_em = now() WHERE id = $1", [confirmada.usuario.id]);
+    for (const pessoa of [confirmada, semConfirmar]) {
+      expect(await escolher(pessoa, { resumoPorEmail: false })).toEqual(FEITO);
+      expect(await mensagensPara(pessoa)).toEqual([]);
+    }
+
+    const convidar = async ({ email }: Pessoa) => {
+      usarNavegador(coordenadora.navegador);
+      const resultado = await convidarMembro({ projetoId: outro.id, email, papel: "LEITOR" });
+      if (!resultado.ok) throw new Error(resultado.erro.mensagem);
+      return resultado.dados;
+    };
+    expect(await convidar(confirmada)).toMatchObject({ link: null, emailEnviado: true });
+    expect(await mensagensPara(confirmada)).toEqual([expect.stringContaining("Assunto: CDE: você entrou no projeto Projeto OUT\n")]);
+
+    const { link, emailEnviado } = await convidar(semConfirmar);
+    expect({ link, emailEnviado }).toEqual({ link: expect.stringContaining("/convite/"), emailEnviado: true });
+    expect(await mensagensPara(semConfirmar)).toEqual([expect.stringContaining(`${link}\n`)]);
+    for (const pessoa of [confirmada, semConfirmar]) expect((await gravadoDe(pessoa)).resumo_por_email).toBe(false);
   });
 });

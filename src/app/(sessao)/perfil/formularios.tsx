@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Campo, Formulario } from "@/components/domain/Formulario";
-import { CARTAO_DOS_AVISOS_POR_EMAIL } from "@/components/lib/avisos-por-email";
+import { CARTAO_DOS_AVISOS_POR_EMAIL, OPCAO_DO_RESUMO } from "@/components/lib/avisos-por-email";
 import { alterarPerfil, alterarResumoPorEmail, alterarSenha } from "./actions";
 
 export function FormularioDePerfil({ nome, email }: { nome: string; email: string }) {
@@ -57,6 +57,7 @@ export function OpcaoDoResumo({ gravado }: { gravado: boolean }) {
   const [erro, setErro] = useState<string | null>(null);
 
   // O Next.js só rola até o cartão. Sem isto, quem chega pelo teclado teria de passar por todos os campos de cima.
+  // Só serve a quem chega de outra página: a quem já está nesta, é o menu da conta que entrega o foco ao fechar.
   useEffect(() => {
     if (location.hash === `#${CARTAO_DOS_AVISOS_POR_EMAIL}`) opcao.current?.focus();
   }, []);
@@ -80,6 +81,7 @@ export function OpcaoDoResumo({ gravado }: { gravado: boolean }) {
       <label className="flex min-h-11 items-center gap-2 has-aria-disabled:text-muted-foreground md:min-h-10">
         <input
           ref={opcao}
+          id={OPCAO_DO_RESUMO}
           type="checkbox"
           checked={ligado}
           // E não `disabled`, que tiraria o foco de quem usa o teclado a cada mudança.

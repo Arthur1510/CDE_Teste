@@ -3,8 +3,10 @@ import { createServer, type AddressInfo, type Socket } from "node:net";
 interface Comportamento {
   /** No lugar da resposta de sucesso de cada etapa. */
   readonly recusas?: Partial<Record<"AUTH" | "MAIL" | "RCPT" | "MENSAGEM", string>>;
-  /** `muda`: aceita a conexão e nunca responde. `sem-fim`: manda sempre mais um pedaço de uma resposta que não termina. */
-  readonly demora?: "muda" | "sem-fim";
+  /** Aceita a conexão e nunca responde. */
+  readonly muda?: boolean;
+  /** Nesta etapa, manda sempre mais um pedaço de uma resposta que não termina: a conexão nunca fica ociosa. */
+  readonly semFimEm?: "SAUDACAO" | "EHLO" | "DATA" | "MENSAGEM";
 }
 
 export interface Recebida {
@@ -15,7 +17,7 @@ export interface Recebida {
 }
 
 /** Atende só esta máquina, sem TLS. Entende o mínimo do SMTP que o `nodemailer` usa. */
-export async function abrirSmtpFalso({ recusas = {}, demora }: Comportamento = {}) {
+export async function abrirSmtpFalso({ recusas = {}, muda, semFimEm }: Comportamento = {}) {
   const recebidas: Recebida[] = [];
   const abertas = new Set<Socket>();
 
@@ -25,12 +27,13 @@ export async function abrirSmtpFalso({ recusas = {}, demora }: Comportamento = {
     conexao.on("error", () => {});
     const responder = (linha: string) => conexao.write(`${linha}\r\n`);
 
-    if (demora === "muda") return;
-    if (demora === "sem-fim") {
-      const gotejar = setInterval(() => responder("220-aguarde"), 20);
-      conexao.on("close", () => clearInterval(gotejar));
-      return;
-    }
+    const gotejar = (codigo: number) => {
+      const gotas = setInterval(() => responder(`${codigo}-aguarde`), 20);
+      conexao.on("close", () => clearInterval(gotas));
+    };
+
+    if (muda) return;
+    if (semFimEm === "SAUDACAO") return gotejar(220);
 
     let credencial = "";
     let destinatarios: string[] = [];
@@ -39,7 +42,7 @@ export async function abrirSmtpFalso({ recusas = {}, demora }: Comportamento = {
 
     const atender = (comando: string) => {
       const verbo = comando.split(" ")[0].toUpperCase();
-      if (verbo === "EHLO") return responder("250-falso\r\n250 AUTH PLAIN");
+      if (verbo === "EHLO") return semFimEm === verbo ? gotejar(250) : responder("250-falso\r\n250 AUTH PLAIN");
       if (verbo === "AUTH") {
         credencial = Buffer.from(comando.split(" ")[2], "base64").toString("utf8");
         return responder(recusas.AUTH ?? "235 aceito");
@@ -50,6 +53,7 @@ export async function abrirSmtpFalso({ recusas = {}, demora }: Comportamento = {
         return responder(recusas.RCPT ?? "250 aceito");
       }
       if (verbo === "DATA") {
+        if (semFimEm === verbo) return gotejar(354);
         recebendoMensagem = true;
         return responder("354 pode mandar");
       }
@@ -71,6 +75,7 @@ export async function abrirSmtpFalso({ recusas = {}, demora }: Comportamento = {
           continue;
         }
         recebendoMensagem = false;
+        if (semFimEm === "MENSAGEM") return gotejar(250);
         if (!recusas.MENSAGEM) recebidas.push({ credencial, destinatarios, conteudo: trecho });
         destinatarios = [];
         responder(recusas.MENSAGEM ?? "250 aceito");

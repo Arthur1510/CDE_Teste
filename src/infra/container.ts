@@ -3,16 +3,21 @@ import { drizzle as drizzleLocal } from "drizzle-orm/pglite";
 import type { Sql } from "postgres";
 import type { LimitesDeArquivos } from "@/core/domain/envio";
 import type { IAuthProvider } from "@/core/ports/auth-provider";
+import type { Correio } from "@/core/ports/email-gateway";
 import type { IStorageGateway } from "@/core/ports/storage-gateway";
 import type { IUnitOfWork } from "@/core/ports/unit-of-work";
 import { AuthSupabase } from "./cloud/auth-supabase";
+import { EmailSmtp } from "./cloud/email-smtp";
 import { StorageR2 } from "./cloud/storage-r2";
 import {
   ConfiguracaoInvalida,
   lerConfig,
   lerConfigDeArquivos,
+  lerConfigDaRotina,
   lerConfigDeImagens,
+  lerConfigDoCorreio,
   lerConfigDoR2,
+  lerEnderecoDoSiteLocal,
   type Config,
   type LimitesDeImagens,
 } from "./config";
@@ -21,6 +26,7 @@ import { abrirBancoNuvem } from "./db/conexao-nuvem";
 import { criarUnitOfWork } from "./db/unit-of-work";
 import { AuthLocal } from "./local/auth-local";
 import { ContasEmArquivo } from "./local/contas-em-arquivo";
+import { EmailLocal } from "./local/email-local";
 import { iniciarServidorDeArquivos, PortaDeArquivosEmUso } from "./local/servidor-de-arquivos";
 import { StorageLocal } from "./local/storage-local";
 import { PastaLocalEmUso, travarPastaLocal } from "./local/trava-da-pasta";
@@ -39,6 +45,15 @@ export interface Container {
   readonly armazenamento: IStorageGateway | null;
   readonly limitesDeArquivos: LimitesDeArquivos;
   readonly limitesDeImagens: LimitesDeImagens;
+  /** Nulo na nuvem enquanto as variáveis de e-mail não forem preenchidas. */
+  readonly correio: Correio | null;
+}
+
+/** O que a rotina diária usa. Ela não tem sessão nem pessoa. */
+export interface ContainerDaRotina {
+  readonly unitOfWork: IUnitOfWork;
+  readonly correio: Correio | null;
+  readonly maximoDeMensagens: number;
 }
 
 const CHAVE = Symbol.for("cde.banco-da-nuvem");
@@ -56,6 +71,18 @@ let storageDaNuvem: StorageR2 | undefined;
 function abrirStorageDaNuvem(): StorageR2 | null {
   const acesso = lerConfigDoR2(process.env);
   return acesso && (storageDaNuvem ??= new StorageR2(acesso));
+}
+
+/** Um por processo, para reaproveitar o transporte. */
+let correioDaNuvem: Correio | undefined;
+
+/** A rotina diária não tem `origem`. */
+function abrirCorreio(config: Config, origem?: string): Correio | null {
+  if (config.runtime === "local") {
+    return { email: new EmailLocal(config.pastaLocal), enderecoDoSite: lerEnderecoDoSiteLocal(process.env, origem) };
+  }
+  const lido = lerConfigDoCorreio(process.env);
+  return lido && (correioDaNuvem ??= { email: new EmailSmtp(lido.smtp), enderecoDoSite: lido.enderecoDoSite });
 }
 
 async function abrirUnitOfWork(config: Config): Promise<IUnitOfWork> {
@@ -77,8 +104,22 @@ export async function criarContainer(requisicao: Requisicao): Promise<Container>
         : abrirStorageDaNuvem(),
     limitesDeArquivos: limites,
     limitesDeImagens,
+    correio: abrirCorreio(config, requisicao.origem),
   };
 }
+
+/** Confira o segredo antes: só abre o banco quem já pode rodar a rotina. */
+export async function criarContainerDaRotina(): Promise<ContainerDaRotina> {
+  const config = lerConfig(process.env);
+  return {
+    unitOfWork: await abrirUnitOfWork(config),
+    correio: abrirCorreio(config),
+    maximoDeMensagens: lerConfigDaRotina(process.env).maximoDeMensagens,
+  };
+}
+
+/** Nulo: a rotina recusa toda chamada. */
+export const segredoDaRotina = (): string | null => lerConfigDaRotina(process.env).segredo;
 
 /** Só para o proxy, que roda antes de tudo e não precisa do banco. */
 export const renovarSessao = (requisicao: Requisicao): Promise<void> =>
@@ -114,7 +155,13 @@ export function validarAmbiente(): void {
     const { runtime } = lerConfig(process.env);
     lerConfigDeArquivos(process.env);
     lerConfigDeImagens(process.env);
-    if (runtime === "cloud") lerConfigDoR2(process.env);
+    lerConfigDaRotina(process.env);
+    if (runtime === "cloud") {
+      lerConfigDoR2(process.env);
+      lerConfigDoCorreio(process.env);
+    } else {
+      lerEnderecoDoSiteLocal(process.env);
+    }
   } catch (erro) {
     encerrarSe(erro, ConfiguracaoInvalida);
   }

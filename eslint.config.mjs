@@ -29,10 +29,11 @@ const SDKS_DE_INFRA = importaPacote(
   "resend",
 );
 
-/** Trocar uma destas bibliotecas deve ficar restrito ao seu módulo (F02, decisão 13). */
+/** Trocar uma destas bibliotecas deve ficar restrito ao seu módulo (F02, decisão 13; F05, decisão 5). */
 const PDF_JS = { pacote: "pdfjs-dist", modulo: "src/components/lib/leitor-de-pdf.ts" };
 const HASH_WASM = { pacote: "hash-wasm", modulo: "src/app/(sessao)/p/[projetoId]/enviar/worker-de-hash.ts" };
-const BIBLIOTECAS_ISOLADAS = [PDF_JS, HASH_WASM];
+const NODEMAILER = { pacote: "nodemailer", modulo: "src/infra/cloud/email-smtp.ts" };
+const BIBLIOTECAS_ISOLADAS = [PDF_JS, HASH_WASM, NODEMAILER];
 
 const soNoSeuModulo = ({ pacote, modulo }) => ({
   regex: `(^|/)${pacote}(/|$)`,
@@ -188,6 +189,7 @@ const fronteiras = [
   }),
   ...fronteira({
     files: [arquivosDe("infra")],
+    isola: [NODEMAILER],
     importacoes: [
       {
         regex: importaCamada("(app|components)"),
@@ -236,6 +238,8 @@ export default defineConfig([
   globalIgnores([
     ".next/**",
     ".local/**",
+    // Cópias de outras branches, que os agentes abrem dentro da pasta.
+    ".claude/worktrees/**",
     "out/**",
     "build/**",
     "coverage/**",

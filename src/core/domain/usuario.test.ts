@@ -62,6 +62,7 @@ describe("novo usuário", () => {
       nome: "Ana Ribeiro",
       emailConfirmadoEm: null,
       adminGeral: false,
+      resumoPorEmail: true,
     });
   });
 

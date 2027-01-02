@@ -6,13 +6,7 @@ import type { ResultadoDaAction } from "@/core/domain/erros";
 import { CamposDeFuncao, type OpcoesDeFuncao } from "./CamposDeFuncao";
 import { Campo, Formulario } from "./Formulario";
 import { InspectorPanel } from "./InspectorPanel";
-import { LinkDoConvite, type LinkCriado } from "./LinkDoConvite";
-
-export interface ConviteEnviado {
-  readonly email: string;
-  /** Nulo se a pessoa já tinha conta com e-mail confirmado e entrou no projeto na hora. */
-  readonly link: LinkCriado | null;
-}
+import { ResultadoDoConvite, type ConviteEntregue } from "./LinkDoConvite";
 
 export function ConvitePanel({
   convidar,
@@ -20,24 +14,18 @@ export function ConvitePanel({
   aoFechar,
   ...opcoes
 }: OpcoesDeFuncao & {
-  convidar: (dados: { email: string; papel: string; equipeId?: string }) => Promise<ResultadoDaAction<ConviteEnviado>>;
+  convidar: (dados: { email: string; papel: string; equipeId?: string }) => Promise<ResultadoDaAction<ConviteEntregue>>;
   aoConvidar: () => void;
   aoFechar: () => void;
 }) {
-  const [enviado, setEnviado] = useState<ConviteEnviado | null>(null);
+  const [entregue, setEntregue] = useState<ConviteEntregue | null>(null);
 
   return (
-    <InspectorPanel titulo={enviado ? "Convite criado" : "Convidar"} aoFechar={aoFechar}>
-      {enviado ? (
+    <InspectorPanel titulo={entregue ? "Convite criado" : "Convidar"} aoFechar={aoFechar}>
+      {entregue ? (
         <>
-          {enviado.link ? (
-            <LinkDoConvite {...enviado.link} />
-          ) : (
-            <p role="status" className="rounded-lg bg-selected px-3 py-2 wrap-anywhere">
-              {enviado.email} já tem conta e entrou no projeto. Não é preciso enviar um link.
-            </p>
-          )}
-          <Button variant="outline" onClick={() => setEnviado(null)} className="h-11 md:h-10 md:justify-self-start">
+          <ResultadoDoConvite {...entregue} />
+          <Button variant="outline" onClick={() => setEntregue(null)} className="h-11 md:h-10 md:justify-self-start">
             Convidar outra pessoa
           </Button>
         </>
@@ -46,7 +34,7 @@ export function ConvitePanel({
           rotulo="Criar convite"
           enviar={({ email, papel, equipeId }) => convidar({ email, papel, equipeId })}
           aoConcluir={(convite) => {
-            setEnviado(convite);
+            setEntregue(convite);
             aoConvidar();
           }}
         >

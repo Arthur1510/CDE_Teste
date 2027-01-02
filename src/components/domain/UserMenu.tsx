@@ -3,7 +3,7 @@
 import { ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import {
   DropdownMenu,
@@ -13,6 +13,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { confirmarSaida } from "../hooks/use-aviso-ao-sair";
+import { CARTAO_DOS_AVISOS_POR_EMAIL, OPCAO_DO_RESUMO } from "../lib/avisos-por-email";
 
 const ITEM = "min-h-11 md:min-h-9";
 
@@ -24,6 +25,9 @@ const iniciais = (nome: string) => {
 export function UserMenu({ nome, papel, sair }: { nome: string; papel?: string; sair: (dados: Record<string, never>) => Promise<unknown> }) {
   const router = useRouter();
   const [saindo, iniciar] = useTransition();
+  // Em Meu perfil a página não muda: o Next.js não rola de novo até a opção, e o menu devolveria o foco ao botão.
+  // Nas outras a opção ainda não existe, e é ela que se dá o foco ao aparecer.
+  const [opcaoNaTela, setOpcaoNaTela] = useState<HTMLElement | null>(null);
 
   const encerrar = () => {
     if (!confirmarSaida()) return;
@@ -39,8 +43,14 @@ export function UserMenu({ nome, papel, sair }: { nome: string; papel?: string; 
     });
   };
 
+  const irParaAOpcao = () => {
+    // O menu dá o foco sem rolar.
+    opcaoNaTela?.scrollIntoView({ block: "center" });
+    return opcaoNaTela;
+  };
+
   return (
-    <DropdownMenu>
+    <DropdownMenu onOpenChange={(aberto) => aberto && setOpcaoNaTela(null)}>
       <DropdownMenuTrigger
         disabled={saindo}
         className="flex h-11 min-w-0 items-center gap-2 rounded-lg px-2 text-left outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring"
@@ -58,12 +68,19 @@ export function UserMenu({ nome, papel, sair }: { nome: string; papel?: string; 
         </span>
         <ChevronDown aria-hidden className="size-4 shrink-0" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-56">
+      <DropdownMenuContent align="end" finalFocus={opcaoNaTela ? irParaAOpcao : undefined} className="w-56">
         <DropdownMenuItem className={ITEM} render={<Link href="/projetos" />}>
           Meus projetos
         </DropdownMenuItem>
         <DropdownMenuItem className={ITEM} render={<Link href="/perfil" />}>
           Meu perfil e senha
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          className={ITEM}
+          onClick={() => setOpcaoNaTela(document.getElementById(OPCAO_DO_RESUMO))}
+          render={<Link href={`/perfil#${CARTAO_DOS_AVISOS_POR_EMAIL}`} />}
+        >
+          Avisos por e-mail
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem className={ITEM} onClick={encerrar}>

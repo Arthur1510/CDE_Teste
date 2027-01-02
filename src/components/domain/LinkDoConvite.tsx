@@ -1,5 +1,6 @@
 "use client";
 
+import { cn } from "cn";
 import { useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -7,16 +8,71 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useFocoEmprestado } from "../hooks/use-foco-emprestado";
 
-export interface LinkCriado {
+export interface ConviteEntregue {
   readonly email: string;
-  readonly link: string;
+  /** Nulo se a pessoa já tinha conta com e-mail confirmado e entrou no projeto na hora. */
+  readonly link: string | null;
   readonly validadeEmDias: number;
+  /** Nulo se não havia e-mail a enviar. */
+  readonly emailEnviado: boolean | null;
+}
+
+function dizerDoLink({ email, validadeEmDias, emailEnviado }: ConviteEntregue) {
+  const validade = `vale por ${validadeEmDias === 1 ? "1 dia" : `${validadeEmDias} dias`}`;
+  const seOPerder = "Se o perder, gere outro em Membros.";
+  if (emailEnviado) {
+    return {
+      titulo: `E-mail enviado a ${email}`,
+      texto: `Ele leva o link abaixo, que aparece só agora e ${validade}. Se a pessoa não o receber, copie o link e envie você mesmo. ${seOPerder}`,
+    };
+  }
+  return {
+    titulo: emailEnviado === null ? `Envie este link a ${email}` : `O e-mail não foi enviado. Copie este link e envie a ${email}`,
+    texto: `Ele aparece só agora e ${validade}. ${seOPerder}`,
+  };
+}
+
+function dizerDaEntrada({ email, emailEnviado }: ConviteEntregue) {
+  const doAviso = {
+    true: "Enviamos um e-mail para avisar. ",
+    false: "O e-mail de aviso não foi enviado: avise a pessoa. ",
+    null: "",
+  }[`${emailEnviado}`];
+  return { titulo: `${email} já tem conta e entrou no projeto`, texto: `${doAviso}Não é preciso enviar um link.` };
 }
 
 /** Quem tem o link entra no projeto: ele vive só aqui, na memória da tela, e some quando ela fecha. */
-export function LinkDoConvite({ email, link, validadeEmDias }: LinkCriado) {
+export function ResultadoDoConvite(entregue: ConviteEntregue) {
   const id = useId();
   const aviso = useFocoEmprestado<HTMLDivElement>();
+  const { link, emailEnviado } = entregue;
+  const { titulo, texto } = link ? dizerDoLink(entregue) : dizerDaEntrada(entregue);
+  const falhou = emailEnviado === false;
+
+  return (
+    <div
+      ref={aviso}
+      tabIndex={-1}
+      role="group"
+      aria-labelledby={`${id}-titulo`}
+      aria-describedby={`${id}-texto`}
+      className="grid grid-cols-1 gap-3 outline-none"
+    >
+      <div className={cn("grid gap-1 rounded-lg px-3 py-2", falhou ? "bg-status-wip-bg text-status-wip-fg" : "bg-selected")}>
+        <p id={`${id}-titulo`} className="font-semibold wrap-anywhere">
+          {titulo}
+        </p>
+        <p id={`${id}-texto`} className={cn("text-xs", !falhou && "text-muted-foreground")}>
+          {texto}
+        </p>
+      </div>
+      {link && <CopiarLink link={link} />}
+    </div>
+  );
+}
+
+function CopiarLink({ link }: { link: string }) {
+  const id = useId();
   const campo = useRef<HTMLInputElement>(null);
   const [falhou, setFalhou] = useState(false);
 
@@ -32,16 +88,7 @@ export function LinkDoConvite({ email, link, validadeEmDias }: LinkCriado) {
   }
 
   return (
-    <div ref={aviso} tabIndex={-1} role="group" aria-labelledby={`${id}-titulo`} className="grid grid-cols-1 gap-3 outline-none">
-      <div className="grid gap-1 rounded-lg bg-selected px-3 py-2">
-        <p id={`${id}-titulo`} className="font-semibold wrap-anywhere">
-          Envie este link a {email}
-        </p>
-        <p className="text-xs text-muted-foreground">
-          Ele aparece só agora e vale por {validadeEmDias === 1 ? "1 dia" : `${validadeEmDias} dias`}. Se o perder, gere
-          outro em Membros.
-        </p>
-      </div>
+    <>
       <div className="grid gap-1.5">
         <Label htmlFor={id}>Link do convite</Label>
         <Input ref={campo} id={id} readOnly value={link} className="h-11 font-mono md:h-10" />
@@ -54,6 +101,6 @@ export function LinkDoConvite({ email, link, validadeEmDias }: LinkCriado) {
       <Button onClick={copiar} className="h-11 md:h-10 md:justify-self-start">
         Copiar link
       </Button>
-    </div>
+    </>
   );
 }

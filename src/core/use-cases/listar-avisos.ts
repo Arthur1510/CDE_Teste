@@ -3,7 +3,8 @@ import type { Fase } from "@/core/domain/fase";
 import { codigoDaRevisao } from "@/core/domain/padrao-nomenclatura";
 import type { ArvoreVisivel } from "@/core/ports/documento-repository";
 import type { AvisoGravado, FiltroDeAvisos, GrupoGravado } from "@/core/ports/notificacao-repository";
-import { acessarAvisos, disciplinasQueOrganiza } from "./acessar-documentos";
+import type { Repositorios } from "@/core/ports/unit-of-work";
+import { acessarAvisos, disciplinasQueOrganiza, type AvisosAcessados } from "./acessar-documentos";
 import type { Contexto } from "./contexto";
 import { leitorDe, lerNumeroDaPagina, type ParametrosDaUrl } from "./parametros-da-url";
 
@@ -145,6 +146,43 @@ const ordenarItens = (itens: readonly ItemDoAviso[]): ItemDoAviso[] =>
 
 const SEM_ARVORE: ArvoreVisivel = { contagens: [], pastas: [] };
 
+/** Como a pessoa lê os grupos que o repositório trouxe com o escopo dela, na mesma transação. */
+export async function montarAvisos(
+  { documentos }: Repositorios,
+  acessado: AvisosAcessados,
+  grupos: readonly GrupoGravado[],
+): Promise<AvisoListado[]> {
+  const arvore = grupos.some(({ tipo }) => tipo === "ACESSO_A_PASTA")
+    ? await documentos.arvore(acessado.escopo, disciplinasQueOrganiza(acessado))
+    : SEM_ARVORE;
+  const { daEquipe } = acessado.escopoDosAvisos;
+
+  return grupos.map((grupo): AvisoListado => {
+    const { tipo, disciplina } = grupo;
+    const lidos = grupo.avisos.map((aviso) => ({ aviso, ...lerFato(grupo, aviso, daEquipe, arvore) }));
+    const escrever = (fatos: readonly FatoDoAviso[]) => textoDoAviso({ tipo, disciplina: disciplina.nome, fatos });
+    return {
+      grupo: grupo.grupo,
+      tipo,
+      texto: escrever(lidos.map(({ fato }) => fato)),
+      ocorridoEm: grupo.avisos[0].ocorridoEm,
+      lido: grupo.avisos.every(({ lido }) => lido),
+      itens: ordenarItens(
+        lidos.map(({ aviso: { id, ocorridoEm, lido, revisao, apontamento }, fato, detalhe, destino }) => ({
+          id,
+          texto: escrever([fato]),
+          codigo: fato.revisao,
+          titulo: revisao?.titulo ?? apontamento?.titulo ?? null,
+          detalhe,
+          ocorridoEm,
+          lido,
+          destino,
+        })),
+      ),
+    };
+  });
+}
+
 /**
  * A página Avisos. Lê da URL `filtro` (`todos`; o padrão são os não lidos) e `pagina`. Só para quem é membro: os
  * demais, inclusive o administrador geral, recebem `NAO_ENCONTRADO`.
@@ -155,7 +193,7 @@ export const listarAvisos = (
 ): Promise<AvisosListados> =>
   contexto.unitOfWork.run(async (repositorios) => {
     const acessado = await acessarAvisos(repositorios, contexto, dados.projetoId);
-    const { escopo, escopoDosAvisos } = acessado;
+    const { escopoDosAvisos } = acessado;
     const ler = leitorDe(dados.parametros ?? {});
     const filtro: FiltroDeAvisos = ler("filtro") === "todos" ? "TODOS" : "NAO_LIDOS";
     const pagina = lerNumeroDaPagina(ler);
@@ -165,34 +203,7 @@ export const listarAvisos = (
       pagina,
       porPagina: AVISOS_POR_PAGINA,
     });
-    const arvore = grupos.some(({ tipo }) => tipo === "ACESSO_A_PASTA")
-      ? await repositorios.documentos.arvore(escopo, disciplinasQueOrganiza(acessado))
-      : SEM_ARVORE;
-
-    const avisos = grupos.map((grupo): AvisoListado => {
-      const { tipo, disciplina } = grupo;
-      const lidos = grupo.avisos.map((aviso) => ({ aviso, ...lerFato(grupo, aviso, escopoDosAvisos.daEquipe, arvore) }));
-      const escrever = (fatos: readonly FatoDoAviso[]) => textoDoAviso({ tipo, disciplina: disciplina.nome, fatos });
-      return {
-        grupo: grupo.grupo,
-        tipo,
-        texto: escrever(lidos.map(({ fato }) => fato)),
-        ocorridoEm: grupo.avisos[0].ocorridoEm,
-        lido: grupo.avisos.every(({ lido }) => lido),
-        itens: ordenarItens(
-          lidos.map(({ aviso: { id, ocorridoEm, lido, revisao, apontamento }, fato, detalhe, destino }) => ({
-            id,
-            texto: escrever([fato]),
-            codigo: fato.revisao,
-            titulo: revisao?.titulo ?? apontamento?.titulo ?? null,
-            detalhe,
-            ocorridoEm,
-            lido,
-            destino,
-          })),
-        ),
-      };
-    });
+    const avisos = await montarAvisos(repositorios, acessado, grupos);
     const naoLidos = filtro === "NAO_LIDOS" ? total : await repositorios.avisos.contarNaoLidos(escopoDosAvisos);
     return { filtro, total, pagina, porPagina: AVISOS_POR_PAGINA, avisos, naoLidos, ultimoId };
   });

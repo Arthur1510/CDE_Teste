@@ -1,5 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
-import { CHAVES_FALSAS_DO_R2 } from "./tests/e2e/apoio/sentinelas";
+import { CHAVES_FALSAS_DO_R2, SEGREDO_FALSO_DA_ROTINA } from "./tests/e2e/apoio/sentinelas";
 
 const porta = process.env.E2E_PORT ?? "3100";
 const portaDosArquivos = process.env.E2E_FILES_PORT ?? String(Number(porta) + 1);
@@ -26,6 +26,8 @@ export default defineConfig({
       APP_RUNTIME: "local",
       APP_LOCAL_DIR: ".local/e2e",
       APP_LOCAL_PORTA_ARQUIVOS: portaDosArquivos,
+      APP_URL: baseURL,
+      CRON_SECRET: SEGREDO_FALSO_DA_ROTINA,
       ...CHAVES_FALSAS_DO_R2,
     },
   },

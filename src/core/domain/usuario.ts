@@ -13,6 +13,8 @@ export interface Usuario {
   readonly nome: string;
   readonly emailConfirmadoEm: Date | null;
   readonly adminGeral: boolean;
+  /** O resumo diário dos avisos. O convite não depende desta escolha. */
+  readonly resumoPorEmail: boolean;
 }
 
 export const TAMANHO_MINIMO_DA_SENHA = 10;
@@ -57,6 +59,7 @@ export function novoUsuario(conta: { identidade: string; email: Email; nome: str
     nome,
     emailConfirmadoEm: null,
     adminGeral: false,
+    resumoPorEmail: true,
   };
 }
 

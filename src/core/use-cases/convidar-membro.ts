@@ -2,6 +2,7 @@ import * as convites from "@/core/domain/convite";
 import { conflito, naoEncontrado } from "@/core/domain/erros";
 import { conviteCancelado, conviteCriado, conviteRenovado } from "@/core/domain/eventos";
 import { lerFuncao, type Funcao } from "@/core/domain/membro";
+import type { EntradaNoProjeto } from "@/core/domain/mensagem-do-convite";
 import { lerEmail, type Email } from "@/core/domain/usuario";
 import { vincularPorConvite } from "./aceitar-convite";
 import { gerirProjeto, type Contexto } from "./contexto";
@@ -25,6 +26,8 @@ export interface ConviteCriado {
   readonly convite: ConviteVisivel;
   /** Nulo se a pessoa já entrou no projeto, por ter conta com e-mail confirmado. Não volta a ser mostrado. */
   readonly token: string | null;
+  /** Para `enviarConvite`, depois desta transação. */
+  readonly entrada: EntradaNoProjeto;
 }
 
 export const convidarMembro = (
@@ -58,10 +61,21 @@ export const convidarMembro = (
     // Gravado como pendente mesmo que seja aceito em seguida: é o índice único que recusa o repetido.
     await projetos.salvarConvite(convite);
     await registrarEventos(repositorios, conviteCriado(convite, por));
-    if (!convidado?.emailConfirmadoEm) return { convite: mostrarConvite(convite, agora), token };
+    const entrada = { para: email, projeto, papel: funcao.papel, porSiMesmo: convidado?.id === autor.id };
+    if (!convidado?.emailConfirmadoEm) {
+      return {
+        convite: mostrarConvite(convite, agora),
+        token,
+        entrada: { ...entrada, convite: { token, validoAte: convite.validoAte } },
+      };
+    }
 
     await vincularPorConvite(repositorios, convite, convidado, por);
-    return { convite: mostrarConvite({ ...convite, situacao: "ACEITO" }, agora), token: null };
+    return {
+      convite: mostrarConvite({ ...convite, situacao: "ACEITO" }, agora),
+      token: null,
+      entrada: { ...entrada, convite: null },
+    };
   });
 
 interface ConviteEscolhido {
@@ -73,7 +87,7 @@ interface ConviteEscolhido {
 export const renovarConvite = (
   contexto: Contexto,
   dados: ConviteEscolhido & { validadeEmDias: number },
-): Promise<{ convite: ConviteVisivel; token: string }> =>
+): Promise<ConviteCriado & { readonly token: string }> =>
   contexto.unitOfWork.run(async (repositorios) => {
     const { projetos } = repositorios;
     const { projeto, usuario } = await gerirProjeto(repositorios, contexto, dados.projetoId);
@@ -86,7 +100,17 @@ export const renovarConvite = (
       repositorios,
       conviteRenovado(antes, convite, { usuarioId: usuario.id, agora: contexto.agora }),
     );
-    return { convite: mostrarConvite(convite, contexto.agora), token };
+    return {
+      convite: mostrarConvite(convite, contexto.agora),
+      token,
+      entrada: {
+        para: convite.email,
+        projeto,
+        papel: convite.papel,
+        convite: { token, validoAte: convite.validoAte },
+        porSiMesmo: convite.email === usuario.email,
+      },
+    };
   });
 
 export const cancelarConvite = (contexto: Contexto, dados: ConviteEscolhido): Promise<void> =>

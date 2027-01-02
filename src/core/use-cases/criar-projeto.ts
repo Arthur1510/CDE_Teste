@@ -3,6 +3,7 @@ import { disciplinasPadrao } from "@/core/domain/disciplina";
 import { estruturaInicial } from "@/core/domain/estrutura-pastas";
 import { projetoCriado } from "@/core/domain/eventos";
 import { novoMembro } from "@/core/domain/membro";
+import type { EntradaNoProjeto } from "@/core/domain/mensagem-do-convite";
 import { padraoInicial } from "@/core/domain/padrao-nomenclatura";
 import { exigirCriarProjeto } from "@/core/domain/policies";
 import { novoProjeto, type Projeto } from "@/core/domain/projeto";
@@ -16,6 +17,8 @@ export interface ProjetoCriado {
   readonly projeto: Projeto;
   /** Só quando o coordenador indicado ainda não tem o e-mail confirmado. Não volta a ser mostrado. */
   readonly tokenDoConvite: string | null;
+  /** Do coordenador indicado. Para `enviarConvite`, depois desta transação. */
+  readonly entrada: EntradaNoProjeto;
 }
 
 export const criarProjeto = (
@@ -44,11 +47,12 @@ export const criarProjeto = (
     await projetos.salvarEstrutura(estruturaInicial(projeto.id, disciplinas));
 
     const indicado = await usuarios.porEmail(email);
+    const entrada = { para: email, projeto, papel: COORDENADOR.papel, porSiMesmo: indicado?.id === administrador.id };
     if (indicado && (indicado.id === administrador.id || indicado.emailConfirmadoEm)) {
       const membro = novoMembro({ projetoId: projeto.id, usuarioId: indicado.id, funcao: COORDENADOR }, agora);
       await projetos.salvarMembro(membro);
       await registrarEventos(repositorios, projetoCriado(projeto, { membro }, por));
-      return { projeto, tokenDoConvite: null };
+      return { projeto, tokenDoConvite: null, entrada: { ...entrada, convite: null } };
     }
 
     const { convite, token } = await novoConvite(
@@ -57,5 +61,9 @@ export const criarProjeto = (
     );
     await projetos.salvarConvite(convite);
     await registrarEventos(repositorios, projetoCriado(projeto, { convite }, por));
-    return { projeto, tokenDoConvite: token };
+    return {
+      projeto,
+      tokenDoConvite: token,
+      entrada: { ...entrada, convite: { token, validoAte: convite.validoAte } },
+    };
   });

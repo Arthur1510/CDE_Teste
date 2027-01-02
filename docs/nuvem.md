@@ -1,11 +1,11 @@
 # Ligar o CDE à nuvem
 
-> Passo a passo do Estágio 6 da F00 e da F02. O porquê de cada escolha está em `docs/ARCHITECTURE.md`; o significado de cada variável, em `.env.example`.
-> Conferido na documentação oficial em 2026-12-30.
+> Passo a passo do Estágio 6 da F00 e da F02 e da Entrega B da F05. O porquê de cada escolha está em `docs/ARCHITECTURE.md`; o significado de cada variável, em `.env.example`.
+> Conferido na documentação oficial em 2026-12-30; a seção 4, em 2027-01-01.
 
 **Chaves secretas** ficam só em dois lugares: `.env.local`, que o Git ignora, e as variáveis da Vercel. Nunca no repositório nem em uma conversa.
 
-A ordem importa: a Vercel precisa do banco pronto, e o CORS do R2 precisa do endereço da Vercel. Sem o R2, a aplicação já funciona, mas não envia nem baixa arquivos.
+A ordem importa: a Vercel precisa do banco pronto, e o CORS do R2 precisa do endereço da Vercel. Sem o R2, a aplicação já funciona, mas não envia nem baixa arquivos. Sem a seção 4, funciona sem e-mails de convite e de resumo.
 
 ## 1. Supabase
 
@@ -88,12 +88,41 @@ Mudou uma variável? Publique de novo, porque a versão no ar mantém os valores
 4. Na página do R2, em **Account Details > API Tokens > Manage**, crie um token **Object Read & Write** limitado a esse bucket. A *Secret Access Key* só aparece uma vez.
 5. Cadastre na Vercel, em Production, `R2_ACCOUNT_ID` e `R2_BUCKET` (config), `R2_ACCESS_KEY_ID` e `R2_SECRET_ACCESS_KEY` (secret). Publique de novo.
 
-## 4. Conferir
+## 4. E-mails de convite e resumo diário
+
+Saem do mesmo Gmail dos e-mails de login, mas enviados pelo CDE.
+
+1. Em [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords), com a conta do Gmail do sistema, crie **outra** senha de aplicativo, só para o CDE. Assim, apagar uma não para a outra. Copie-a sem os espaços: ela não é mostrada de novo.
+2. Gere o segredo da rotina diária:
+
+   ```bash
+   node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+   ```
+
+3. Cadastre na Vercel, só em Production:
+
+   | Variável | Valor | Tipo |
+   | :--- | :--- | :--- |
+   | `EMAIL_SMTP_USUARIO` | O endereço do Gmail do sistema | Config |
+   | `EMAIL_SMTP_SENHA` | A senha de aplicativo do passo 1 | Secret |
+   | `APP_URL` | O mesmo endereço do **Site URL**, com `https://` | Config |
+   | `CRON_SECRET` | O segredo do passo 2 | Secret |
+
+   As três primeiras vão juntas: com só parte delas, a aplicação não inicia. `RESUMO_MAXIMO_POR_EXECUCAO` é opcional.
+4. Publique de novo.
+5. Confira o agendamento na Vercel, no projeto, em **Observability > Schedules > Cron Jobs**: `/api/rotina-diaria` deve estar na lista, uma vez por dia, às 10:00 UTC. No plano gratuito, ela roda em qualquer minuto entre 7h e 8h de Brasília. Depois da primeira execução, abra **View Logs**: o esperado é a resposta `200`.
+
+**Não troque a senha da conta Google sem planejar.** A troca [revoga todas as senhas de aplicativo](https://support.google.com/accounts/answer/185833): param o convite, o resumo e também o **login por e-mail** (cadastro e recuperação de senha). Se precisar trocar, crie em seguida duas senhas de aplicativo novas: uma no SMTP do Supabase (seção 1) e outra em `EMAIL_SMTP_SENHA`, e publique de novo.
+
+O Gmail aceita cerca de 500 mensagens por dia, somando login, convites e resumos.
+
+## 5. Conferir
 
 1. **Conta:** cadastre-se em `/cadastro` com um e-mail de fora da conta Supabase e crie a senha pelo link.
 2. **Administrador:** `npm run admin:conceder -- voce@exemplo.com`, depois de confirmar o e-mail. O script usa o banco do `.env.local`.
 3. **Arquivos:** crie um projeto, envie um PDF, abra a prancha e baixe-a.
-4. **Baterias contra os serviços reais** (C52 e C74), com um projeto Supabase e um bucket **de teste**. Defina as variáveis `TEST_SUPABASE_*` e `TEST_R2_*` no terminal e rode:
+4. **E-mails:** convide um endereço seu de fora do projeto. A tela diz que o e-mail foi enviado, e o link da mensagem abre o site. Veja também a caixa de spam.
+5. **Baterias contra os serviços reais** (C52 e C74), com um projeto Supabase e um bucket **de teste**. Defina as variáveis `TEST_SUPABASE_*` e `TEST_R2_*` no terminal e rode:
 
    ```bash
    npm run test:integration -- auth-provider storage-r2
@@ -101,10 +130,17 @@ Mudou uma variável? Publique de novo, porque a versão no ar mantém os valores
 
 | Sintoma | Causa provável |
 | :--- | :--- |
-| `Variável ausente ou com valor não reconhecido` nos logs | A variável citada falta ou está no formato errado. Com o R2, preencha as quatro ou nenhuma |
+| `Variável ausente ou com valor não reconhecido` nos logs | A variável citada falta ou está no formato errado. Com o R2, preencha as quatro ou nenhuma; com os e-mails, as três ou nenhuma. `APP_URL` exige `https://` e não aceita caminho; `CRON_SECRET` exige ao menos 16 caracteres, sem espaços nem acentos |
 | `ENOTFOUND` ou `ENETUNREACH` ao migrar | `DIRECT_URL` com a conexão direta; use o Session pooler |
 | `password authentication failed` | Senha sem codificar, ou usuário sem o sufixo `.<ref-do-projeto>` |
 | O link do e-mail abre `localhost` | Falta o **Site URL** |
 | "Este link não vale mais" logo no primeiro uso | O modelo do e-mail não foi trocado |
 | "O envio foi interrompido" em todo arquivo | CORS sem o endereço exato da aplicação |
 | "O armazenamento recusou o arquivo" | Token sem permissão de escrita ou de outro bucket |
+| "O e-mail do convite não foi enviado" ou "Falha no resumo diário" nos logs, com `EAUTH` e `535` | Senha de aplicativo errada ou revogada, ou `EMAIL_SMTP_USUARIO` de outra conta. Se o login por e-mail também parou, a senha da conta Google foi trocada |
+| O mesmo, com `ETIMEDOUT`, `ESOCKET`, `EABORT` ou "prazo esgotado" | O Gmail não respondeu em 10 segundos ou a conexão caiu. O link do convite continua na tela |
+| O mesmo, com `550` ou `EENVELOPE` | Destinatário recusado ou limite diário do Gmail atingido |
+| O link do convite ou do resumo abre o site errado | `APP_URL` diferente do endereço publicado |
+| A rotina diária responde `401` em **View Logs** | Falta `CRON_SECRET` em Production, ou ele foi cadastrado sem publicar de novo |
+| A rotina diária responde `200`, mas ninguém recebe o resumo | Faltam as variáveis de e-mail, ninguém tem aviso não lido, ou a pessoa desligou o resumo em Meu perfil |
+| A rotina diária não aparece em **Cron Jobs** | A versão no ar é anterior à Entrega B da F05 |

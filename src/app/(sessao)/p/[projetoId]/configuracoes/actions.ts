@@ -11,7 +11,7 @@ import * as disciplinas from "@/core/use-cases/gerenciar-disciplinas";
 import * as equipes from "@/core/use-cases/gerenciar-equipes";
 import * as nomes from "@/core/use-cases/testar-nome";
 import { actionAutenticada } from "../../../../_servidor/criar-action";
-import { criarLink } from "../../../../_servidor/link-do-convite";
+import { entregarConvite } from "../../../../_servidor/link-do-convite";
 
 const texto = z.string();
 const textos = z.array(texto).readonly();
@@ -61,21 +61,16 @@ export const excluirEquipe = actionAutenticada(equipe, (dados, sessao) => equipe
 export const convidarMembro = actionAutenticada(
   projeto.extend({ email: texto, ...daFuncao }),
   async (dados, sessao) => {
-    const { convite: criado, token } = await convites.convidarMembro(sessao, {
-      ...dados,
-      validadeEmDias: sessao.validadeDoConviteEmDias,
-    });
-    const { email } = criado;
-    return { email: String(email), link: token === null ? null : await criarLink(sessao, { email, token }) };
+    const validadeEmDias = sessao.validadeDoConviteEmDias;
+    const { entrada } = await convites.convidarMembro(sessao, { ...dados, validadeEmDias });
+    return entregarConvite(sessao, entrada);
   },
 );
 
 export const renovarConvite = actionAutenticada(convite, async (dados, sessao) => {
-  const { convite: renovado, token } = await convites.renovarConvite(sessao, {
-    ...dados,
-    validadeEmDias: sessao.validadeDoConviteEmDias,
-  });
-  return criarLink(sessao, { email: renovado.email, token });
+  const validadeEmDias = sessao.validadeDoConviteEmDias;
+  const { entrada } = await convites.renovarConvite(sessao, { ...dados, validadeEmDias });
+  return entregarConvite(sessao, entrada);
 });
 
 export const cancelarConvite = actionAutenticada(convite, (dados, sessao) => convites.cancelarConvite(sessao, dados));

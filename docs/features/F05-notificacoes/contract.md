@@ -53,24 +53,24 @@
 - [x] **C33** `[e2e]`: o sino tem nome acessível com a contagem, alcança-se pelo teclado e cabe na barra a partir de 360 px, com a busca. Em Meus projetos e em Meu perfil ele não aparece.
 
 ### Convite (Entrega B)
-- [ ] **C34** `[integration]`: convidar, gerar novo link e indicar o primeiro coordenador enviam um e-mail ao endereço convidado, com projeto, papel, validade e link. Quem entrou direto, por já ter conta confirmada, recebe o aviso de inclusão, sem token.
-- [ ] **C35** `[integration]`: se o envio falha ou passa de 10 segundos, o convite continua válido, a resposta traz o link e diz que o e-mail não foi. Se a gravação do convite falha, nenhum e-mail sai.
-- [ ] **C36** `[integration]`: os links dos e-mails usam `APP_URL`, mesmo com `Host` ou `X-Forwarded-Host` forjado. Nome de projeto com HTML chega como texto, e o token não aparece em nenhum log.
-- [ ] **C37** `[unit]`: com parte das variáveis de e-mail, a aplicação não inicia e cita só o nome delas; sem nenhuma, funciona sem enviar. Em modo local, as mensagens vão para `.local/emails/`.
-- [ ] **C38** `[e2e]`: depois de convidar, a tela diz que o e-mail foi enviado e mantém o link para copiar; abrir o link da mensagem leva à entrada no projeto.
+- [x] **C34** `[integration]`: convidar, gerar novo link e indicar o primeiro coordenador enviam um e-mail ao endereço convidado, com projeto, papel, validade e link. Quem entrou direto, por já ter conta confirmada, recebe o aviso de inclusão, sem token.
+- [x] **C35** `[integration]`: se o envio falha ou passa de 10 segundos, o convite continua válido, a resposta traz o link e diz que o e-mail não foi. Se a gravação do convite falha, nenhum e-mail sai.
+- [x] **C36** `[integration]`: os links dos e-mails usam `APP_URL`, mesmo com `Host` ou `X-Forwarded-Host` forjado. Nome de projeto com HTML chega como texto, e o token não aparece em nenhum log.
+- [x] **C37** `[unit]`: com parte das variáveis de e-mail, a aplicação não inicia e cita só o nome delas; sem nenhuma, funciona sem enviar. Em modo local, as mensagens vão para `.local/emails/`.
+- [x] **C38** `[e2e]`: depois de convidar, a tela diz que o e-mail foi enviado e mantém o link para copiar; abrir o link da mensagem leva à entrada no projeto.
 
 ### Resumo diário (Entrega B)
-- [ ] **C39** `[integration]`: cada pessoa recebe um só e-mail, com os avisos não lidos e visíveis de todos os seus projetos, agrupados por projeto, até 20 grupos em cada e "e mais N". Quem não tem nenhum não recebe.
-- [ ] **C40** `[integration]`: não entram avisos lidos, com mais de 7 dias, já enviados em outro resumo ou que a pessoa deixou de ver depois de criados.
-- [ ] **C41** `[integration]`: o e-mail não traz motivo de devolução, ressalvas nem texto de comentário.
-- [ ] **C42** `[integration]`: rodar a rotina duas vezes no mesmo dia de Brasília envia um só e-mail por pessoa. Se o envio a uma pessoa falha, as demais recebem, e os avisos dela seguem para o próximo resumo.
-- [ ] **C43** `[concorrencia]`: duas execuções simultâneas enviam um só e-mail a cada pessoa.
-- [ ] **C44** `[integration]`: no limite de mensagens ou de tempo por execução, a rotina para sem erro, e quem ficou de fora vem primeiro no dia seguinte.
-- [ ] **C45** `[integration]`: `/api/rotina-diaria` sem segredo, com segredo errado ou sem `CRON_SECRET` configurado responde `401` e nada envia. Com o certo, responde `200` só com totais, sem nomes nem e-mails.
-- [ ] **C46** `[integration]`: com o resumo desligado, a pessoa não recebe o resumo, mas continua recebendo convites e vendo os avisos. Ninguém altera a preferência de outra pessoa.
-- [ ] **C47** `[e2e]`: "Avisos por e-mail", no menu da conta, leva à opção em Meu perfil; desligar persiste ao recarregar, e a rotina seguinte não gera mensagem para a pessoa.
+- [x] **C39** `[integration]`: cada pessoa recebe um só e-mail, com os avisos não lidos e visíveis de todos os seus projetos, agrupados por projeto, até 20 grupos em cada e "e mais N". Quem não tem nenhum não recebe.
+- [x] **C40** `[integration]`: não entram avisos lidos, com mais de 7 dias, já enviados em outro resumo ou que a pessoa deixou de ver depois de criados.
+- [x] **C41** `[integration]`: o e-mail não traz motivo de devolução, ressalvas nem texto de comentário.
+- [x] **C42** `[integration]`: rodar a rotina duas vezes no mesmo dia de Brasília envia um só e-mail por pessoa. Se o envio a uma pessoa falha, as demais recebem, e os avisos dela seguem para o próximo resumo.
+- [x] **C43** `[concorrencia]`: duas execuções simultâneas enviam um só e-mail a cada pessoa.
+- [x] **C44** `[integration]`: no limite de mensagens ou de tempo por execução, a rotina para sem erro, e quem ficou de fora vem primeiro no dia seguinte.
+- [x] **C45** `[integration]`: `/api/rotina-diaria` sem segredo, com segredo errado ou sem `CRON_SECRET` configurado responde `401` e nada envia. Com o certo, responde `200` só com totais, sem nomes nem e-mails.
+- [x] **C46** `[integration]`: com o resumo desligado, a pessoa não recebe o resumo, mas continua recebendo convites e vendo os avisos. Ninguém altera a preferência de outra pessoa.
+- [x] **C47** `[e2e]`: "Avisos por e-mail", no menu da conta, leva à opção em Meu perfil; desligar persiste ao recarregar, e a rotina seguinte não gera mensagem para a pessoa.
 
 ## 5. Critérios Não-Funcionais
 
-- [ ] **C48** `[static]`: em cada entrega, `typecheck`, `lint`, `test:unit`, `test:integration`, `test:e2e` e `build` terminam sem erros, e a concorrência passa no CI. O lint recusa `nodemailer` fora de `infra/cloud/email-smtp.ts`. O PR lista cada teste existente que mudou e o motivo.
+- [x] **C48** `[static]`: em cada entrega, `typecheck`, `lint`, `test:unit`, `test:integration`, `test:e2e` e `build` terminam sem erros, e a concorrência passa no CI. O lint recusa `nodemailer` fora de `infra/cloud/email-smtp.ts`. O PR lista cada teste existente que mudou e o motivo.
 - [ ] **C49** `[manual]`: na nuvem, depois do merge da Entrega B, um convite e um resumo reais chegam à caixa de entrada, e o painel da Vercel mostra a execução do cron com `200`.

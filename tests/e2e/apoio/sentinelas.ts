@@ -8,3 +8,6 @@ export const CHAVES_FALSAS_DO_R2 = {
   R2_SECRET_ACCESS_KEY: "sentinela-chave-secreta-9d2e",
   R2_BUCKET: "sentinela-bucket-4b8a",
 } as const;
+
+/** O que a Vercel mandaria em `Authorization`, ao chamar a rotina diária. */
+export const SEGREDO_FALSO_DA_ROTINA = "sentinela-segredo-da-rotina-3e6b";

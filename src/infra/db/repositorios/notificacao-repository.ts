@@ -1,21 +1,23 @@
-import { and, countDistinct, desc, eq, gt, inArray, isNull, lt, lte, sql, type SQL } from "drizzle-orm";
+import { and, asc, countDistinct, desc, eq, gt, gte, inArray, isNull, lt, lte, notExists, sql, type SQL } from "drizzle-orm";
 import { alias, type PgSelect } from "drizzle-orm/pg-core";
 import type { AvisoAgrupado, EscopoDeAvisos, GrupoDeAvisos } from "@/core/domain/aviso";
 import type {
   AvisoGravado,
+  AvisosParaResumo,
   AvisosPedidos,
   GrupoGravado,
   INotificacaoRepository,
   PaginaDeAvisos,
+  ResumoDoDia,
 } from "@/core/ports/notificacao-repository";
 import type { Banco } from "../banco";
 import { escopoDeAvisosEmSql } from "../escopo-em-sql";
 import { idValido } from "../id-valido";
-import { disciplina, usuario } from "../schema/f00-fundacao";
+import { disciplina, membro, projeto, usuario } from "../schema/f00-fundacao";
 import { documento, liberacaoPasta, revisao } from "../schema/f02-documentos";
 import { submissao } from "../schema/f03-fluxo";
 import { apontamento } from "../schema/f04-apontamentos";
-import { notificacao as tabela } from "../schema/f05-notificacoes";
+import { notificacao as tabela, resumoEnviado } from "../schema/f05-notificacoes";
 
 const baixada = alias(revisao, "revisao_baixada");
 
@@ -28,6 +30,8 @@ const comAlvos = <T extends PgSelect>(consulta: T) =>
     .leftJoin(apontamento, eq(apontamento.id, tabela.apontamentoId));
 
 const NAO_LIDO = isNull(tabela.lidaEm);
+
+const aResumir = (desde: Date): SQL => and(NAO_LIDO, isNull(tabela.resumidaEm), gte(tabela.ocorridoEm, desde))!;
 
 export class NotificacaoRepository implements INotificacaoRepository {
   constructor(private readonly banco: Banco) {}
@@ -119,6 +123,77 @@ export class NotificacaoRepository implements INotificacaoRepository {
     if (!mostrados) return false;
     await this.marcarLidos(mostrados, agora);
     return true;
+  }
+
+  async pessoasAResumir({ dia, desde }: { readonly dia: string; readonly desde: Date }): Promise<string[]> {
+    const doDia = this.banco
+      .select({ dia: resumoEnviado.dia })
+      .from(resumoEnviado)
+      .where(and(eq(resumoEnviado.usuarioId, usuario.id), eq(resumoEnviado.dia, dia)));
+    const ultimoResumo = sql`(
+      select max(${resumoEnviado.reservadoEm}) from ${resumoEnviado} where ${resumoEnviado.usuarioId} = ${usuario.id}
+    )`;
+    const pessoas = await this.banco
+      .select({ id: usuario.id })
+      .from(tabela)
+      .innerJoin(membro, and(eq(membro.id, tabela.membroId), isNull(membro.encerradoEm)))
+      .innerJoin(usuario, and(eq(usuario.id, membro.usuarioId), usuario.resumoPorEmail))
+      .where(and(aResumir(desde), notExists(doDia)))
+      .groupBy(usuario.id)
+      // `greatest` ignora o nulo de quem nunca teve um resumo.
+      .orderBy(asc(sql`greatest(${ultimoResumo}, min(${tabela.ocorridoEm}))`), asc(usuario.id));
+    return pessoas.map(({ id }) => id);
+  }
+
+  async projetosAResumir(usuarioId: string, desde: Date): Promise<string[]> {
+    const projetos = await this.banco
+      .select({ id: projeto.id })
+      .from(tabela)
+      .innerJoin(membro, and(eq(membro.id, tabela.membroId), isNull(membro.encerradoEm)))
+      .innerJoin(projeto, eq(projeto.id, membro.projetoId))
+      .where(and(eq(membro.usuarioId, usuarioId), aResumir(desde)))
+      .groupBy(projeto.id)
+      .orderBy(asc(projeto.codigo));
+    return projetos.map(({ id }) => id);
+  }
+
+  async listarParaResumo(
+    escopo: EscopoDeAvisos,
+    { desde, maximoDeGrupos }: { readonly desde: Date; readonly maximoDeGrupos: number },
+  ): Promise<AvisosParaResumo> {
+    const queEntram = and(escopoDeAvisosEmSql(escopo), aResumir(desde))!;
+    const linhas = await comAlvos(this.banco.select({ id: tabela.id, grupo: tabela.grupo }).from(tabela).$dynamic())
+      .where(queEntram)
+      .orderBy(desc(tabela.ocorridoEm), desc(tabela.ordem));
+    const grupos = [...new Set(linhas.map(({ grupo }) => grupo))];
+    return {
+      total: grupos.length,
+      grupos: await this.montarGrupos(queEntram, grupos.slice(0, maximoDeGrupos)),
+      ids: linhas.map(({ id }) => id),
+    };
+  }
+
+  async reservarResumo({ usuarioId, dia }: ResumoDoDia, agora: Date): Promise<boolean> {
+    const reservas = await this.banco
+      .insert(resumoEnviado)
+      .values({ usuarioId, dia, situacao: "ENVIANDO", reservadoEm: agora })
+      .onConflictDoNothing()
+      .returning({ dia: resumoEnviado.dia });
+    return reservas.length > 0;
+  }
+
+  async concluirResumo({ usuarioId, dia }: ResumoDoDia, situacao: "ENVIADO" | "FALHOU", agora: Date): Promise<void> {
+    await this.banco
+      .update(resumoEnviado)
+      .set({ situacao, concluidoEm: agora })
+      .where(and(eq(resumoEnviado.usuarioId, usuarioId), eq(resumoEnviado.dia, dia)));
+  }
+
+  async marcarResumidos(ids: readonly string[], agora: Date): Promise<void> {
+    await this.banco
+      .update(tabela)
+      .set({ resumidaEm: agora })
+      .where(inArray(tabela.id, [...ids]));
   }
 
   /**

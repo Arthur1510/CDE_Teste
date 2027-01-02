@@ -30,3 +30,6 @@ next-env.d.ts
 *.pem
 npm-debug.log*
 .claude/settings.local.json
+
+# Cópias de trabalho que os agentes abrem dentro da pasta
+.claude/worktrees/

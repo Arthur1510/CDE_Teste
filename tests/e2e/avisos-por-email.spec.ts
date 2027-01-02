@@ -123,7 +123,8 @@ test("em 360 px, a opção cabe na tela e tem folga para o toque", async ({ page
   await page.setViewportSize({ width: 360, height: 640 });
   await entrarComContaNova(page);
   await conta(page).click();
-  expect((await itemDoMenu(page).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  // O menu abre com um efeito de zoom: antes do fim dele, o item mede menos.
+  await expect.poll(async () => (await itemDoMenu(page).boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await itemDoMenu(page).click();
   await conferirChegada(page);
   expect(await sobraNaLargura(page)).toBe(0);

@@ -238,6 +238,8 @@ export default defineConfig([
   globalIgnores([
     ".next/**",
     ".local/**",
+    // Cópias de outras branches, que os agentes abrem dentro da pasta.
+    ".claude/worktrees/**",
     "out/**",
     "build/**",
     "coverage/**",

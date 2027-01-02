@@ -143,6 +143,9 @@ jobs:
       - run: npx playwright test --shard=${{ matrix.shard }}
         env:
           E2E_PULAR_BUILD: "1"
+          # Quantos testes vão para cada parte, na ordem dos arquivos, para todas durarem o mesmo: os de `aprovacoes` e
+          # `avisos` são os mais longos. Se uma parte passar a demorar mais, diminua o número dela.
+          PWTEST_SHARD_WEIGHTS: "23:13:16:41:39:49:48:26"
       - if: failure()
         uses: actions/upload-artifact@v7
         with:

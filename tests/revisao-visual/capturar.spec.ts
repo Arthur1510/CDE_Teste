@@ -401,6 +401,8 @@ const DA_COORDENACAO: readonly TelaCapturada[] = [
 const DA_CONTA: readonly TelaCapturada[] = [
   { nome: "projetos", caminho: "/projetos" },
   { nome: "perfil", caminho: "/perfil" },
+  // Embaixo da dobra: a imagem de "perfil" não o mostra.
+  { nome: "perfil-avisos-por-email", caminho: "/perfil#avisos-por-email" },
   { nome: "nao-encontrado", caminho: "/nao-existe" },
 ];
 

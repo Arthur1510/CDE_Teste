@@ -23,11 +23,11 @@
 - [x] **3a.** Sino na barra superior e contador em `abrirProjeto`.
 - [x] **3b.** Página Avisos: filtro, grupos, destinos, leitura e os quatro estados.
 - [x] **3c.** E2E, `/revisar-frontend` (1280 e 360 px) e avaliador isolado sobre a Entrega A.
-- [ ] **Checkpoint:** C28 a C33 e C48.
+- [x] **Checkpoint:** C28 a C33 e a parte do C48 desta entrega (CI do PR #21). O C48 só se marca no contrato com a Entrega B.
 
 ### Publicação da Entrega A
 - [x] Conferir se a migração `0010` (F04) está na nuvem. Aplicada, confirmado pelo Arthur em 2027-01-01.
-- [ ] Com autorização do Arthur, aplicar a `0011` **antes** do merge.
+- [x] Com autorização do Arthur, aplicar a `0011` **antes** do merge. Aplicada em 2027-01-01.
 
 ## Entrega B — E-mails
 

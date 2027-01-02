@@ -363,6 +363,58 @@ export const DOCUMENTOS_DEMO: readonly DocumentoDemo[] = [
       rev("WIP", 2, [["PDF"]]),
     ],
   },
+
+  // ==================== PARA A ATIVIDADE SIMULADA (atividade-demo.ts) ====================
+  {
+    disciplina: "ARQ",
+    fase: "EXECUTIVO",
+    tipo: "DT",
+    folha: "F002",
+    titulo: "Detalhamento dos banhos do pavimento tipo",
+    escala: "1 : 20",
+    caminho: ["Detalhamentos"],
+    revisoes: [rev("WIP", 3, [["PDF", "DWG"]])],
+  },
+  {
+    disciplina: "ARQ",
+    fase: "EXECUTIVO",
+    tipo: "DT",
+    folha: "F003",
+    titulo: "Detalhamento da escada enclausurada",
+    escala: "1 : 20",
+    caminho: ["Detalhamentos"],
+    revisoes: [rev("WIP", 3, [["PDF", "DWG"]])],
+  },
+  {
+    disciplina: "ARQ",
+    fase: "EXECUTIVO",
+    tipo: "DT",
+    folha: "F004",
+    titulo: "Detalhamento de bancadas e soleiras",
+    escala: "1 : 20",
+    caminho: ["Detalhamentos"],
+    revisoes: [rev("WIP", 3, [["PDF", "DWG"]])],
+  },
+  {
+    disciplina: "HID",
+    fase: "EXECUTIVO",
+    tipo: "DT",
+    folha: "F001",
+    titulo: "Detalhes de registros e hidrômetros individuais",
+    escala: "1 : 20",
+    caminho: ["Prumadas"],
+    revisoes: [rev("WIP", 2, [["PDF", "DWG"]])],
+  },
+  {
+    disciplina: "ELE",
+    fase: "EXECUTIVO",
+    tipo: "PL",
+    folha: "F002",
+    titulo: "Iluminação e força da garagem",
+    escala: "1 : 50",
+    caminho: ["Plantas"],
+    revisoes: [rev("WIP", 2, [["PDF", "DWG"]])],
+  },
 ];
 
 /**

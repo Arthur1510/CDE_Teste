@@ -1,4 +1,4 @@
-import { expect, type Browser, type Locator, type Page } from "@playwright/test";
+import { expect, type Browser, type Locator, type Page, type Route } from "@playwright/test";
 import { emailNovo } from "./conta";
 import { arquivo, enviarTudo, escolher, situacao, type ArquivoDeTeste } from "./envio";
 import {
@@ -128,15 +128,16 @@ export async function abrirSoComOEsqueleto(page: Page, endereco: string) {
 }
 
 /** A conexão cai no meio da resposta, depois da moldura e antes da lista. A busca antecipada do Next não traz a lista. */
-export const cairNaAbaPublicar = async (page: Page) =>
-  page.route(/aba=publicar/, async (rota) => {
-    if (rota.request().headers()["next-router-prefetch"]) return rota.fallback();
-    const resposta = await rota.fetch();
-    const corpo = await resposta.text();
-    const lista = corpo.indexOf('"lista":"PUBLICACAO');
-    expect(lista).toBeGreaterThan(0);
-    await rota.fulfill({ response: resposta, body: corpo.slice(0, corpo.lastIndexOf("\n", lista) + 1) });
-  });
+const cairAntesDe = (trecho: string) => async (rota: Route) => {
+  if (rota.request().headers()["next-router-prefetch"]) return rota.fallback();
+  const resposta = await rota.fetch();
+  const corpo = await resposta.text();
+  const lista = corpo.indexOf(trecho);
+  expect(lista).toBeGreaterThan(0);
+  await rota.fulfill({ response: resposta, body: corpo.slice(0, corpo.lastIndexOf("\n", lista) + 1) });
+};
+export const cairNaAbaPublicar = async (page: Page) => page.route(/aba=publicar/, cairAntesDe('"lista":"PUBLICACAO'));
+export const cairEmTodosOsAvisos = async (page: Page) => page.route(/filtro=todos/, cairAntesDe('"temNaoLidos":'));
 
 export async function abrirItem(page: Page, codigo: string) {
   await itemDaFila(page, codigo).getByRole("link").click();

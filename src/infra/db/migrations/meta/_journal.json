@@ -78,6 +78,13 @@
       "when": 1798813372590,
       "tag": "0010_f04_apontamentos",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798837512465,
+      "tag": "0011_f05_notificacoes",
+      "breakpoints": true
     }
   ]
 }

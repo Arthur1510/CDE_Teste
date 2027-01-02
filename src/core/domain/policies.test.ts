@@ -10,10 +10,12 @@ import {
   exigirAbrirProjeto,
   exigirCriarProjeto,
   exigirGerirPessoas,
+  exigirVerAvisos,
   exigirVerDocumentos,
   podeAbrirProjeto,
   podeCriarProjeto,
   podeGerirPessoas,
+  podeVerAvisos,
   podeVerDocumentos,
   type AcessoAoProjeto,
   type EstadoDaAcao,
@@ -106,6 +108,8 @@ describe.each(MATRIZ)("matriz de permissões (C12): $quem", (linha) => {
     expect(podeAbrirProjeto(acesso)).toBe(linha.abrirProjeto === "OK");
     expect(podeGerirPessoas(acesso)).toBe(linha.gerirPessoas === "OK");
     expect(podeVerDocumentos(acesso)).toBe(linha.verDocumentos === "OK");
+    expect(podeVerAvisos(acesso)).toBe(linha.vinculo !== null);
+    expect(codigoDe(() => exigirVerAvisos(acesso))).toBe(linha.vinculo ? "OK" : "NAO_ENCONTRADO");
   });
 
   it("recebe as ações de projeto, equipe, membro e convite", () => {

@@ -172,12 +172,12 @@ describe("migração de um banco da F00 com projetos (C15)", () => {
 
       await migrate(banco, MIGRACOES);
 
-      // A linha do projeto ganha a coluna da F02, e só ela.
-      const formatos = `,"{${FORMATOS_INICIAIS.join()}}")`;
+      // O projeto ganha a coluna da F02 e a conta, a da F05, e só elas.
+      const ganha: Record<string, string> = { projeto: `,"{${FORMATOS_INICIAIS.join()}}")`, usuario: ",t)" };
       const esperado = antes.map((linhas, indice) =>
-        TABELAS_DA_F00[indice] === "projeto"
-          ? linhas.map((linha) => ({ t: (linha as { t: string }).t.replace(/\)$/, formatos) }))
-          : linhas,
+        linhas.map((linha) => ({
+          t: (linha as { t: string }).t.replace(/\)$/, ganha[TABELAS_DA_F00[indice]] ?? ")"),
+        })),
       );
       expect(await fotografar()).toEqual(esperado);
       await criarUnitOfWork(banco).run(async ({ projetos }) => {

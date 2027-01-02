@@ -29,7 +29,7 @@
 | Página do documento, com o PDF, os apontamentos, as revisões e o histórico | Visualizador IFC, com apontamentos marcados no modelo 3D; desenho livre sobre o PDF (nuvem, seta, cota); *clash detection* |
 | Apontamentos avulsos (por disciplina, com vínculo posterior de prancha) ou em revisões, com seleção granular de equipes visíveis (`INTERNO`, equipes escolhidas ou todas), imagens e um ponto marcado no PDF; avisam na aprovação, sem travá-la | Apontamento que impede a publicação; marcar como "aguardando outra equipe" |
 | RFIs: perguntas da obra sobre as pranchas publicadas | RFI aberto pelo cliente; modelo de RFI configurável |
-| Notificações no sistema e resumo por e-mail | App móvel; integração com mensageiros |
+| Notificações no sistema, com resumo diário por e-mail que cada pessoa pode desligar | App móvel; integração com mensageiros; avisos instantâneos; escolha por tipo de aviso |
 | Selo de vigência, link permanente e "Verificar arquivo" | QR code no carimbo |
 | Painel da coordenação, com indicadores e gráficos do projeto | Painel para outros papéis; consolidação de vários projetos; relatórios exportáveis |
 
@@ -64,7 +64,7 @@ Não é um quinto papel: é uma marca da conta, fora dos projetos.
 
 - Qualquer pessoa pode criar uma conta. Conta sem convite não vê nenhum projeto.
 - A senha é criada depois de abrir o link enviado por e-mail, o que também confirma o endereço. No link de convite, ela é criada ali mesmo.
-- O convite é feito por e-mail, com papel e, se for projetista, equipe. Pode ser enviado antes ou depois de a pessoa criar a conta.
+- O convite é feito para um e-mail, com papel e, se for projetista, equipe. Pode ser enviado antes ou depois de a pessoa criar a conta. A partir da F05, vai também por e-mail; o link continua na tela, para copiar.
 - **Com o e-mail confirmado**, a pessoa entra sozinha em todos os projetos para os quais aquele e-mail foi convidado. Sem confirmação, só entra pelo link de cada convite.
 
 ### Menu de cada papel
@@ -267,9 +267,14 @@ A **fase** diz quanto o projeto amadureceu e muda poucas vezes, em uma entrega. 
 ### F05 — Notificações
 - **História:** Como membro do projeto, quero ser avisado do que me afeta, para agir sem precisar conferir o CDE o tempo todo.
 - **Regras chave:**
-  - No sistema: pedido de aprovação, aprovação, devolução, nova revisão compartilhada ou publicada, apontamento atribuído ou atualizado, RFI aberto, encaminhado, respondido ou devolvido com dúvida, e acesso liberado a uma pasta.
+  - No sistema: pedido de aprovação, aprovação, devolução, nova revisão compartilhada ou publicada, apontamento atribuído ou atualizado, RFI aberto, encaminhado, respondido ou devolvido com dúvida (os de RFI entram na F08), e acesso liberado a uma pasta.
+  - Nova revisão compartilhada ou publicada avisa todos os que a veem. As decisões próximas, do mesmo autor e da mesma disciplina, viram um só aviso.
+  - Comentário, prazo alterado, resolução, encerramento e reabertura de um apontamento avisam o autor e o responsável.
   - **Quem baixou uma revisão é avisado quando ela é substituída**, se puder ver a nova.
-  - Os e-mails são agrupados em um resumo diário. Falha no e-mail não impede nem desfaz a ação de origem.
+  - Quem fez a ação não é avisado dela. Um aviso some quando a pessoa deixa de poder ver o item.
+  - O que não foi lido vai em um resumo diário por e-mail, que nasce ligado e cada pessoa pode desligar em Meu perfil.
+  - O convite também vai por e-mail e mantém o link na tela.
+  - Falha no e-mail não impede nem desfaz a ação de origem.
 
 ### F06 — Revisão correta
 - **História:** Como projetista ou obra, quero confirmar se o arquivo que tenho é o vigente, para não trabalhar sobre material desatualizado.
@@ -313,7 +318,7 @@ A **fase** diz quanto o projeto amadureceu e muda poucas vezes, em uma entrega. 
 | **Onda 2** | `F02` Envio em lote e revisões | `F01` | Sequencial | Alto (5) |
 | **Onda 3** | `F03` Fluxo ISO 19650 | `F02` | **Paralela** (worktree A) | Alto (5) |
 | **Onda 3** | `F04` Apontamentos | `F02`; a última etapa depende de `F03` | **Paralela** (worktree B) | Médio (3) |
-| **Onda 4** | `F05` Notificações | `F03`, `F04` | **Paralela** (worktree A) | Médio (3) |
+| **Onda 4** | `F05` Notificações | `F03`, `F04` | **Paralela** (worktree A) | Alto (5) |
 | **Onda 4** | `F06` Revisão correta | `F03` | **Paralela** (worktree B) | Médio (3) |
 | **Onda 4** | `F07` Painel da coordenação | `F03`, `F04` | **Paralela** (worktree C) | Médio (3) |
 | **Onda 5** | `F08` RFIs da obra | `F04`, `F05` | Sequencial | Médio (3) |

@@ -4,7 +4,7 @@ import { irComTab } from "./apoio/teclado";
 
 const TEXTO = "Escrevo sem parar enquanto o aviso some da tela";
 
-const avisos = (page: Page) => page.getByRole("region", { name: /^Avisos/ }).getByRole("listitem");
+const avisos = (page: Page) => page.getByRole("region", { name: /^Confirmações/ }).getByRole("listitem");
 const salvar = (page: Page) => page.getByRole("button", { name: "Salvar" });
 
 async function provocarAviso(page: Page) {

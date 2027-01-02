@@ -4,6 +4,7 @@ import type {
   NomesParaAuditoria,
   TipoDeEventoDoProjeto,
 } from "@/core/domain/auditoria";
+import type { RevisaoBaixada } from "@/core/domain/aviso";
 import type { EventoAuditavel, EventoDeDocumento, EventoDeFluxo, EventoDeRevisao } from "@/core/domain/eventos";
 
 export type TipoDoHistorico =
@@ -67,6 +68,8 @@ export interface IEventoRepository {
     tipos: readonly T[],
     limite?: number,
   ): Promise<HistoricoLido<T>>;
+  /** Por `usuarioId`, a última de cada pessoa. Abrir a prancha na página não conta como baixar. */
+  ultimasRevisoesBaixadas(documentoId: string): Promise<ReadonlyMap<string, RevisaoBaixada>>;
   /** Só depois de `podeVerAuditoria`. */
   consultarAuditoria(consulta: ConsultaDeAuditoria): Promise<PaginaDeAuditoria>;
   /** Quem é ou já foi membro ou autor de eventos no projeto, ordenado por nome. */

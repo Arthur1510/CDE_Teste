@@ -1,5 +1,6 @@
 import { and, eq, inArray, or, sql, type SQL } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
+import type { EscopoDeAvisos } from "@/core/domain/aviso";
 import type {
   EscopoDeApontamentos,
   EscopoDeVisibilidade,
@@ -7,7 +8,9 @@ import type {
   RegraDeVisibilidade,
 } from "@/core/domain/visibilidade";
 import { documento, revisao } from "./schema/f02-documentos";
+import { submissao } from "./schema/f03-fluxo";
 import { apontamento, apontamentoEquipeVisivel } from "./schema/f04-apontamentos";
+import { notificacao } from "./schema/f05-notificacoes";
 
 /** Um valor nulo, como o da subpasta de um documento solto, só passa em `TODAS`. */
 const noRecorte = (coluna: PgColumn, recorte: Recorte<string>): SQL =>
@@ -54,4 +57,40 @@ export function escopoDeApontamentosEmSql(escopo: EscopoDeApontamentos): SQL {
     condicoes.push(inArray(apontamento.disciplinaId, [...escopo.disciplinasDaEquipe]));
   }
   return and(base, or(...condicoes)!)!;
+}
+
+/**
+ * Os avisos da pessoa que ela ainda pode ver. Para o `WHERE` de uma consulta que junte a `notificacao`, com
+ * `LEFT JOIN`, `documento`, `revisao`, `submissao` e `apontamento`. Um tipo sem ramo aqui nunca aparece.
+ */
+export function escopoDeAvisosEmSql(escopo: EscopoDeAvisos): SQL {
+  const { tipo, disciplinaId, liberacaoId, membroId } = notificacao;
+  const revisaoVisivel = escopoEmSql(escopo.documentos);
+  return and(
+    eq(membroId, escopo.membroId),
+    or(
+      and(inArray(tipo, ["REVISAO_SUBSTITUIDA", "REVISAO_COMPARTILHADA", "REVISAO_PUBLICADA"]), revisaoVisivel),
+      // Quem vê o WIP por uma liberação vê a revisão, e não o pedido.
+      escopo.decide
+        ? and(eq(tipo, "PEDIDO_DE_APROVACAO"), eq(submissao.situacao, "PENDENTE"), revisaoVisivel)
+        : undefined,
+      and(
+        inArray(tipo, ["PEDIDO_APROVADO", "PEDIDO_DEVOLVIDO"]),
+        inArray(disciplinaId, [...escopo.comVersoesInternas]),
+        revisaoVisivel,
+      ),
+      and(
+        inArray(tipo, [
+          "APONTAMENTO_ATRIBUIDO",
+          "PRAZO_ALTERADO",
+          "APONTAMENTO_COMENTADO",
+          "APONTAMENTO_REABERTO",
+          "APONTAMENTO_RESOLVIDO",
+          "APONTAMENTO_ENCERRADO",
+        ]),
+        escopoDeApontamentosEmSql(escopo.apontamentos),
+      ),
+      and(eq(tipo, "ACESSO_A_PASTA"), inArray(liberacaoId, [...escopo.liberacoes])),
+    ),
+  )!;
 }

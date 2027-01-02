@@ -2,13 +2,16 @@ import { spawnSync } from "node:child_process";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ESTADOS } from "@/core/domain/documento";
 import { lerEmail } from "@/core/domain/usuario";
+import { TIPOS_DE_AVISO } from "@/core/domain/aviso";
 import { escopoDeVisibilidade } from "@/core/domain/visibilidade";
 import { entrarNaConta } from "@/core/use-cases/entrar-na-conta";
+import { listarAvisos } from "@/core/use-cases/listar-avisos";
 import { listarFila } from "@/core/use-cases/listar-fila";
 import { listarMeusProjetos } from "@/core/use-cases/listar-meus-projetos";
 import { credencialDeTeste, criarContainer, encerrarContainer } from "@/infra/container";
 import { APONTAMENTOS_DEMO, DOCUMENTOS_DEMO, PROJETO_DEMO } from "@/infra/local/dados-demo";
 import { ArquivosEmDisco } from "@/infra/local/storage-local";
+import { PARTICIPANTES_DE_TESTE } from "@/infra/local/usuarios-de-teste";
 import { AGORA } from "../apoio/cenario";
 import { abrirNavegador } from "./apoio/navegador";
 import { provedorLocal } from "./apoio/provedores-de-auth";
@@ -79,6 +82,24 @@ describe("db:semear:demo", () => {
     expect(filaPedidos.itens.some((item) => (item.apontamentosEmAberto?.length ?? 0) > 0)).toBe(true);
     const filaPublicar = await listarFila(coordenador, { projetoId, parametros: { aba: "publicar" } });
     expect(filaPublicar.itens.length).toBeGreaterThanOrEqual(4);
+
+    // Avisos de todos os tipos, antigos já lidos e recentes por ler, uma vez só mesmo repetindo o script.
+    const avisosDe = async (email: string) => {
+      const contexto = { ...(await entrar(email)), agora: new Date() };
+      const paginas = [1, 2, 3].map((pagina) => listarAvisos(contexto, { projetoId, parametros: { filtro: "todos", pagina: String(pagina) } }));
+      const [primeira, ...outras] = await Promise.all(paginas);
+      return { ...primeira, avisos: [primeira, ...outras].flatMap(({ avisos }) => avisos) };
+    };
+    const porPessoa = new Map<string, Awaited<ReturnType<typeof avisosDe>>>();
+    for (const { email } of PARTICIPANTES_DE_TESTE) porPessoa.set(email, await avisosDe(email));
+    const todos = [...porPessoa.values()].flatMap(({ avisos }) => avisos);
+    expect(new Set(todos.map(({ tipo }) => tipo))).toEqual(new Set(TIPOS_DE_AVISO));
+    for (const [email, { naoLidos }] of porPessoa) expect(naoLidos, email).toBeGreaterThan(0);
+    expect(todos.some(({ lido }) => lido)).toBe(true);
+    const daObra = porPessoa.get("obra@teste.local")!.avisos;
+    expect(daObra.filter(({ tipo }) => tipo === "REVISAO_SUBSTITUIDA")).toMatchObject([{ lido: false }]);
+    const daArquitetura = porPessoa.get("projetista.arq@teste.local")!.avisos;
+    expect(daArquitetura.find(({ tipo }) => tipo === "PEDIDO_APROVADO")).toMatchObject({ lido: false, itens: { length: 3 } });
 
     // Confere PDF vetorial válido e PNG 640x400 real em disco
     const emDisco = new ArquivosEmDisco(provedor.pasta);

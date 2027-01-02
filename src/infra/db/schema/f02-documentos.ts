@@ -272,6 +272,7 @@ export const liberacaoPasta = cde
       encerradaEm: instante("encerrada_em"),
     },
     (t) => [
+      unique("liberacao_projeto_id_unico").on(t.projetoId, t.id),
       check("liberacao_equipe_ou_membro", sql`num_nonnulls(${t.equipeId}, ${t.membroId}) = 1`),
       check("liberacao_estados_nao_vazios", sql`cardinality(${t.estados}) > 0`),
       check("liberacao_estados_validos", sql`${t.estados} <@ array['WIP', 'COMPARTILHADO']`),

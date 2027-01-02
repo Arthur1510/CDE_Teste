@@ -55,6 +55,7 @@ import { convidarMembro } from "@/core/use-cases/convidar-membro";
 import { criarProjeto } from "@/core/use-cases/criar-projeto";
 import { confirmarConta } from "@/core/use-cases/entrar-na-conta";
 import { criarEquipe } from "@/core/use-cases/gerenciar-equipes";
+import type { ContextoDeArquivos } from "@/core/use-cases/iniciar-envio";
 import { listarMeusProjetos } from "@/core/use-cases/listar-meus-projetos";
 import { registrarEventos } from "@/core/use-cases/registrar-eventos";
 import { lerConfig } from "../config";
@@ -74,6 +75,7 @@ import {
   SENHA_DE_TESTE,
   type UsuarioDeTeste,
 } from "../local/usuarios-de-teste";
+import { simularAtividadeDemo } from "./atividade-demo";
 import { executarScript, requisicaoDeScript } from "./executar";
 
 const agora = new Date();
@@ -82,12 +84,12 @@ const COORDENADOR_DE_TESTE = PARTICIPANTES_DE_TESTE.find(({ papel }) => papel ==
 const diasAntes = (dias: number) => new Date(agora.getTime() - dias * 24 * 60 * 60 * 1000);
 const diasDepois = (dias: number) => new Date(agora.getTime() + dias * 24 * 60 * 60 * 1000);
 
-async function prepararConta({ nome, email }: UsuarioDeTeste, pastaLocal: string): Promise<Contexto> {
-  const { auth, unitOfWork } = await criarContainer(requisicaoDeScript());
+async function prepararConta({ nome, email }: UsuarioDeTeste, pastaLocal: string): Promise<ContextoDeArquivos> {
+  const { auth, unitOfWork, armazenamento, limitesDeArquivos } = await criarContainer(requisicaoDeScript());
   await auth.cadastrar({ nome, email: lerEmail(email) });
   const codigo = (await codigosEnviados(pastaLocal, email)).at(-1)!;
   const { identidade } = await confirmarConta({ auth, unitOfWork, agora }, { codigo, senha: SENHA_DE_TESTE });
-  return { unitOfWork, identidade, agora };
+  return { unitOfWork, identidade, agora, armazenamento, limitesDeArquivos };
 }
 
 async function prepararProjetoDemo(administrador: Contexto): Promise<string> {
@@ -625,7 +627,10 @@ await executarScript(async () => {
 
   const administrador = await prepararConta(ADMINISTRADOR_DE_TESTE, config.pastaLocal);
   await concederAdministrador(administrador, ADMINISTRADOR_DE_TESTE.email);
-  for (const participante of PARTICIPANTES_DE_TESTE) await prepararConta(participante, config.pastaLocal);
+  const contas = new Map<string, ContextoDeArquivos>();
+  for (const participante of PARTICIPANTES_DE_TESTE) {
+    contas.set(participante.email, await prepararConta(participante, config.pastaLocal));
+  }
 
   const projetoId = await prepararProjetoDemo(administrador);
   await prepararEquipesEMembros(administrador, projetoId);
@@ -633,9 +638,10 @@ await executarScript(async () => {
   await gravarEmDisco(config.pastaLocal, arquivosParaDisco);
   const imagensParaDisco = await prepararApontamentosEDestinosDemo(administrador, projetoId, submissoesPendentesPorChave);
   await gravarEmDisco(config.pastaLocal, imagensParaDisco);
+  await simularAtividadeDemo(contas, projetoId, agora);
 
   console.log(
     `Projeto demo "${PROJETO_DEMO.nome}" (${PROJETO_DEMO.codigo}) pronto: ` +
-      `${DOCUMENTOS_DEMO.length} documentos vetoriais, ${APONTAMENTOS_DEMO.length} apontamentos e aprovações populadas.`,
+      `${DOCUMENTOS_DEMO.length} documentos vetoriais, ${APONTAMENTOS_DEMO.length} apontamentos, aprovações e avisos.`,
   );
 });

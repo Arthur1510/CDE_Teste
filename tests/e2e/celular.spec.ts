@@ -28,9 +28,9 @@ test("em 1280 px, o menu é a coluna de 64 px, com o nome ao receber o foco", as
   await entrarComo(page, "Coordenador");
   await abrirDaLista(page, PROJETO_SEMEADO);
   expect(await barra(page).boundingBox()).toMatchObject({ x: 0, y: 56, width: 64 });
-  await page.getByRole("banner").getByRole("link").focus();
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
+  await page.getByRole("banner").getByRole("link", { name: PROJETO_SEMEADO }).focus();
+  // O sino, a conta e o menu.
+  for (let passo = 0; passo < 3; passo += 1) await page.keyboard.press("Tab");
   await expect(barra(page).getByRole("link").first()).toBeFocused();
   await expect(page.locator("[data-slot=tooltip-content]")).toHaveText("Documentos");
 });

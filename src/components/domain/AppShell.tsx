@@ -5,11 +5,12 @@ import { ChevronDown, Menu } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import type { ItemDeMenu, Tela } from "@/core/domain/menu";
+import type { ItemDeMenu, TelaDoProjeto } from "@/core/domain/menu";
 import { useConsultaDeMidia } from "../hooks/use-consulta-de-midia";
 import { useMenuAberto } from "../hooks/use-menu-aberto";
 import { BuscaDeDocumentos, type BuscaNaTela } from "./BuscaDeDocumentos";
 import { RailMenu } from "./RailMenu";
+import { SinoDeAvisos } from "./SinoDeAvisos";
 import { UserMenu } from "./UserMenu";
 
 /** O mesmo valor de `--breakpoint-amplo`, em globals.css. */
@@ -19,7 +20,9 @@ export interface ProjetoNoShell {
   readonly id: string;
   readonly nome: string;
   readonly menu: readonly ItemDeMenu[];
-  readonly telaAtual: Tela;
+  readonly telaAtual: TelaDoProjeto;
+  /** Nulo: sem sino. */
+  readonly avisosNaoLidos: number | null;
   /** A última escolha da pessoa, lida no servidor. */
   readonly menuAberto: boolean;
   /** Só na tela Documentos: o que está sendo buscado. */
@@ -128,7 +131,10 @@ export function AppShell({
               {projeto && <ChevronDown aria-hidden className="size-4 shrink-0" />}
             </Link>
           </div>
-          <div className={cn("order-2 max-w-1/2 min-w-0 md:shrink-0", !podeBuscar && "ml-auto")}>
+          <div className={cn("order-2 flex max-w-1/2 min-w-0 items-center md:shrink-0", !podeBuscar && "ml-auto")}>
+            {projeto && projeto.avisosNaoLidos !== null && (
+              <SinoDeAvisos projetoId={projeto.id} naoLidos={projeto.avisosNaoLidos} atual={projeto.telaAtual === "AVISOS"} />
+            )}
             <UserMenu nome={pessoa.nome} papel={pessoa.papel} sair={sair} />
           </div>
         </header>

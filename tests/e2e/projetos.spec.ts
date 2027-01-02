@@ -97,7 +97,7 @@ test("a mesma pessoa vê o menu de cada projeto ao alternar entre eles (C48)", a
     await expect(page.getByRole("banner")).toContainText(projeto);
     await expect(page.getByRole("button", { name: /^Conta/ })).toContainText(papel);
     await expect(itensDoMenu(page)).toHaveText([...menu]);
-    await page.getByRole("banner").getByRole("link").click();
+    await page.getByRole("banner").getByRole("link", { name: projeto }).click();
     await expect(page).toHaveURL("/projetos");
   }
 });

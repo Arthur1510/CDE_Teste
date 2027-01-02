@@ -1,12 +1,21 @@
-import { eq, inArray, type InferSelectModel } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import type { Email, Usuario } from "@/core/domain/usuario";
 import type { IUsuarioRepository } from "@/core/ports/usuario-repository";
 import type { Banco } from "../banco";
 import { usuario as tabela } from "../schema/f00-fundacao";
 
-const lerUsuario = ({ identidadeExterna, email, ...linha }: InferSelectModel<typeof tabela>): Usuario => ({
+/** Sem `resumo_por_email`, que o domínio ainda não usa. */
+const COLUNAS = {
+  id: tabela.id,
+  identidade: tabela.identidadeExterna,
+  email: tabela.email,
+  nome: tabela.nome,
+  emailConfirmadoEm: tabela.emailConfirmadoEm,
+  adminGeral: tabela.adminGeral,
+};
+
+const lerUsuario = ({ email, ...linha }: Omit<Usuario, "email"> & { readonly email: string }): Usuario => ({
   ...linha,
-  identidade: identidadeExterna,
   email: email as Email,
 });
 
@@ -14,7 +23,7 @@ export class UsuarioRepository implements IUsuarioRepository {
   constructor(private readonly banco: Banco) {}
 
   async porIdentidade(identidade: string): Promise<Usuario | null> {
-    const [linha] = await this.banco.select().from(tabela).where(eq(tabela.identidadeExterna, identidade));
+    const [linha] = await this.banco.select(COLUNAS).from(tabela).where(eq(tabela.identidadeExterna, identidade));
     return linha ? lerUsuario(linha) : null;
   }
 
@@ -22,7 +31,7 @@ export class UsuarioRepository implements IUsuarioRepository {
     // `NO KEY` deixa passar quem só grava uma referência a esta pessoa, como o ator de um evento. Com
     // `FOR UPDATE`, essa gravação esperaria aqui com um projeto travado, e as duas entrariam em deadlock.
     const [linha] = await this.banco
-      .select()
+      .select(COLUNAS)
       .from(tabela)
       .where(eq(tabela.identidadeExterna, identidade))
       .for("no key update");
@@ -30,7 +39,7 @@ export class UsuarioRepository implements IUsuarioRepository {
   }
 
   async porId(usuarioId: string): Promise<Usuario | null> {
-    const [linha] = await this.banco.select().from(tabela).where(eq(tabela.id, usuarioId));
+    const [linha] = await this.banco.select(COLUNAS).from(tabela).where(eq(tabela.id, usuarioId));
     return linha ? lerUsuario(linha) : null;
   }
 
@@ -44,7 +53,7 @@ export class UsuarioRepository implements IUsuarioRepository {
   }
 
   async porEmail(email: Email): Promise<Usuario | null> {
-    const [linha] = await this.banco.select().from(tabela).where(eq(tabela.email, email));
+    const [linha] = await this.banco.select(COLUNAS).from(tabela).where(eq(tabela.email, email));
     return linha ? lerUsuario(linha) : null;
   }
 

@@ -1,3 +1,4 @@
+import { escopoDeAvisos, type EscopoDeAvisos } from "@/core/domain/aviso";
 import type { Disciplina } from "@/core/domain/disciplina";
 import { naoEncontrado } from "@/core/domain/erros";
 import type { EstruturaPastas } from "@/core/domain/estrutura-pastas";
@@ -57,6 +58,16 @@ const travarComEscopo = comEscopo(travarProjetoDosDocumentos);
  */
 export const acessarDocumentos: Acessar<DocumentosAcessados> = async (...pedido) =>
   (await lerComEscopo(...pedido)).acessado;
+
+export interface AvisosAcessados extends DocumentosAcessados {
+  readonly escopoDosAvisos: EscopoDeAvisos;
+}
+
+/** Como `acessarDocumentos`, para os avisos da pessoa. Das liberações, saem só os `id` das que valem para ela. */
+export const acessarAvisos: Acessar<AvisosAcessados> = async (repositorios, contexto, projetoId) => {
+  const { acessado, dadosDaVisibilidade } = await lerComEscopo(repositorios, contexto, projetoId);
+  return { ...acessado, escopoDosAvisos: escopoDeAvisos(acessado.acesso, dadosDaVisibilidade, contexto.agora) };
+};
 
 /**
  * Como `acessarDocumentos`, para mudar subpastas, lugares e acessos: trava o projeto antes de ler. Até o fim da

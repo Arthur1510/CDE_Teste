@@ -1,6 +1,7 @@
 import { and, asc, count, desc, eq, gte, inArray, isNotNull, sql } from "drizzle-orm";
 import { union } from "drizzle-orm/pg-core";
 import type { IdsParaAuditoria, NomesParaAuditoria } from "@/core/domain/auditoria";
+import type { RevisaoBaixada } from "@/core/domain/aviso";
 import type { EventoAuditavel } from "@/core/domain/eventos";
 import type {
   ConsultaDeAuditoria,
@@ -74,6 +75,19 @@ export class EventoRepository implements IEventoRepository {
 
     const [{ total }] = await this.banco.select({ total: count() }).from(tabela).where(doDocumento);
     return { total, eventos };
+  }
+
+  async ultimasRevisoesBaixadas(documentoId: string): Promise<ReadonlyMap<string, RevisaoBaixada>> {
+    const linhas = await this.banco
+      .selectDistinctOn([tabela.atorUsuarioId], {
+        usuarioId: tabela.atorUsuarioId,
+        revisaoId: sql<string>`${tabela.depois} ->> 'revisaoId'`,
+        numero: sql<number>`(${tabela.depois} ->> 'numero')::int`,
+      })
+      .from(tabela)
+      .where(and(eq(tabela.alvoId, documentoId), eq(tabela.alvoTipo, "DOCUMENTO"), eq(tabela.tipo, "ARQUIVO_BAIXADO")))
+      .orderBy(tabela.atorUsuarioId, desc(tabela.ocorridoEm), desc(tabela.id));
+    return new Map(linhas.map(({ usuarioId, ...baixada }) => [usuarioId!, baixada]));
   }
 
   async consultarAuditoria({

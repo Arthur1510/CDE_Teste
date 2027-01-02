@@ -1,8 +1,12 @@
 import type { EventoAuditavel } from "@/core/domain/eventos";
 import type { Repositorios } from "@/core/ports/unit-of-work";
+import { notificar } from "./notificar";
 
-/** Chame na transação que alterou os dados (ADR-005). A F05 cria as notificações aqui. */
-export const registrarEventos = (
-  { eventos: repositorio }: Repositorios,
+/** Chame na transação que alterou os dados, depois de gravá-los (ADR-005): os avisos dependem de como ficaram. */
+export async function registrarEventos(
+  repositorios: Repositorios,
   ...eventos: readonly EventoAuditavel[]
-): Promise<void> => repositorio.registrar(eventos);
+): Promise<void> {
+  await repositorios.eventos.registrar(eventos);
+  await notificar(repositorios, eventos);
+}

@@ -938,7 +938,7 @@ test("o Esc não descarta o motivo nem as ressalvas já digitados, e um aviso qu
   await page.goto(em("aprovacoes"));
   await abrirItem(page, "F001");
   await acionarPeloTeclado(page, botao(mesa(page, "Planta F001, R00"), "Aprovar"));
-  const avisos = page.getByRole("region", { name: /^Avisos/ }).getByRole("listitem");
+  const avisos = page.getByRole("region", { name: /^Confirmações/ }).getByRole("listitem");
   await expect(avisos).toHaveCount(1);
   const segunda = mesa(page, "Planta F002, R00");
   await expect(page.getByRole("heading", { name: "Planta F002, R00" })).toBeFocused();

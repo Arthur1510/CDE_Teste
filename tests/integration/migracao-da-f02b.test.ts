@@ -13,6 +13,7 @@ import { MIGRACOES } from "@/infra/db/banco";
 import { criarUnitOfWork } from "@/infra/db/unit-of-work";
 import { criarCenario, type MontagemDeProjeto, type Pessoa } from "../apoio/cenario";
 import { usarArmazenamento } from "../apoio/envio";
+import { montarEmBancoAntigo } from "./apoio/banco-antigo";
 
 const CRIADA_EM = "2026-11-05T12:00:00+00:00";
 const { contextoDe, enviar } = usarArmazenamento();
@@ -35,10 +36,12 @@ beforeEach(async () => {
   await migrate(drizzle(pglite), { migrationsFolder: pasta });
 
   // Nada do que o cenário usa mudou de forma nesta feature.
-  const cenario = criarCenario(criarUnitOfWork(drizzle(pglite)));
-  ria = await cenario.projeto("RIA");
-  const { id } = await cenario.equipe(ria, "Arquitetura", ["ARQ"]);
-  ana = await cenario.membro(ria, "ana", "PROJETISTA", id);
+  await montarEmBancoAntigo(pglite, async () => {
+    const cenario = criarCenario(criarUnitOfWork(drizzle(pglite)));
+    ria = await cenario.projeto("RIA");
+    const { id } = await cenario.equipe(ria, "Arquitetura", ["ARQ"]);
+    ana = await cenario.membro(ria, "ana", "PROJETISTA", id);
+  });
 });
 afterEach(async () => {
   await pglite.close();
